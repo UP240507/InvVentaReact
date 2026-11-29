@@ -85,6 +85,14 @@ const TicketTimer = ({ horaEntrada }) => {
   );
 };
 
+// El aviso de que suena pero el sistema no avisará fuera de la pantalla. Se
+// pinta en dos sitios —la fila de acciones en la caja, su propio renglón en el
+// teléfono— y el texto es uno solo para que no se separen.
+const textoSinAvisoDelSistema = (permiso) =>
+  permiso === 'denied'
+    ? 'Suena, pero sin aviso fuera de la pantalla: las notificaciones están bloqueadas en el sistema.'
+    : 'Suena, pero esta versión no puede lanzar avisos del sistema. Hay que actualizar la caja.';
+
 const iconoEstacion = (nombre) => {
   const n = (nombre || '').toLowerCase();
   if (n.includes('barra') || n.includes('bar')) return Coffee;
@@ -476,7 +484,7 @@ export default function KdsScreen() {
   const EstacionIcon = iconoEstacion(estacionActiva);
 
   return (
-    <div className="min-h-screen bg-ops-panel-2 p-6 md:p-8 text-ops-ink font-sans overflow-y-auto custom-scrollbar transition-colors duration-lenta relative z-0">
+    <div className="min-h-screen bg-ops-panel-2 p-4 sm:p-6 md:p-8 text-ops-ink font-sans overflow-y-auto custom-scrollbar transition-colors duration-lenta relative z-0">
       <div
         className="fixed inset-0 opacity-[0.03] dark:opacity-[0.05] pointer-events-none -z-10"
         style={{
@@ -516,8 +524,17 @@ export default function KdsScreen() {
         </div>
       )}
 
-      {/* HEADER */}
-      <div className="border-b-2 border-ops-border pb-6 mb-6 relative z-10">
+      {/* HEADER
+          ── EN EL TELÉFONO, UN RENGLÓN DE ÍCONOS (0.3.7) ──────────────────
+          Hasta la 0.3.6 las acciones se acomodaban como cupieran: tres
+          arriba, «Mi perfil» solo en otro renglón, y luego 24 px de relleno y
+          24 de margen antes de las pestañas. Chris, 28-nov: queda fea la
+          distribución. En el teléfono van sólo los íconos en una fila, y lo
+          que pide al cocinero hacer algo —activar los avisos— sale de la fila
+          a una franja propia, a todo el ancho, porque es lo único urgente. */}
+      <div
+        className={`border-b-2 border-ops-border relative z-10 ${acoplado ? 'pb-6 mb-6' : 'pb-3 mb-3'}`}
+      >
         <OpsHeader
           className="mb-0"
           icono={ChefHat}
@@ -538,7 +555,7 @@ export default function KdsScreen() {
               {/* El navegador no deja sonar hasta que alguien toca la pantalla.
                   En vez de fallar callado —que es como no tener aviso— se pide
                   el toque a la vista. Desaparece en cuanto queda activado. */}
-              {faltaActivar && (
+              {faltaActivar && acoplado && (
                 <OpsButton
                   variante="primario"
                   icono={BellRing}
@@ -550,13 +567,12 @@ export default function KdsScreen() {
               {/* Suena, pero el sistema no avisará si salen de la pantalla. Se
                   dice, porque el aviso al que se le confía «voy por un café»
                   es justo el que no está funcionando. */}
-              {avisosParaMi &&
+              {acoplado &&
+                avisosParaMi &&
                 !faltaActivar &&
                 ['denied', 'unsupported'].includes(permisoAvisos) && (
                   <span className="self-center text-xs text-ops-ink-2 max-w-[15rem] leading-tight">
-                    {permisoAvisos === 'denied'
-                      ? 'Suena, pero sin aviso fuera de la pantalla: las notificaciones están bloqueadas en el sistema.'
-                      : 'Suena, pero esta versión no puede lanzar avisos del sistema. Hay que actualizar la caja.'}
+                    {textoSinAvisoDelSistema(permisoAvisos)}
                   </span>
                 )}
               <OpsButton
@@ -570,12 +586,16 @@ export default function KdsScreen() {
                   su perfil, que es de donde se cierra sesión. Llamarlo «Salir»
                   cuando lleva al perfil es mentir en pequeño, y este botón se
                   lee todos los días. */}
+              {/* En el teléfono, sólo el ícono: el nombre queda en la
+                  etiqueta accesible. */}
               <OpsButton
                 icono={salidaEsPerfil ? UserCircle : ArrowLeft}
                 onClick={salirDelKds}
                 tecla="Esc"
+                aria-label={salidaEsPerfil ? 'Mi perfil' : 'Salir'}
+                className={acoplado ? '' : 'px-3'}
               >
-                {salidaEsPerfil ? 'Mi perfil' : 'Salir'}
+                {acoplado ? (salidaEsPerfil ? 'Mi perfil' : 'Salir') : null}
               </OpsButton>
               {(comandas_activas?.length || 0) > 0 && (
                 <OpsButton
@@ -591,9 +611,33 @@ export default function KdsScreen() {
         />
       </div>
 
-      {/* PESTAÑAS POR ESTACIÓN */}
+      {/* Lo que en la caja va en la fila de acciones, en el teléfono baja a
+          su propio renglón: no cabe junto a los íconos y es lo que hay que
+          leer o tocar. */}
+      {!acoplado && faltaActivar && (
+        <OpsButton
+          variante="primario"
+          icono={BellRing}
+          onClick={activarAvisos}
+          className="w-full mb-3 relative z-10"
+        >
+          Activar avisos
+        </OpsButton>
+      )}
+      {!acoplado &&
+        avisosParaMi &&
+        !faltaActivar &&
+        ['denied', 'unsupported'].includes(permisoAvisos) && (
+          <p className="mb-3 relative z-10 text-xs text-ops-ink-2 leading-tight">
+            {textoSinAvisoDelSistema(permisoAvisos)}
+          </p>
+        )}
+
+      {/* PESTAÑAS POR ESTACIÓN
+          En el teléfono se reparten el ancho: son dos o tres, y en la 0.3.6
+          dejaban media fila vacía a la derecha. */}
       <OpsTabs
-        className="mb-8 relative z-10"
+        className={`relative z-10 ${acoplado ? 'mb-8' : 'mb-4 [&>button]:flex-1 [&>button]:justify-center'}`}
         valor={estacionActiva}
         onChange={setEstacionActiva}
         opciones={estaciones.map((est) => ({

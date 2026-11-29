@@ -12,7 +12,7 @@
 // Se prueba por la pantalla y no por una función suelta a propósito: lo que se
 // rompe en silencio es que el manejador deje de llamar a la auditoría, y eso
 // sólo lo ve una prueba que pulse el botón.
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -22,6 +22,7 @@ const h = vi.hoisted(() => ({
   encolado: [],
   auditado: [],
   empleadoActivo: null,
+  faltaActivar: false,
 }));
 
 vi.mock('../../store/useAppStore', () => {
@@ -55,7 +56,7 @@ vi.mock('../../hooks/useAvisoKds', () => ({
     pop: null,
     descartarPop: () => {},
     activarAvisos: () => {},
-    faltaActivar: false,
+    faltaActivar: h.faltaActivar,
     permiso: 'granted',
   }),
 }));
@@ -72,6 +73,7 @@ const ronda = (id, mesa, folio, estado = 'pendiente') => ({
 });
 
 beforeEach(() => {
+  h.faltaActivar = false;
   h.encolado = [];
   h.auditado = [];
   h.empleadoActivo = { nombre: 'Barista Test', rol: 'Barista' };
@@ -133,5 +135,66 @@ describe('KdsScreen · purgar todo', () => {
     await purgar();
 
     expect(h.auditado[0].usuario).toBe('Dueño Test');
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// La cabecera en el teléfono (0.3.7). Chris, 28-nov: «queda fea la
+// distribución». Con la 0.3.6 las acciones se acomodaban como cupieran y «Mi
+// perfil» quedaba solo en otro renglón. En el teléfono la fila es de íconos y
+// «Activar avisos» baja a una franja propia. jsdom no hace layout: se prueba la
+// estructura. Sin `matchMedia`, `useAcoplado` dice «acoplado»; aquí se simula.
+// ─────────────────────────────────────────────────────────────────────────────
+describe('KdsScreen · la cabecera en el teléfono', () => {
+  const simularAncho = (esAncho) => {
+    window.matchMedia = () => ({
+      matches: esAncho,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    });
+  };
+  afterEach(() => {
+    delete window.matchMedia;
+  });
+  // El gorro de la cabecera también se llama «Mi perfil», pero vive en el
+  // bloque `hidden lg:flex`, que jsdom no esconde. El de la fila es el que
+  // lleva la tecla Esc.
+  const botonPerfil = () =>
+    screen
+      .getAllByRole('button', { name: /Mi perfil/ })
+      .find((b) => b.querySelector('kbd'));
+  const montar = () =>
+    render(
+      <MemoryRouter>
+        <KdsScreen />
+      </MemoryRouter>,
+    );
+
+  it('en el teléfono «Activar avisos» sale de la fila, a todo el ancho', () => {
+    simularAncho(false);
+    h.faltaActivar = true;
+    montar();
+    const boton = screen.getByRole('button', { name: /Activar avisos/i });
+    expect(boton.closest('header')).toBeNull();
+    expect(boton.className).toMatch(/\bw-full\b/);
+  });
+
+  it('en el teléfono «Mi perfil» es sólo el ícono, con su nombre accesible', () => {
+    simularAncho(false);
+    montar();
+    const perfil = botonPerfil();
+    expect(perfil.getAttribute('aria-label')).toBe('Mi perfil');
+    expect(perfil.closest('header')).not.toBeNull();
+    // Sólo queda la tecla (escondida con el dedo por `.solo-raton`).
+    expect(perfil.textContent).toBe('Esc');
+  });
+
+  it('en la caja todo sigue en la fila de acciones, con texto', () => {
+    simularAncho(true);
+    h.faltaActivar = true;
+    montar();
+    const avisos = screen.getByRole('button', { name: /Activar avisos/i });
+    expect(avisos.closest('header')).not.toBeNull();
+    expect(botonPerfil().textContent).toContain('Mi perfil');
   });
 });
