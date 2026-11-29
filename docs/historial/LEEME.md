@@ -18,3 +18,9 @@ Cada uno sustituye al anterior; todos quedaron superados por
   roadmap de julio.
 - `CONTEXTO_14-AGO.md`, `CONTEXTO_15-AGO.md`, `CONTEXTO_17-AGO.md`: la
   verificación de campo de agosto.
+
+## Hallazgos de agosto y septiembre de 2026
+
+- `HALLAZGOS_AGO-SEP_2026.md`: los doce documentos de hallazgos y de campo
+  que vivían sueltos en el proyecto de claude.ai, juntos y sin tocar el
+  texto. Al principio dice qué seguía abierto al juntarlos.
