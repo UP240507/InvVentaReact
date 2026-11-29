@@ -18,6 +18,17 @@ const capDe = (empleado) =>
     useAppStore.getState().roles_permisos,
   );
 
+// Supabase manda a veces la hora sin zona; es UTC. Es la regla de `parseUTC`
+// (useAppStore), repetida aquí porque este almacén no debe depender de las
+// funciones de aquél, sólo de su estado.
+function instanteUTC(valor) {
+  if (!valor) return null;
+  const texto = String(valor);
+  const conZona = /[zZ]$|[+-]\d{2}:?\d{2}$/.test(texto) ? texto : `${texto}Z`;
+  const ms = Date.parse(conZona);
+  return Number.isFinite(ms) ? ms : null;
+}
+
 export const useSessionStore = create(
   persist(
     (set, get) => ({
@@ -57,8 +68,16 @@ export const useSessionStore = create(
       // ── LOS DOS CASOS EN QUE NO CADUCA, Y POR QUÉ ───────────────────────
       //
       // 1. Sesión abierta SIN turno abierto (`turnoId` en null): no hay a qué
-      //    colgarla. Caducarla en cuanto alguien cierre un turno cualquiera
-      //    echaría a quien entró antes de abrir la caja.
+      //    colgarla al entrar. Caducarla en cuanto alguien cierre un turno
+      //    cualquiera echaría a quien entró antes de abrir la caja.
+      //
+      //    Pero hasta la 0.3.5 eso la dejaba vigente PARA SIEMPRE: el 27-nov
+      //    un teléfono seguía dentro con la sesión de una Chef que entró sin
+      //    turno (H32). Desde la 0.3.6 se cuelga del primer turno que se
+      //    CIERRA DESPUÉS de su entrada, que es el que se abrió con ella
+      //    dentro: sigue todo ese turno y sale cuando cierra. Un turno que
+      //    cerró antes de que entrara no la toca, y uno sin fecha de cierre
+      //    tampoco: no se decide por ausencia (caso 2).
       //
       // 2. El turno no está en la lista cargada. **No se decide por ausencia.**
       //    Al arrancar, la caja hidrata desde Dexie y luego desde Supabase: si
@@ -66,11 +85,19 @@ export const useSessionStore = create(
       //    echaría a todo el mundo a la pantalla del PIN. Un fallo que además
       //    sólo se vería en el local, con la red lenta.
       sesionVigente: () => {
-        const { empleadoActivo, turnoId } = get();
+        const { empleadoActivo, turnoId, horaEntrada } = get();
         if (!empleadoActivo) return false;
-        if (turnoId === null || turnoId === undefined) return true;
-
         const turnos = useAppStore.getState().turnos || [];
+
+        if (turnoId === null || turnoId === undefined) {
+          const desde = instanteUTC(horaEntrada);
+          if (desde == null) return true;
+          return !turnos.some((t) => {
+            const cierre = instanteUTC(t?.fecha_cierre);
+            return t?.estado === 'cerrado' && cierre != null && cierre > desde;
+          });
+        }
+
         const suyo = turnos.find((t) => String(t.id) === String(turnoId));
         if (!suyo) return true;
 
