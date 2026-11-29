@@ -3130,6 +3130,7 @@ export default function PosScreen() {
         <ConfirmacionStockModal
           carrito={gateContext === 'produccion' ? gateItems : carrito}
           productos={productos}
+          contexto={gateContext}
           onConfirmar={onConfirmarGateStock}
           onCancel={() => setMostrarGateStock(false)}
         />

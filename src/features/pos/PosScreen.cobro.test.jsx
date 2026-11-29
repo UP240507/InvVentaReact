@@ -716,3 +716,46 @@ describe('La línea del carrito en el teléfono: dos renglones', () => {
     expect(within(fila).getByRole('heading', { name: 'Jugo' })).toBeTruthy();
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// El aviso de inventario sabe de dónde se abre (0.3.7). La prueba del cuadro
+// cubre sus textos; ésta cubre el eslabón de en medio: que el POS le diga
+// «produccion» al mandar una mesa. Sin el prop, el cuadro cae en «cobro» y al
+// mandar a cocina diría «Cobrar de todas formas», sin error.
+// ─────────────────────────────────────────────────────────────────────────────
+describe('El aviso de inventario al mandar a producción', () => {
+  it('dice «Mandar de todas formas», no «Vender» ni «Cobrar»', async () => {
+    const user = userEvent.setup();
+    h.estado.s = {
+      ...h.estado.s,
+      productos: [
+        { id: 7, nombre: 'Botellín de agua', stock: -8, min: 0, unidad: 'pz' },
+      ],
+    };
+    montarMesa(
+      mesaConJugos({
+        orden_actual: {
+          items: [
+            {
+              id: 9,
+              nombre: 'Botellín de agua',
+              precio: 21,
+              cantidad: 1,
+              cantidad_enviada: 0,
+              insumos: [{ productoId: 7, cantidad: 1 }],
+            },
+          ],
+          total: 21,
+        },
+      }),
+    );
+    await user.click(screen.getByRole('button', { name: /A Producción/ }));
+
+    expect(screen.getByText('Revisión de inventario')).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Mandar de todas formas' }),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Cobrar de todas formas/)).toBeNull();
+    expect(screen.queryByText(/Vender de todas formas/)).toBeNull();
+  });
+});
