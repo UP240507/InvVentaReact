@@ -62,8 +62,16 @@ export async function loginEmpleado(page, pin) {
   await page.goto('/loginempleados');
 
   // Código del restaurante: solo si el dispositivo/contexto no lo tiene guardado.
+  //
+  // Primero se espera a que la pantalla esté pintada (el teclado del PIN sale
+  // en los dos casos, con código guardado o sin él) y sólo entonces se pregunta
+  // por el campo. `isVisible()` no espera: contesta lo que hay en ese instante.
+  // El 28-nov, contra la base local, la sesión del mesero preguntó antes de que
+  // la pantalla terminara de pintarse, el código no se llenó y «Entrar» se
+  // quedó deshabilitado hasta agotar el tiempo.
+  await page.getByRole('button', { name: '1', exact: true }).waitFor();
   const inputCodigo = page.getByPlaceholder('Ej. AZUL-C172');
-  if (await inputCodigo.isVisible().catch(() => false)) {
+  if (await inputCodigo.isVisible()) {
     await inputCodigo.fill(CODIGO);
   }
 
