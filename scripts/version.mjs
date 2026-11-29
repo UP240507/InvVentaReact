@@ -165,4 +165,4 @@ const nueva = /^\d+\.\d+\.\d+$/.test(arg) ? arg : subir(referencia, arg);
 escribir(nueva);
 console.log(`Versión: ${referencia} → ${nueva} en los cinco archivos.`);
 console.log('\nSiguiente paso: `npm run tauri build` con las variables de');
-console.log('firma puestas (docs/CHECKLIST_ACTUALIZACIONES.md).');
+console.log('firma puestas (docs/INSTALAR_Y_PUBLICAR.md, parte 1).');

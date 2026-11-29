@@ -75,7 +75,7 @@ reenvío.
 El registro crea al dueño con `email_confirm: true`, o sea que Supabase lo da
 por confirmado **sin comprobar nada**. Mientras eso siga así, el candado del
 checkout pasa siempre y no protege de nada. Ver **S.4** en
-`docs/PENDIENTES_MANUALES.md`.
+`docs/INSTALAR_Y_PUBLICAR.md`, parte 4.
 
 ---
 

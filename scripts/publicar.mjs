@@ -29,7 +29,7 @@
  *
  * NO compila. Compilar necesita las variables de firma en el shell y eso es
  * decisión tuya, no efecto secundario de publicar. Ver
- * `docs/CHECKLIST_ACTUALIZACIONES.md`.
+ * `docs/INSTALAR_Y_PUBLICAR.md`, parte 1.
  */
 import fs from 'node:fs';
 import os from 'node:os';

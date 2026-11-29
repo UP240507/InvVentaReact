@@ -104,7 +104,7 @@ export async function buscarActualizacion() {
  *
  * Quien llame a esto ya tuvo que enseñar el aviso de Windows y el de «se va a
  * cerrar la caja»; este módulo no lo comprueba porque no puede, pero el texto
- * está en `docs/CHECKLIST_ACTUALIZACIONES.md` y en la pantalla de Ajustes.
+ * está en `docs/INSTALAR_Y_PUBLICAR.md` (parte 1) y en la pantalla de Ajustes.
  *
  * No hace falta decir «no lo hagas con una mesa abierta»: la cuenta y el
  * respaldo ya sobreviven a un reinicio. Pero sí conviene no hacerlo a las dos
