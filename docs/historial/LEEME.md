@@ -40,3 +40,21 @@ nombre de antes.
 - `PENDIENTE_LUNES.md`: lo que salió de la verificación del 15-ago y lo que se
   hizo después, con el porqué de varios arreglos de agosto.
 - `EVALUACION_5_PROPUESTAS.md`: las cinco propuestas de sala del 10-ago.
+
+## Comprobaciones de campo de agosto a noviembre de 2026
+
+Lo que quedaba sin comprobar está en
+`claude/PENDIENTES_23-NOV_TODO_LO_QUE_FALTA.md` §2. Las barridas nuevas se
+escriben en el proyecto de claude.ai mientras están vivas y bajan aquí al
+cerrarse.
+
+- `CHECKLIST_VERIFICACION.md` y `CHECKLIST_CAMPO.md`: el guion largo y el corto
+  de la 0.2.8. Los bloques que nunca se barrieron están listados en
+  `PENDIENTES` §2.
+- `VERIFICADO_15-AGO.md`: lo que se vio funcionar en AZUL el 15-ago. La
+  migración `20260817090000` lo cita con su ruta de antes, `docs/`.
+- `PRUEBA_HARDWARE_FASE3.md`: el guion del primer día con impresora y teléfono.
+- `PRUEBA_INTEGRAL_0.3.0.md` e `INFORME_PRUEBA_2026-09-19.md`: la prueba
+  integral antes de cortar la 0.3.0, y lo que dio.
+- `BARRIDA_0.3.2.md`: la barrida de la 0.3.2 en cuatro bloques, con los
+  resultados del 17-nov. Vivía en el proyecto de claude.ai.
