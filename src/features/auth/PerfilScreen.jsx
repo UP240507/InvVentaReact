@@ -6,7 +6,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppStore } from '../../store/useAppStore';
-import { PageShell } from '../../components/ui';
+import { PageShell, Interruptor } from '../../components/ui';
 import { useAuthStore } from './useAuthStore';
 import { useSessionStore } from '../../store/useSessionStore';
 import { useSyncStore } from '../../store/useSyncStore';
@@ -33,6 +33,7 @@ import {
   Copy,
 } from 'lucide-react';
 import { formatoDinero } from '../../lib/Dinero';
+import { leerConfirmaciones, guardarConfirmaciones } from '../../lib/Avisos';
 
 export default function PerfilScreen() {
   const {
@@ -83,6 +84,7 @@ export default function PerfilScreen() {
   const restauranteIdSesion = useAuthStore.getState().restauranteId;
   const [codigoRestaurante, setCodigoRestaurante] = useState('');
   const [codigoCopiado, setCodigoCopiado] = useState(false);
+  const [confirmaciones, setConfirmaciones] = useState(leerConfirmaciones);
   useEffect(() => {
     if (!esGestion || !restauranteIdSesion) return;
     supabase
@@ -444,6 +446,25 @@ export default function PerfilScreen() {
                 </p>
               </div>
             )}
+
+            {/* ── EN ESTE APARATO: las confirmaciones (0.3.5, H30) ──────────
+                Se guarda en el aparato, no en la base: el mesero que las apaga
+                en su teléfono no se las apaga a la caja. La descripción dice
+                siempre lo que se deja de ver, antes de tocar nada. */}
+            <div className="md:col-span-2 bg-white dark:bg-adm-panel border-2 border-adm-border p-6 rounded-ui-lg">
+              <p className="text-xs font-black text-adm-muted uppercase tracking-widest mb-3">
+                En este aparato
+              </p>
+              <Interruptor
+                etiqueta="Avisos de confirmación"
+                descripcion="Apagados, este aparato deja de enseñar confirmaciones como «Traspaso completado» o «Corte Z enviado a la impresora». Las advertencias y los errores salen siempre."
+                encendido={confirmaciones}
+                onCambiar={(v) => {
+                  guardarConfirmaciones(v);
+                  setConfirmaciones(v);
+                }}
+              />
+            </div>
 
             {/* Logout (candado de jornada incluido) */}
             <button

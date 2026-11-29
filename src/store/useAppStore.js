@@ -5,6 +5,14 @@ import { localDB } from './localDB';
 import { useSyncStore } from './useSyncStore';
 import { siguienteIdUnico, SERIE_AUDITORIA } from '../lib/IdVenta';
 import { mesasAbiertas } from '../lib/Franjas';
+import {
+  agregarAviso,
+  quitarAviso,
+  tiempoDeAviso,
+  tipoDeAviso,
+  seMuestraAviso,
+  leerConfirmaciones,
+} from '../lib/Avisos';
 // ── HELPER UTC ────────────────────────────────────────────────────────────────
 // Supabase a veces omite 'Z' en timestamps → browser los interpreta como local.
 // Esta función fuerza interpretación UTC en cualquier formato.
@@ -30,10 +38,19 @@ function temaInicial() {
   }
 }
 
+// Los relojes de los avisos viven fuera del estado: no se pintan y no tienen
+// por qué disparar un render al cambiar.
+const relojesAvisos = new Map();
+let contadorAvisos = 0;
+function soltarReloj(id) {
+  clearTimeout(relojesAvisos.get(id));
+  relojesAvisos.delete(id);
+}
+
 export const useAppStore = create((set, get) => ({
   // ─── 1. ESTADO GLOBAL (RAM) ──────────────────────────────────────────────
   isLoading: false,
-  toast: null,
+  avisos: [],
   // (Proyecto D · tanda 3) MISMO criterio que el boot de App.jsx: sin
   // preferencia guardada manda el sistema operativo. Si aquí asumiéramos
   // 'light', en un equipo en modo oscuro el DOM arrancaría con .dark y el
@@ -780,9 +797,34 @@ export const useAppStore = create((set, get) => ({
 
   // ─── 6. HELPERS UI Y CRUD RÁPIDOS ────────────────────────────────────────
 
+  // ── LOS AVISOS SON UNA PILA (0.3.5, H30) ─────────────────────────────────
+  // Hasta la 0.3.4 había un solo aviso con un reloj de 3.5 s: el nuevo pisaba
+  // al anterior y el reloj del viejo borraba al nuevo antes de tiempo. La
+  // regla (cuántos, cuánto dura cada tipo, cuáles se pueden apagar) está en
+  // lib/Avisos.js; aquí sólo se llevan los relojes, uno por aviso.
   showToast: (mensaje, tipo = 'info') => {
-    set({ toast: { msg: mensaje, type: tipo } });
-    setTimeout(() => set({ toast: null }), 3500);
+    const type = tipoDeAviso(tipo);
+    if (!seMuestraAviso(type, leerConfirmaciones())) return;
+    const r = agregarAviso(get().avisos, {
+      id: `aviso-${++contadorAvisos}`,
+      msg: mensaje,
+      type,
+    });
+    r.fuera.forEach(soltarReloj);
+    set({ avisos: r.lista });
+    // Uno nuevo o uno repetido: en los dos casos su tiempo empieza ahora.
+    soltarReloj(r.id);
+    const ms = tiempoDeAviso(type);
+    if (ms != null)
+      relojesAvisos.set(
+        r.id,
+        setTimeout(() => get().cerrarAviso(r.id), ms),
+      );
+  },
+
+  cerrarAviso: (id) => {
+    soltarReloj(id);
+    set({ avisos: quitarAviso(get().avisos, id) });
   },
 
   // (Proyecto D) Tema de color del TENANT: terracota | vino-cesped | fenix.

@@ -3,11 +3,8 @@ import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import {
   Clock,
   LogOut,
-  AlertTriangle,
   CreditCard,
   X,
-  CheckCircle,
-  Info,
   Sun,
   Moon,
   WifiOff,
@@ -42,6 +39,7 @@ import BarraPestanas from './BarraPestanas';
 import CierreTurnoModal from '../features/dashboard/CierreTurnoModal';
 import StatusBar from './StatusBar';
 import Topbar from './Topbar';
+import PilaAvisos from './PilaAvisos';
 import CommandPalette from './CommandPalette';
 import AyudaAtajos from './AyudaAtajos';
 import { usePlan } from '../hooks/usePlan';
@@ -50,33 +48,10 @@ import { useAtajos } from '../hooks/useAtajos';
 // El catálogo del menú vive en lib/Navegacion.js: lo comparten el sidebar, el
 // buscador global del topbar y (tanda 3) la command palette. Una sola fuente.
 
-const TOAST_STYLES = {
-  error: {
-    bg: 'bg-adm-danger text-adm-danger-fg',
-    Icon: AlertTriangle,
-    label: 'Acción no permitida',
-  },
-  success: {
-    bg: 'bg-adm-ok text-adm-bg',
-    Icon: CheckCircle,
-    label: 'Operación exitosa',
-  },
-  info: {
-    bg: 'bg-adm-info text-adm-info-fg',
-    Icon: Info,
-    label: 'Información',
-  },
-  warning: {
-    bg: 'bg-adm-warn text-adm-bg',
-    Icon: AlertTriangle,
-    label: 'Atención',
-  },
-};
-
 export default function SidebarLayout() {
   const { isOffline, pendingTasks } = useSyncStore();
   // 🌟 FIX: Extraemos 'turnos' para saber si pintar el botón
-  const { mesas, toast, configuracion, turnos, asistencias } = useAppStore();
+  const { mesas, configuracion, turnos, asistencias } = useAppStore();
   // ⚠️ Realtime: la suscripción global YA NO se monta aquí. Vive en
   // fetchInitialData (useAppStore), que corre para CUALQUIER sesión autenticada.
   // Montarla aquí tenía dos fallas: (1) las rutas FUERA de este layout
@@ -218,10 +193,6 @@ export default function SidebarLayout() {
 
   useAtajos('global', atajosGlobales, { titulo: 'Generales' });
 
-  const toastStyle = toast
-    ? (TOAST_STYLES[toast.type] ?? TOAST_STYLES.info)
-    : null;
-
   return (
     <div className="flex h-screen font-sans overflow-hidden relative">
       {/* POPUP GLOBAL */}
@@ -258,20 +229,8 @@ export default function SidebarLayout() {
         </div>
       )}
 
-      {/* TOAST GLOBAL */}
-      {toast && toastStyle && (
-        <div className="fixed top-6 right-6 z-[100] animate-in slide-in-from-top-4 fade-in duration-media pointer-events-none">
-          <div
-            className={`px-6 py-4 rounded-ui shadow-2xl flex items-center gap-3 ${toastStyle.bg}`}
-          >
-            <toastStyle.Icon className="w-6 h-6 shrink-0" />
-            <div>
-              <p className="font-bold text-sm">{toastStyle.label}</p>
-              <p className="text-xs font-medium opacity-90">{toast.msg}</p>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* AVISOS: una pila, no uno solo que se pisa (0.3.5, H30). */}
+      <PilaAvisos />
 
       {/* INDICADOR OFFLINE
           Sube por encima de la barra de pestañas cuando la hay. `bottom-12`
