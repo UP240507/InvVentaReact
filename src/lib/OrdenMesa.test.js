@@ -142,3 +142,45 @@ describe('idDeParte', () => {
     expect(idDeParte(4, 1000)).not.toBe(idDeParte(4, 2000));
   });
 });
+
+// ── Lo entregado al partir y al fusionar (0.3.7, `lib/Entregas.js`) ─────────
+describe('lo entregado sigue a lo enviado', () => {
+  it('la cortesía a una unidad se lleva primero lo entregado', () => {
+    // 3 jugos, 3 enviados, 2 entregados; cortesía a 1: se regala uno servido.
+    const items = [linea('4', 3, 3, { cantidad_entregada: 2 })];
+    const out = aplicarDescuentoEnLineas(
+      items,
+      '4',
+      { tipo: 'cortesia' },
+      1,
+      'parte',
+    );
+    const resto = out.find((l) => l.id === '4');
+    const parte = out.find((l) => l.id === 'parte');
+    expect(parte.cantidad_entregada).toBe(1);
+    expect(resto.cantidad_entregada).toBe(1);
+  });
+
+  it('el invariante: ninguna parte con más entregadas que enviadas', () => {
+    // 3 jugos, 1 enviado y entregado; cortesía a 2: la parte se lleva el
+    // enviado y con él lo entregado; el resto, ninguno.
+    const items = [linea('4', 3, 1, { cantidad_entregada: 1 })];
+    const out = aplicarDescuentoEnLineas(
+      items,
+      '4',
+      { tipo: 'cortesia' },
+      2,
+      'parte',
+    );
+    for (const l of out) {
+      expect(l.cantidad_entregada).toBeLessThanOrEqual(l.cantidad_enviada);
+    }
+    expect(out.reduce((n, l) => n + l.cantidad_entregada, 0)).toBe(1);
+  });
+
+  it('lo que sólo está en este aparato, sin mandar, no trae entregadas', () => {
+    const locales = [linea('9', 1, 0, { cantidad_entregada: 1 })];
+    const [l] = fusionarConGuardado([], locales);
+    expect(l.cantidad_entregada).toBe(0);
+  });
+});

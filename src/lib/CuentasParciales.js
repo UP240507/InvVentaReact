@@ -31,6 +31,8 @@
 // Este módulo es puro: sin React, sin store, sin red.
 
 /** Marca que lleva una línea ya facturada. */
+import { entregadas, repartirEntregadas } from './Entregas';
+
 export const CAMPO_FOLIO = 'cuenta_folio';
 
 const entero = (v) => {
@@ -176,6 +178,9 @@ export function separarCuenta(carrito = [], seleccion = {}, folio) {
     const total = entero(linea.cantidad);
     const restante = total - pedidas;
     const enviadas = repartirEnviadas(linea.cantidad_enviada, restante);
+    // Lo entregado, primero a la cuenta que se cobra: se paga lo que ya está
+    // en la mesa. Topado por lo enviado que le tocó (`lib/Entregas.js`).
+    const ent = repartirEntregadas(entregadas(linea), enviadas.facturada);
 
     // La parte que se factura. Id nuevo, folio estampado y su trozo de
     // enviadas. Se empuja ANTES que el resto para conservar el sitio visual de
@@ -185,6 +190,7 @@ export function separarCuenta(carrito = [], seleccion = {}, folio) {
       id: idFacturado(linea.id, folio),
       cantidad: pedidas,
       cantidad_enviada: enviadas.facturada,
+      cantidad_entregada: ent.parte,
       [CAMPO_FOLIO]: folio,
     };
     nuevo.push(facturada);
@@ -195,6 +201,7 @@ export function separarCuenta(carrito = [], seleccion = {}, folio) {
         ...linea,
         cantidad: restante,
         cantidad_enviada: enviadas.restante,
+        cantidad_entregada: ent.resto,
       });
     }
   }
@@ -240,4 +247,36 @@ export function trasCobrarCuenta(carrito = [], folio) {
   return (Array.isArray(carrito) ? carrito : []).filter(
     (l) => l?.[CAMPO_FOLIO] !== folio,
   );
+}
+
+/**
+ * Lo que queda de una línea después de pagar `pagadas` unidades en un cobro
+ * por platillos (el que se elige en el cuadro de cobro, sin cuenta impresa).
+ * `null` si no queda nada.
+ *
+ * Vivía dentro de PosScreen. Sale aquí en la 0.3.7 para poder probar lo
+ * entregado, que se reparte en este mismo paso. La regla de lo enviado es la
+ * de siempre: las pagadas se descuentan de las enviadas primero. Y lo
+ * entregado se va primero con lo que se paga (`lib/Entregas.js`), topado por
+ * las enviadas que se fueron con ello.
+ */
+export function loQueQuedaTrasPagar(linea, pagadas) {
+  const cantidad = Number(linea?.cantidad) || 0;
+  // La misma lectura de números que tenía el POS, para que sacar esto de ahí
+  // no cambie nada de lo enviado.
+  const pagan = Number(pagadas) || 0;
+  const restante = cantidad - pagan;
+  if (restante <= 0) return null;
+  const enviadas = Number(linea?.cantidad_enviada) || 0;
+  const enviadasRestantes = Math.max(0, enviadas - pagan);
+  const ent = repartirEntregadas(
+    entregadas(linea),
+    enviadas - enviadasRestantes,
+  );
+  return {
+    ...linea,
+    cantidad: restante,
+    cantidad_enviada: enviadasRestantes,
+    cantidad_entregada: ent.resto,
+  };
 }

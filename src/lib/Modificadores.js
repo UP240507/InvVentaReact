@@ -505,6 +505,8 @@ export function repartirPorNota(carrito = [], { lineaId, lineId, base } = {}) {
       // marcadas como enviadas sin comanda que las respalde, y el POS se
       // negaría a quitarlas para siempre.
       cantidad_enviada: 0,
+      // Lo mismo con lo entregado: no se entregó nada que no haya salido.
+      cantidad_entregada: 0,
       descuento: anterior?.descuento ?? base?.descuento ?? null,
     },
   ];

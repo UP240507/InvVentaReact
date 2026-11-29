@@ -759,3 +759,56 @@ describe('El aviso de inventario al mandar a producción', () => {
     expect(screen.queryByText(/Vender de todas formas/)).toBeNull();
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// «Enviado: 1» pasa a «Entregado: 1» (Chris, 28-nov; 0.3.7). La cadena entera:
+// la ronda lista sale en el chip como «Listo»; al pulsar «Entregar» en el
+// panel de rondas, la línea de la MESA GUARDADA lleva `cantidad_entregada`, que
+// es lo que sobrevive a un F5 y llega a los otros teléfonos. Ver
+// `lib/Entregas.js`.
+// ─────────────────────────────────────────────────────────────────────────────
+describe('Lo enviado de la línea: entregado, listo y en cocina', () => {
+  const rondaLista = {
+    id: 'CMD-1',
+    mesa_id: 11,
+    mesa: '11',
+    estado: 'preparando',
+    fecha_hora: '2026-11-29T18:00:00.000Z',
+    items: [
+      {
+        id: '4',
+        linea_id: '4',
+        nombre: 'Jugo',
+        cantidad: 2,
+        destino: 'Barra',
+        estado: 'listo',
+      },
+    ],
+  };
+
+  it('sin rondas en memoria, lo enviado se lee «En cocina», no «Enviado»', () => {
+    montarMesa();
+    expect(screen.getByText('En cocina: 2')).toBeTruthy();
+    expect(screen.queryByText(/Enviado:/)).toBeNull();
+  });
+
+  it('la ronda lista se lee «Listo», y al entregarla la mesa guarda lo entregado', async () => {
+    const user = userEvent.setup();
+    h.estado.s = { ...h.estado.s, comandas_activas: [rondaLista] };
+    montarMesa();
+    expect(screen.getByText('Listo: 2')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: /Entregar/ }));
+
+    // ── LA AFIRMACIÓN, Y SU CONTROL NEGATIVO ─────────────────────────────
+    // Con la 0.3.6 entregar sólo cambiaba la ronda: la mesa no se escribía.
+    const linea = mesaGuardada()?.orden_actual?.items?.find(
+      (i) => String(i.id) === '4',
+    );
+    expect(linea?.cantidad_entregada).toBe(2);
+    expect(linea?.cantidad_enviada).toBe(2);
+    // Y la pantalla lo lee de vuelta, de la mesa guardada.
+    expect(await screen.findByText('Entregado: 2')).toBeTruthy();
+    expect(screen.queryByText('Listo: 2')).toBeNull();
+  });
+});

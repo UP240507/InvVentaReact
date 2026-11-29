@@ -67,8 +67,11 @@ const RondaTimer = ({ desde }) => {
  * Panel de rondas de servicio de una mesa.
  * Lee comandas_activas (camino A) y las filtra por mesa_id.
  * Permite: entregar (solo si lista) y cancelar (motivo obligatorio).
+ *
+ * `onRondaEntregada` (0.3.7): el POS marca lo entregado en las líneas de la
+ * cuenta. La ronda sólo sabe de sí misma; la línea es del POS.
  */
-export default function PanelRondas({ mesaId }) {
+export default function PanelRondas({ mesaId, onRondaEntregada }) {
   const { comandas_activas, showToast } = useAppStore();
   const { enqueueAction } = useSyncStore();
   const { user } = useAuthStore();
@@ -114,6 +117,7 @@ export default function PanelRondas({ mesaId }) {
         String(c.id) === String(comanda.id) ? actualizada : c,
       ),
     }));
+    onRondaEntregada?.(actualizada);
     showToast('Ronda entregada', 'success');
   };
 

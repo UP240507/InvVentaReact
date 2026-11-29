@@ -915,3 +915,24 @@ describe('insumosDeOpcion — la lista manda, lo viejo sigue valiendo', () => {
     expect(op.insumos).toEqual([{ id_producto: 601, cantidad: 20 }]);
   });
 });
+
+// ── Lo entregado al partir por nota (0.3.7, `lib/Entregas.js`) ──────────────
+describe('repartirPorNota · lo entregado se queda con lo que salió', () => {
+  it('la línea nueva nace sin entregadas aunque la base las traiga', () => {
+    const vieja = {
+      id: '10',
+      nombre: 'Pizza',
+      cantidad: 2,
+      cantidad_enviada: 1,
+      cantidad_entregada: 1,
+    };
+    const r = repartirPorNota([vieja], {
+      lineaId: '10',
+      lineId: '10|sin cebolla',
+      // Quien llama puede armar la base copiando la línea vieja.
+      base: { ...vieja, id: '10|sin cebolla', nota: 'sin cebolla' },
+    });
+    expect(r.find((i) => i.id === '10').cantidad_entregada).toBe(1);
+    expect(r.find((i) => i.id === '10|sin cebolla').cantidad_entregada).toBe(0);
+  });
+});

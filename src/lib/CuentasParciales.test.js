@@ -12,6 +12,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   separarCuenta,
+  loQueQuedaTrasPagar,
   lineasDeCuenta,
   foliosDelCarrito,
   pendientes,
@@ -301,5 +302,75 @@ describe('deshacerCuenta', () => {
     expect(foliosDelCarrito(deshacerCuenta(dos.carrito, OTRO))).toEqual([
       FOLIO,
     ]);
+  });
+});
+
+// ── Lo entregado al separar una cuenta (0.3.7, `lib/Entregas.js`) ───────────
+describe('separarCuenta · lo entregado', () => {
+  it('la cuenta que se cobra se lleva primero lo entregado', () => {
+    // 4 cervezas, todas enviadas, 2 entregadas; se van 2: pagan las servidas.
+    const carrito = [
+      {
+        id: 'c',
+        nombre: 'Cerveza',
+        precio: 50,
+        cantidad: 4,
+        cantidad_enviada: 4,
+        cantidad_entregada: 2,
+      },
+    ];
+    const { carrito: nuevo } = separarCuenta(carrito, { c: 2 }, 'A-1');
+    const facturada = nuevo.find((l) => l.id !== 'c');
+    const restante = nuevo.find((l) => l.id === 'c');
+    expect(facturada.cantidad_entregada).toBe(2);
+    expect(restante.cantidad_entregada).toBe(0);
+  });
+
+  it('el invariante manda sobre la regla: sin enviadas, no hay entregadas', () => {
+    // 4 cervezas, 2 enviadas y entregadas; se van 2. Las enviadas se quedan
+    // en la mesa (repartirEnviadas), así que lo entregado también.
+    const carrito = [
+      {
+        id: 'c',
+        nombre: 'Cerveza',
+        precio: 50,
+        cantidad: 4,
+        cantidad_enviada: 2,
+        cantidad_entregada: 2,
+      },
+    ];
+    const { carrito: nuevo } = separarCuenta(carrito, { c: 2 }, 'A-1');
+    for (const l of nuevo) {
+      expect(l.cantidad_entregada).toBeLessThanOrEqual(l.cantidad_enviada);
+    }
+    expect(nuevo.reduce((n, l) => n + l.cantidad_entregada, 0)).toBe(2);
+  });
+});
+
+// ── El cobro por platillos (sacado de PosScreen en la 0.3.7) ─────────────────
+describe('loQueQuedaTrasPagar', () => {
+  const cerveza = (extra = {}) => ({
+    id: 'c',
+    nombre: 'Cerveza',
+    precio: 50,
+    cantidad: 4,
+    cantidad_enviada: 4,
+    ...extra,
+  });
+
+  it('lo enviado, como siempre: las pagadas salen de las enviadas', () => {
+    const q = loQueQuedaTrasPagar(cerveza({ cantidad_enviada: 3 }), 2);
+    expect(q.cantidad).toBe(2);
+    expect(q.cantidad_enviada).toBe(1);
+  });
+
+  it('se paga primero lo entregado', () => {
+    const q = loQueQuedaTrasPagar(cerveza({ cantidad_entregada: 3 }), 2);
+    expect(q.cantidad_entregada).toBe(1);
+    expect(q.cantidad_entregada).toBeLessThanOrEqual(q.cantidad_enviada);
+  });
+
+  it('si se paga todo, no queda línea', () => {
+    expect(loQueQuedaTrasPagar(cerveza(), 4)).toBeNull();
   });
 });

@@ -42,6 +42,12 @@ import {
   idDeParte,
 } from '../../lib/OrdenMesa';
 import {
+  rondasVivasDeMesa,
+  estadoDeLineas,
+  marcarEntregada,
+} from '../../lib/Entregas';
+import EstadoDeLinea from '../operacion/EstadoDeLinea';
+import {
   verificarStock,
   esPaquete,
   expandirInsumosPaquete,
@@ -102,6 +108,7 @@ import {
   foliosDelCarrito,
   pendientes,
   deshacerCuenta,
+  loQueQuedaTrasPagar,
   CAMPO_FOLIO,
 } from '../../lib/CuentasParciales';
 import { useAtajos } from '../../hooks/useAtajos';
@@ -158,6 +165,7 @@ export default function PosScreen() {
     turnos,
     roles_permisos,
     modificadores,
+    comandas_activas,
   } = useAppStore();
 
   const {
@@ -917,6 +925,23 @@ export default function PosScreen() {
   // entero: lo que aquí no se ha mandado no tiene por qué aparecer en la mesa
   // para los demás aparatos sin que cocina lo sepa. Una línea que todavía no
   // está guardada se guarda con su descuento cuando se mande.
+  // ── LO ENTREGADO SE GUARDA EN LA LÍNEA (0.3.7) ───────────────────────────
+  // Al entregar una ronda, sus unidades se marcan en las líneas de la mesa
+  // guardada, por el mismo camino que el descuento: sólo esas líneas, por la
+  // cola, y los demás aparatos lo reciben al fusionar con lo guardado. Ver
+  // `lib/Entregas.js`, que explica por qué se guarda y no se deduce.
+  const marcarRondaEntregada = (comanda) =>
+    guardarLineasEnMesa((items) => marcarEntregada(items, comanda));
+
+  const estadosDeLinea = useMemo(
+    () =>
+      estadoDeLineas(
+        carrito,
+        isMesa ? rondasVivasDeMesa(comandas_activas, mesaActual?.id) : [],
+      ),
+    [carrito, isMesa, comandas_activas, mesaActual?.id],
+  );
+
   const guardarLineasEnMesa = (cambiar) => {
     if (!isMesa) return;
     const mesa = (useAppStore.getState().mesas || []).find(
@@ -1591,17 +1616,8 @@ export default function PosScreen() {
         const cantPagada = datosPago.seleccion[item.id] || 0;
         if (cantPagada > 0) itemsTicket.push({ ...item, cantidad: cantPagada });
 
-        const cantRestante = safeNumber(item.cantidad, 0) - cantPagada;
-        if (cantRestante > 0) {
-          carritoRestante.push({
-            ...item,
-            cantidad: cantRestante,
-            cantidad_enviada: Math.max(
-              0,
-              safeNumber(item.cantidad_enviada, 0) - cantPagada,
-            ),
-          });
-        }
+        const queda = loQueQuedaTrasPagar(item, cantPagada);
+        if (queda) carritoRestante.push(queda);
       });
     }
 
@@ -2443,20 +2459,12 @@ export default function PosScreen() {
                       📝 {item.nota}
                     </p>
                   )}
-                  {/* `whitespace-nowrap` no es estética. Con `uppercase` y
-                      `tracking-widest` esta etiqueta ocupa bastante más de lo
-                      que aparenta, la columna no da, y rompía por el espacio:
-                      «Enviado:» en un renglón y el número en otro. Y este
-                      número es el que dice que esas unidades YA están en
-                      cocina —o sea que no se pueden quitar sin autorización de
-                      gerente, y hay código aquí mismo que lo impide—. Partido
-                      en dos y en 10 px, un mesero con prisa no lo lee y se
-                      pelea con un botón que no responde sin saber por qué. */}
-                  {(item.cantidad_enviada || 0) > 0 && (
-                    <span className="text-[10px] font-black text-ops-warn bg-ops-warn/10 border border-ops-warn/30 px-2 py-1 rounded-ui mt-2 inline-block uppercase tracking-widest whitespace-nowrap">
-                      Enviado: {item.cantidad_enviada}
-                    </span>
-                  )}
+                  {/* Qué pasó con lo enviado: entregado, listo y en cocina
+                      (0.3.7). Ver `EstadoDeLinea` y `lib/Entregas.js`. */}
+                  <EstadoDeLinea
+                    estado={estadosDeLinea.get(String(item.id))}
+                    className="mt-2"
+                  />
                 </div>
 
                 {/* ── LOS BOTONES DE LA LÍNEA (H31, 0.3.5; 0.3.7) ────────────
@@ -2532,7 +2540,10 @@ export default function PosScreen() {
         {/* Panel de Rondas: estado dinámico de las comandas enviadas a producción */}
         {isMesa && (
           <div className="border-t border-ops-border bg-ops-panel max-h-[40dvh] overflow-y-auto custom-scrollbar shrink-0">
-            <PanelRondas mesaId={mesaActual.id} />
+            <PanelRondas
+              mesaId={mesaActual.id}
+              onRondaEntregada={marcarRondaEntregada}
+            />
           </div>
         )}
 

@@ -20,6 +20,8 @@
 // Aquí está la aritmética de las dos cosas, sin pantalla ni almacén.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { entregadas, repartirEntregadas } from './Entregas';
+
 const num = (v) => {
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;
@@ -67,7 +69,12 @@ export function fusionarConGuardado(guardados = [], locales = []) {
     if (g.some((x) => mismoId(x, local))) continue;
     const sinMandar = pendientes(local);
     if (sinMandar > 0) {
-      out.push({ ...local, cantidad: sinMandar, cantidad_enviada: 0 });
+      out.push({
+        ...local,
+        cantidad: sinMandar,
+        cantidad_enviada: 0,
+        cantidad_entregada: 0,
+      });
     }
   }
   return out;
@@ -116,10 +123,14 @@ export function aplicarDescuentoEnLineas(
 
   const enviadas = num(linea.cantidad_enviada);
   const enviadasParte = Math.min(enviadas, u);
+  // Lo entregado sigue a lo enviado, y la cortesía se lo lleva primero: se
+  // regala lo que ya está en la mesa (`lib/Entregas.js`).
+  const ent = repartirEntregadas(entregadas(linea), enviadasParte);
   const resto = {
     ...linea,
     cantidad: cantidad - u,
     cantidad_enviada: enviadas - enviadasParte,
+    cantidad_entregada: ent.resto,
   };
   const parte = {
     ...linea,
@@ -127,6 +138,7 @@ export function aplicarDescuentoEnLineas(
     receta_id: linea.receta_id ?? linea.id,
     cantidad: u,
     cantidad_enviada: enviadasParte,
+    cantidad_entregada: ent.parte,
     descuento,
   };
 
