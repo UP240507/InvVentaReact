@@ -629,3 +629,62 @@ describe('El carrito en el teléfono: el nombre en la fila de la ✕', () => {
     expect(screen.getByText(/Comanda para/i)).toBeTruthy();
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// H31 (barrida de la 0.3.4, 28-nov): en el teléfono el nombre del producto se
+// cortaba («America / Espress»). Nombre, +/− y tres botones iban en un solo
+// renglón y al nombre le quedaban unos 100 px. Decidido con Chris: en el
+// teléfono los botones bajan a un segundo renglón y crecen a 44 px (H5); en
+// caja y tablet, igual. jsdom no hace layout: se prueba la estructura.
+// ─────────────────────────────────────────────────────────────────────────────
+describe('La línea del carrito en el teléfono: dos renglones', () => {
+  const simularAncho = (esAncho) => {
+    window.matchMedia = () => ({
+      matches: esAncho,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    });
+  };
+  afterEach(() => {
+    delete window.matchMedia;
+  });
+
+  it('en el teléfono los botones van en su propio renglón, de 44 px', async () => {
+    simularAncho(false);
+    const user = userEvent.setup();
+    montarMesa();
+    await user.click(screen.getByRole('button', { name: /Ver comanda/ }));
+
+    // ── LA AFIRMACIÓN, Y SU CONTROL NEGATIVO ─────────────────────────────
+    // Con `d64d795` no existía ese renglón: todo iba junto al nombre.
+    const renglones = screen.getAllByTestId('acciones-de-linea');
+    const renglon = renglones[0];
+    expect(
+      within(renglon).getByRole('button', { name: 'Quitar uno' }),
+    ).toBeTruthy();
+    expect(
+      within(renglon).getByRole('button', { name: 'Agregar uno' }),
+    ).toBeTruthy();
+    expect(
+      within(renglon).getByTitle('Descuento a este producto'),
+    ).toBeTruthy();
+    expect(
+      within(renglon).getByRole('button', { name: 'Quitar de la comanda' }),
+    ).toBeTruthy();
+    // El nombre no está en ese renglón: arriba tiene el ancho entero.
+    expect(within(renglon).queryByText('Jugo')).toBeNull();
+    for (const b of within(renglon).getAllByRole('button')) {
+      expect(b.className).toMatch(/\bw-11\b/);
+      expect(b.className).toMatch(/\bh-11\b/);
+    }
+  });
+
+  it('en caja y tablet la línea sigue en un renglón', () => {
+    simularAncho(true);
+    montarMesa();
+    expect(screen.queryByTestId('acciones-de-linea')).toBeNull();
+    expect(
+      screen.getAllByRole('button', { name: 'Quitar uno' }).length,
+    ).toBeGreaterThan(0);
+  });
+});

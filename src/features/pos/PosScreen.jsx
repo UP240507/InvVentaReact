@@ -2163,6 +2163,9 @@ export default function PosScreen() {
   // El rótulo de la hoja del carrito en el teléfono. «Mesa 11» y no «11» a
   // secas; si la mesa ya se llama «Mesa algo», no se repite la palabra.
   const nombreMesa = String(mesaActual?.nombre ?? '').trim();
+  // Botones de la línea del carrito: en el teléfono, 44 px (H31 y H5).
+  const tamBoton = acoplado ? 'w-8 h-8' : 'w-11 h-11';
+  const tamIcono = acoplado ? 'w-10 h-10' : 'w-11 h-11';
   const tituloCarrito = !isMesa
     ? 'Mostrador'
     : /^mesa\b/i.test(nombreMesa)
@@ -2376,10 +2379,12 @@ export default function PosScreen() {
             carrito.map((item) => (
               <div
                 key={item.id}
-                className="bg-ops-panel border border-ops-border p-4 rounded-ui flex gap-3 hover:border-ops-accent/30 transition-colors"
+                className={`bg-ops-panel border border-ops-border p-4 rounded-ui flex gap-3 hover:border-ops-accent/30 transition-colors ${
+                  acoplado ? '' : 'flex-col'
+                }`}
               >
                 <div className="flex-1 min-w-0">
-                  <h4 className="font-black text-ops-ink text-sm leading-tight">
+                  <h4 className="font-black text-ops-ink text-sm leading-tight break-words">
                     {item.nombre}
                   </h4>
                   {(() => {
@@ -2445,54 +2450,82 @@ export default function PosScreen() {
                   )}
                 </div>
 
-                <div className="flex items-center gap-1 bg-ops-panel-2 border border-ops-border p-1 rounded-ui shrink-0 h-fit">
-                  <button
-                    onClick={() => modificarCantidad(item.id, -1)}
-                    className="w-8 h-8 bg-ops-panel text-ops-ink rounded-ui flex items-center justify-center active:scale-95 hover:bg-ops-panel-2 dark:hover:bg-ops-border transition-colors shadow-sm dark:shadow-none"
+                {/* ── LOS BOTONES DE LA LÍNEA (H31, 0.3.5) ───────────────────
+                    En el teléfono iban en el renglón del nombre y al nombre le
+                    quedaban unos 100 px: «Americano Espresso» se leía
+                    «America / Espress». Ahí bajan a su propio renglón y crecen
+                    a 44 px, lo que promete index.css (H5). En caja y tablet
+                    los envoltorios son `contents`: no pintan caja y los
+                    botones quedan en la fila del nombre, como antes. */}
+                <div
+                  data-testid={acoplado ? undefined : 'acciones-de-linea'}
+                  className={
+                    acoplado
+                      ? 'contents'
+                      : 'flex items-center justify-between gap-2'
+                  }
+                >
+                  <div className="flex items-center gap-1 bg-ops-panel-2 border border-ops-border p-1 rounded-ui shrink-0 h-fit">
+                    <button
+                      onClick={() => modificarCantidad(item.id, -1)}
+                      aria-label="Quitar uno"
+                      className={`${tamBoton} bg-ops-panel text-ops-ink rounded-ui flex items-center justify-center active:scale-95 hover:bg-ops-panel-2 dark:hover:bg-ops-border transition-colors shadow-sm dark:shadow-none`}
+                    >
+                      <Minus className="w-4 h-4" />
+                    </button>
+                    <span
+                      className={`${acoplado ? 'w-8' : 'w-10'} text-center font-black text-ops-ink`}
+                    >
+                      {safeNumber(item.cantidad, 0)}
+                    </span>
+                    <button
+                      onClick={() => modificarCantidad(item.id, 1)}
+                      aria-label="Agregar uno"
+                      className={`${tamBoton} bg-ops-panel text-ops-ink rounded-ui flex items-center justify-center active:scale-95 hover:bg-ops-panel-2 dark:hover:bg-ops-border transition-colors shadow-sm dark:shadow-none`}
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div
+                    className={
+                      acoplado ? 'contents' : 'flex items-center gap-1'
+                    }
                   >
-                    <Minus className="w-4 h-4" />
-                  </button>
-                  <span className="w-8 text-center font-black text-ops-ink">
-                    {safeNumber(item.cantidad, 0)}
-                  </span>
-                  <button
-                    onClick={() => modificarCantidad(item.id, 1)}
-                    className="w-8 h-8 bg-ops-panel text-ops-ink rounded-ui flex items-center justify-center active:scale-95 hover:bg-ops-panel-2 dark:hover:bg-ops-border transition-colors shadow-sm dark:shadow-none"
-                  >
-                    <Plus className="w-4 h-4" />
-                  </button>
+                    <button
+                      onClick={() => abrirNotaDeLinea(item)}
+                      title="Cómo lo quiere / nota para cocina"
+                      className={`${tamIcono} flex items-center justify-center rounded-ui transition-colors ${
+                        item.nota || (item.modificadores || []).length > 0
+                          ? 'text-ops-accent bg-ops-accent/10'
+                          : 'text-ops-muted hover:bg-ops-panel-2'
+                      }`}
+                    >
+                      <StickyNote className="w-5 h-5" />
+                    </button>
+
+                    <button
+                      onClick={() => setLineaDescuento(item)}
+                      title="Descuento a este producto"
+                      className={`${tamIcono} flex items-center justify-center rounded-ui transition-colors ${
+                        item.descuento
+                          ? 'text-ops-warn bg-ops-warn/10'
+                          : 'text-ops-muted hover:bg-ops-panel-2'
+                      }`}
+                    >
+                      <Percent className="w-5 h-5" />
+                    </button>
+
+                    <button
+                      onClick={() => removerDelCarrito(item.id)}
+                      aria-label="Quitar de la comanda"
+                      title="Quitar de la comanda"
+                      className={`${tamIcono} flex items-center justify-center text-ops-danger/80 hover:bg-ops-danger/10 dark:hover:bg-ops-danger/20 hover:text-ops-danger dark:hover:text-ops-danger rounded-ui transition-colors shrink-0`}
+                    >
+                      <Trash2 className="w-5 h-5" />
+                    </button>
+                  </div>
                 </div>
-
-                <button
-                  onClick={() => abrirNotaDeLinea(item)}
-                  title="Cómo lo quiere / nota para cocina"
-                  className={`w-10 h-10 flex items-center justify-center rounded-ui transition-colors ${
-                    item.nota || (item.modificadores || []).length > 0
-                      ? 'text-ops-accent bg-ops-accent/10'
-                      : 'text-ops-muted hover:bg-ops-panel-2'
-                  }`}
-                >
-                  <StickyNote className="w-5 h-5" />
-                </button>
-
-                <button
-                  onClick={() => setLineaDescuento(item)}
-                  title="Descuento a este producto"
-                  className={`w-10 h-10 flex items-center justify-center rounded-ui transition-colors ${
-                    item.descuento
-                      ? 'text-ops-warn bg-ops-warn/10'
-                      : 'text-ops-muted hover:bg-ops-panel-2'
-                  }`}
-                >
-                  <Percent className="w-5 h-5" />
-                </button>
-
-                <button
-                  onClick={() => removerDelCarrito(item.id)}
-                  className="w-10 h-10 flex items-center justify-center text-ops-danger/80 hover:bg-ops-danger/10 dark:hover:bg-ops-danger/20 hover:text-ops-danger dark:hover:text-ops-danger rounded-ui transition-colors shrink-0"
-                >
-                  <Trash2 className="w-5 h-5" />
-                </button>
               </div>
             ))
           )}
