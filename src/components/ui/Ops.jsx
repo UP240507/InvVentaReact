@@ -256,9 +256,12 @@ export function OpsButton({
     >
       {Icono && <Icono className="w-5 h-5 shrink-0" />}
       {children}
-      {/* La tecla viaja con el botón: así el atajo se aprende usando el ratón. */}
+      {/* La tecla viaja con el botón: así el atajo se aprende usando el ratón.
+          Y sólo donde hay ratón (`.solo-raton`, index.css). En el teléfono no
+          hay teclado que pulsar, y el chip partía «A Producción» y «Pedir
+          Cuenta» en dos renglones: espacio pagado por una pista inútil. */}
       {tecla && (
-        <kbd className="text-[10px] font-black px-1.5 py-0.5 rounded-ui border border-current/40 opacity-70">
+        <kbd className="solo-raton text-[10px] font-black px-1.5 py-0.5 rounded-ui border border-current/40 opacity-70">
           {tecla}
         </kbd>
       )}

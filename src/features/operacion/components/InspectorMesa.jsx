@@ -65,8 +65,9 @@ function Accion({ tecla, icono: Icono, children, onClick, disabled, tono }) {
     >
       <Icono className="w-4 h-4 shrink-0" />
       <span className="flex-1 text-left">{children}</span>
+      {/* La tecla sólo con ratón: con el dedo no hay teclado (ver OpsButton). */}
       <kbd
-        className={`text-[10px] font-black px-1.5 py-0.5 rounded-ui border ${
+        className={`solo-raton text-[10px] font-black px-1.5 py-0.5 rounded-ui border ${
           tono === 'primario'
             ? 'border-white/40'
             : 'border-ops-border text-ops-muted'

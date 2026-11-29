@@ -676,7 +676,7 @@ export default function KdsScreen() {
                         {tecla && (
                           <kbd
                             title={`Pulsa ${tecla} para marcar esta comanda lista`}
-                            className="text-sm font-black w-7 h-7 flex items-center justify-center rounded-ui bg-ops-accent/10 text-ops-accent border-2 border-ops-accent/30 shrink-0"
+                            className="solo-raton text-sm font-black w-7 h-7 flex items-center justify-center rounded-ui bg-ops-accent/10 text-ops-accent border-2 border-ops-accent/30 shrink-0"
                           >
                             {tecla}
                           </kbd>

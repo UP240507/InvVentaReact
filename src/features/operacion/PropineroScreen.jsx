@@ -678,8 +678,9 @@ export default function PropineroScreen() {
                   <span className="text-[11px] font-black leading-tight text-center">
                     {m.label}
                   </span>
-                  {/* La tecla, impresa: así el atajo se aprende con el ratón. */}
-                  <kbd className="text-[9px] font-black px-1 rounded-ui border border-current/40 opacity-60">
+                  {/* La tecla, impresa: así el atajo se aprende con el ratón.
+                      Y sólo con ratón: en táctil no hay tecla que pulsar. */}
+                  <kbd className="solo-raton text-[9px] font-black px-1 rounded-ui border border-current/40 opacity-60">
                     {i + 1}
                   </kbd>
                 </button>
