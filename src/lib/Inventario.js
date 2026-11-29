@@ -184,6 +184,12 @@ export function construirItemsComanda(
         const recetaComp = mapaRecetas.get(String(comp.recetaId));
         out.push({
           id: `${item.id}::${comp.recetaId}`,
+          // De qué línea sale y cuántos paquetes son (0.3.7). Al entregar la
+          // ronda, lo que se marca en la línea son paquetes, no componentes,
+          // y del id no se puede sacar: la firma de la línea también usa
+          // `::`. Ver `lib/Entregas.js`.
+          linea_id: `${item.id}`,
+          unidades_linea: qty,
           nombre: comp.nombre || recetaComp?.nombre || `#${comp.recetaId}`,
           cantidad: (Number(comp.cantidad) || 1) * qty,
           destino: destinoDe(recetaComp?.categoria),
@@ -196,8 +202,13 @@ export function construirItemsComanda(
       continue;
     }
 
+    const id = item.id ? `${item.id}` : `${item.nombre}-${Date.now()}`;
     out.push({
-      id: item.id ? `${item.id}` : `${item.nombre}-${Date.now()}`,
+      id,
+      // La línea del carrito de la que sale (0.3.7, `lib/Entregas.js`). Hoy
+      // coincide con `id`, pero se nombra aparte para que entregar la ronda
+      // no dependa de que el id del artículo siga siendo el de la línea.
+      linea_id: id,
       nombre: item.nombre,
       cantidad: qty,
       destino: destinoDe(item.categoria),

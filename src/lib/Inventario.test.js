@@ -193,6 +193,49 @@ describe('construirItemsComanda · los modificadores sobreviven hasta cocina', (
   });
 });
 
+// ── De qué línea sale cada artículo (0.3.7) ─────────────────────────────────
+// Al entregar la ronda se marca lo entregado en la línea del carrito
+// (`lib/Entregas.js`). Para eso el artículo tiene que decir de qué línea sale,
+// y el componente del paquete, cuántos paquetes son.
+describe('construirItemsComanda · cada artículo dice de qué línea sale', () => {
+  it('una línea con modificador lleva su firma entera como linea_id', () => {
+    const [item] = construirItemsComanda(
+      [{ id: '7::3=30', nombre: 'Latte', cantidad: 2 }],
+      [],
+      {},
+    );
+    expect(item.linea_id).toBe('7::3=30');
+    expect(item.unidades_linea).toBeUndefined();
+  });
+
+  it('los componentes de un paquete llevan la línea y los paquetes', () => {
+    const recetas = [
+      { id: 1, nombre: 'Café', categoria: 'Barra' },
+      { id: 2, nombre: 'Chilaquiles', categoria: 'Cocina' },
+    ];
+    const items = construirItemsComanda(
+      [
+        {
+          id: 'p',
+          nombre: 'Desayuno',
+          cantidad: 2,
+          componentes: [
+            { recetaId: 1, cantidad: 1 },
+            { recetaId: 2, cantidad: 1 },
+          ],
+        },
+      ],
+      recetas,
+      {},
+    );
+    expect(items).toHaveLength(2);
+    for (const it of items) {
+      expect(it.linea_id).toBe('p');
+      expect(it.unidades_linea).toBe(2);
+    }
+  });
+});
+
 describe('formatoCantidad — el stock en ml y g se lee', () => {
   it('separa miles y pone la unidad', () => {
     expect(formatoCantidad(12500, 'ml')).toBe('12,500 ml');
