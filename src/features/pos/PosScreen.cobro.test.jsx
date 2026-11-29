@@ -623,10 +623,15 @@ describe('El carrito en el teléfono: el nombre en la fila de la ✕', () => {
     expect(within(hoja).queryByText(/Comanda para/i)).toBeNull();
   });
 
-  it('en caja y tablet el carrito conserva su cabecera', () => {
+  // 0.3.7 (Chris, 28-nov): en la caja la cabecera también pasa a un renglón
+  // y dice lo mismo que la hoja del teléfono. Con la 0.3.6 decía «COMANDA
+  // PARA» encima de «11», y esta prueba falla.
+  it('en caja y tablet la cabecera es un renglón: «Mesa 11», sin «Comanda para»', () => {
     simularAncho(true);
     montarMesa();
-    expect(screen.getByText(/Comanda para/i)).toBeTruthy();
+    const titulo = screen.getByRole('heading', { name: 'Mesa 11' });
+    expect(titulo.tagName).toBe('H2');
+    expect(screen.queryByText(/Comanda para/i)).toBeNull();
   });
 });
 
@@ -679,12 +684,35 @@ describe('La línea del carrito en el teléfono: dos renglones', () => {
     }
   });
 
-  it('en caja y tablet la línea sigue en un renglón', () => {
+  // 0.3.7: la caja hace lo mismo que el teléfono. Con los botones junto al
+  // nombre, «Botellín de agua» se partía en dos renglones en la columna de la
+  // laptop. Los botones conservan su tamaño de ratón.
+  it('en caja y tablet los botones también van en su propio renglón', () => {
     simularAncho(true);
     montarMesa();
-    expect(screen.queryByTestId('acciones-de-linea')).toBeNull();
+    const renglon = screen.getAllByTestId('acciones-de-linea')[0];
     expect(
-      screen.getAllByRole('button', { name: 'Quitar uno' }).length,
-    ).toBeGreaterThan(0);
+      within(renglon).getByRole('button', { name: 'Quitar uno' }),
+    ).toBeTruthy();
+    expect(within(renglon).queryByText('Jugo')).toBeNull();
+    expect(
+      within(renglon).getByRole('button', { name: 'Quitar uno' }).className,
+    ).toMatch(/\bw-8\b/);
+  });
+
+  // Chris, 28-nov: «Botellín de agua $21.00» en un renglón. Nombre e importe
+  // son hermanos de la misma fila; con la 0.3.6 el importe iba en otra.
+  it.each([
+    ['teléfono', false],
+    ['caja', true],
+  ])('en %s el importe va en el renglón del nombre', async (_, ancho) => {
+    simularAncho(ancho);
+    const user = userEvent.setup();
+    montarMesa();
+    if (!ancho)
+      await user.click(screen.getByRole('button', { name: /Ver comanda/ }));
+    const importe = screen.getAllByTestId('importe-de-linea')[0];
+    const fila = importe.parentElement;
+    expect(within(fila).getByRole('heading', { name: 'Jugo' })).toBeTruthy();
   });
 });

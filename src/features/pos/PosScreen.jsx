@@ -2339,28 +2339,26 @@ export default function PosScreen() {
         disparador={carrito.length > 0}
       >
         {/* En el teléfono el nombre ya va en la fila de la ✕ (arriba,
-            `titulo`): este bloque sólo existe donde el carrito es columna. */}
+            `titulo`): este bloque sólo existe donde el carrito es columna.
+
+            ── UN RENGLÓN, NO DOS (0.3.7) ────────────────────────────────────
+            Hasta la 0.3.6 era «COMANDA PARA» encima de «11». La etiqueta no
+            decía nada que el gorro no dijera ya, y costaba un renglón y un
+            relleno de 24 px en la columna que más se mira de la caja. Chris,
+            28-nov: siempre optimizar el espacio. Ahora dice lo mismo que la
+            hoja del teléfono, «Mesa 11», y en el mismo renglón que el gorro. */}
         {acoplado && (
           <div
-            className={`p-6 flex items-center justify-between border-b border-ops-border transition-colors duration-lenta ${isMesa ? 'bg-ops-danger/5' : 'bg-ops-panel-2'}`}
+            className={`px-5 py-3 flex items-center gap-3 border-b border-ops-border text-ops-ink transition-colors duration-lenta ${isMesa ? 'bg-ops-danger/5' : 'bg-ops-panel-2'}`}
           >
-            <div className="flex items-center gap-3 text-ops-ink">
-              {isMesa ? (
-                <ChefHat
-                  className={`w-7 h-7 ${isMesa ? 'text-ops-danger' : 'text-ops-accent'}`}
-                />
-              ) : (
-                <ShoppingCart className="w-7 h-7 text-ops-accent" />
-              )}
-              <div>
-                <p className="text-[10px] font-black uppercase tracking-widest text-ops-muted mb-0.5">
-                  {isMesa ? 'Comanda para' : 'Venta Rápida'}
-                </p>
-                <h2 className="text-xl font-black font-syne tracking-tight leading-none">
-                  {isMesa ? mesaActual.nombre : 'Mostrador'}
-                </h2>
-              </div>
-            </div>
+            {isMesa ? (
+              <ChefHat className="w-6 h-6 text-ops-danger shrink-0" />
+            ) : (
+              <ShoppingCart className="w-6 h-6 text-ops-accent shrink-0" />
+            )}
+            <h2 className="text-xl font-black font-syne tracking-tight leading-none truncate">
+              {tituloCarrito}
+            </h2>
           </div>
         )}
 
@@ -2377,16 +2375,19 @@ export default function PosScreen() {
             </div>
           ) : (
             carrito.map((item) => (
+              // ── UN SOLO ACOMODO, EN CAJA Y EN TELÉFONO (0.3.7) ──────────────
+              // Arriba el nombre y, en su mismo renglón a la derecha, el
+              // importe; debajo, lo elegido, la nota y el estado; y al final
+              // los botones. Hasta la 0.3.6 la caja ponía los botones junto
+              // al nombre y le dejaba unos 150 px: «Botellín de / agua» en dos
+              // renglones y el precio en un tercero. El teléfono ya bajaba los
+              // botones (H31); ahora los dos hacen lo mismo, y la tarjeta mide
+              // casi lo mismo que antes porque el nombre ya no se parte.
               <div
                 key={item.id}
-                className={`bg-ops-panel border border-ops-border p-4 rounded-ui flex gap-3 hover:border-ops-accent/30 transition-colors ${
-                  acoplado ? '' : 'flex-col'
-                }`}
+                className="bg-ops-panel border border-ops-border p-4 rounded-ui flex flex-col gap-3 hover:border-ops-accent/30 transition-colors"
               >
-                <div className="flex-1 min-w-0">
-                  <h4 className="font-black text-ops-ink text-sm leading-tight break-words">
-                    {item.nombre}
-                  </h4>
+                <div className="min-w-0">
                   {(() => {
                     // El importe que se muestra es el NETO: si el cajero ve el
                     // precio de lista junto a un badge de descuento, tiene que
@@ -2397,21 +2398,29 @@ export default function PosScreen() {
                       descuento: item.descuento,
                     });
                     return (
-                      <div className="mt-1 flex items-baseline gap-2 flex-wrap">
-                        <p className="text-ops-ok font-black text-sm">
-                          {formatoDinero(linea.neto)}
-                        </p>
+                      <>
+                        <div className="flex items-baseline justify-between gap-3">
+                          <h4 className="flex-1 min-w-0 font-black text-ops-ink text-sm leading-tight break-words">
+                            {item.nombre}
+                          </h4>
+                          <p
+                            data-testid="importe-de-linea"
+                            className="shrink-0 text-ops-ok font-black text-sm tabular-nums"
+                          >
+                            {formatoDinero(linea.neto)}
+                          </p>
+                        </div>
                         {linea.descuento > 0 && (
-                          <>
-                            <span className="text-[11px] text-ops-muted line-through">
-                              {formatoDinero(linea.bruto)}
-                            </span>
+                          <div className="mt-1 flex items-baseline justify-end gap-2 flex-wrap">
                             <span className="text-[10px] font-black uppercase tracking-widest text-ops-warn bg-ops-warn/10 border border-ops-warn/30 px-2 py-0.5 rounded-ui">
                               {etiquetaDescuento(item.descuento)}
                             </span>
-                          </>
+                            <span className="text-[11px] text-ops-muted line-through tabular-nums">
+                              {formatoDinero(linea.bruto)}
+                            </span>
+                          </div>
                         )}
-                      </div>
+                      </>
                     );
                   })()}
                   {/* Lo elegido y la nota se ven SIEMPRE en el carrito, no
@@ -2450,20 +2459,13 @@ export default function PosScreen() {
                   )}
                 </div>
 
-                {/* ── LOS BOTONES DE LA LÍNEA (H31, 0.3.5) ───────────────────
-                    En el teléfono iban en el renglón del nombre y al nombre le
-                    quedaban unos 100 px: «Americano Espresso» se leía
-                    «America / Espress». Ahí bajan a su propio renglón y crecen
-                    a 44 px, lo que promete index.css (H5). En caja y tablet
-                    los envoltorios son `contents`: no pintan caja y los
-                    botones quedan en la fila del nombre, como antes. */}
+                {/* ── LOS BOTONES DE LA LÍNEA (H31, 0.3.5; 0.3.7) ────────────
+                    Su propio renglón, en el teléfono y en la caja. En el
+                    teléfono crecen a 44 px, lo que promete index.css (H5); en
+                    la caja, con ratón, se quedan en su tamaño. */}
                 <div
-                  data-testid={acoplado ? undefined : 'acciones-de-linea'}
-                  className={
-                    acoplado
-                      ? 'contents'
-                      : 'flex items-center justify-between gap-2'
-                  }
+                  data-testid="acciones-de-linea"
+                  className="flex items-center justify-between gap-2"
                 >
                   <div className="flex items-center gap-1 bg-ops-panel-2 border border-ops-border p-1 rounded-ui shrink-0 h-fit">
                     <button
@@ -2487,11 +2489,7 @@ export default function PosScreen() {
                     </button>
                   </div>
 
-                  <div
-                    className={
-                      acoplado ? 'contents' : 'flex items-center gap-1'
-                    }
-                  >
+                  <div className="flex items-center gap-1">
                     <button
                       onClick={() => abrirNotaDeLinea(item)}
                       title="Cómo lo quiere / nota para cocina"
