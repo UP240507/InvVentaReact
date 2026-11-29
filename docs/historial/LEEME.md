@@ -24,3 +24,19 @@ Cada uno sustituye al anterior; todos quedaron superados por
 - `HALLAZGOS_AGO-SEP_2026.md`: los doce documentos de hallazgos y de campo
   que vivían sueltos en el proyecto de claude.ai, juntos y sin tocar el
   texto. Al principio dice qué seguía abierto al juntarlos.
+
+## Listas de pendientes de julio y agosto de 2026
+
+Lo que seguía abierto en ellas pasó el 28-nov a
+`claude/PENDIENTES_23-NOV_TODO_LO_QUE_FALTA.md`, que es la única lista; lo
+que no se pudo medir ese día está en su §8. Otros documentos las citan por el
+nombre de antes.
+
+- `ROADMAP_2026-08-13.md`: el roadmap «al 100 %» de julio, con la fase 4 de
+  lanzamiento que nunca arrancó (era `ROADMAP.md` en la raíz).
+- `AUDITORIA_SISTEMA_2026-07-19.md`: el barrido de lógica del 19-jul (era
+  `AUDITORIA_SISTEMA.md` en la raíz).
+- `BACKLOG_CHRIS.md`: el triaje de la lista de Chris del 5-ago.
+- `PENDIENTE_LUNES.md`: lo que salió de la verificación del 15-ago y lo que se
+  hizo después, con el porqué de varios arreglos de agosto.
+- `EVALUACION_5_PROPUESTAS.md`: las cinco propuestas de sala del 10-ago.
