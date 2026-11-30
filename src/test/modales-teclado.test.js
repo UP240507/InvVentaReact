@@ -1,7 +1,7 @@
 // src/test/modales-teclado.test.js
 //
 // ── LA REGLA QUE ESTO DEFIENDE ──────────────────────────────────────────────
-// `docs/MOCKUPS_RESPONSIVE.md` nombra el fallo clásico de los modales en
+// `docs/SISTEMA_VISUAL.md` (parte 2) nombra el fallo clásico de los modales en
 // teléfono: **el formulario cabe, pero el botón de guardar queda debajo del
 // teclado.** Pasa porque `vh` mide la pantalla ENTERA y no encoge cuando se
 // abre el teclado, así que un modal de `max-h-[90vh]` sigue midiendo lo mismo y
