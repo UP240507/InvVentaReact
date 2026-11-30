@@ -77,3 +77,17 @@ cerrarse.
   Lo que seguía faltando pasó a `PENDIENTES` §8; la exportación es el reporte
   de la fase 5.
 - `RADIOGRAFIA_ROLES.md`: el Proyecto L de roles, cerrado en julio.
+
+## Contratos y precios superados
+
+Los contratos vigentes están en `docs/contrato/`, en Word;
+`docs/contrato/CAMBIOS_v3_a_v4.md` dice qué cambió el 30-nov y por qué.
+
+- `CONTRATO_InvVenta_v3.md` y `CONTRATO_InvVenta_Hibrido_v3.pdf`: el contrato
+  general del 23-ago, el del «Plan Fundador» anual. El PDF es el mismo texto.
+- `CONTRATO_InvVenta_Hibrido_v2.pdf` y `CAMBIOS_v2_a_v3.md`: la versión de
+  antes y por qué se corrigió.
+- `PRECIOS_InvVenta.md`: la lista de precios de julio. Los precios nuevos están
+  en la cláusula 2 del contrato general; sus notas internas (centavos,
+  instalación por transferencia), en `CAMBIOS_v3_a_v4.md`. La migración
+  `20260725170733` la cita con su ruta de antes, `docs/`.

@@ -3,8 +3,9 @@ import { useAuthStore } from '../features/auth/useAuthStore';
 // ─── Fase 1 (monetización): fuente ÚNICA de verdad del plan en el cliente ────
 // Deriva TODO de useAuthStore.suscripcion (que ya viaja en el cache offline
 // invventa-auth-ctx): vigencia, límite de empleados y módulos premium.
-// Regla de negocio (PRECIOS_InvVenta.md): dispositivos ilimitados; el único
-// enforcement duro es EMPLEADOS; los módulos premium se ocultan por plan/addon.
+// Regla de negocio (docs/contrato/CONTRATO_InvVenta_Hibrido_v4.docx, cláusula 2):
+// dispositivos ilimitados; el único enforcement duro es EMPLEADOS; los módulos
+// premium se ocultan por plan/addon.
 
 // Fallback local del catálogo: si el cache offline es viejo y no trae el embed
 // de `planes`, los límites no pueden quedar ni en "todo bloqueado" ni en
