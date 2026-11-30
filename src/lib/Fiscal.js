@@ -199,3 +199,40 @@ export function parteDeCuenta(total, partes, yaCobradas = 0) {
   const sobrante = centavos - base * n;
   return (base + (k < sobrante ? 1 : 0)) / 100;
 }
+
+/**
+ * Subtotal y total de la orden de una mesa, leídos como los lee el POS: el
+ * precio de la línea (`precio_venta`, o `precio`; con coma decimal también),
+ * su cantidad y su descuento de línea.
+ *
+ * Sale aquí en la 0.3.7 para la purga del KDS, que resta de la cuenta de
+ * varias mesas a la vez y no vive en el POS. El POS tiene su copia dentro de
+ * `guardarLineasEnMesa`; MesasScreen tiene otra que ignora el descuento (anotado
+ * en la bitácora). Ésta es la del POS, sin cambios.
+ */
+export function totalesDeOrden(
+  items = [],
+  { ivaRate = 0.16, preciosIncluyenIva = true } = {},
+) {
+  const precio = (it) => {
+    let v = it?.precio_venta ?? it?.precio ?? it?.precioVenta;
+    if (v === null || v === undefined || v === '') return 0;
+    if (typeof v === 'string') v = v.replace(',', '.');
+    const n = Number(v);
+    return Number.isNaN(n) ? 0 : n;
+  };
+  const cantidad = (it) => {
+    const n = Number(it?.cantidad);
+    return Number.isNaN(n) ? 0 : n;
+  };
+  const { subtotal, total } = calcularVenta({
+    items: (Array.isArray(items) ? items : []).map((it) => ({
+      precio: precio(it),
+      cantidad: cantidad(it),
+      descuento: it?.descuento ?? null,
+    })),
+    ivaRate,
+    preciosIncluyenIva,
+  });
+  return { subtotal, total };
+}

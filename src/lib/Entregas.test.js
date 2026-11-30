@@ -11,6 +11,8 @@ import {
   estadoDeLineas,
   repartirEntregadas,
   bloqueoDeTraspaso,
+  quitarRondaDeCuenta,
+  cancelarRondasEnMesas,
 } from './Entregas';
 
 const ronda = (items, extra = {}) => ({
@@ -198,5 +200,129 @@ describe('bloqueoDeTraspaso', () => {
       null,
     );
     expect(bloqueoDeTraspaso(undefined)).toBe(null);
+  });
+});
+
+describe('quitarRondaDeCuenta', () => {
+  it('lo cancelado sale de la cuenta: de la cantidad y de lo enviado', () => {
+    const carrito = [
+      { id: '4', nombre: 'Jugo', cantidad: 3, cantidad_enviada: 2 },
+    ];
+    const { lineas, quitadas } = quitarRondaDeCuenta(
+      carrito,
+      ronda([{ linea_id: '4', cantidad: 2 }]),
+    );
+    expect(lineas[0]).toMatchObject({ cantidad: 1, cantidad_enviada: 0 });
+    expect(quitadas).toEqual([{ nombre: 'Jugo', unidades: 2 }]);
+  });
+
+  it('la línea que queda en cero sale entera', () => {
+    const carrito = [
+      { id: '4', nombre: 'Jugo', cantidad: 1, cantidad_enviada: 1 },
+      { id: '9', nombre: 'Agua', cantidad: 1 },
+    ];
+    const { lineas } = quitarRondaDeCuenta(
+      carrito,
+      ronda([{ linea_id: '4', cantidad: 1 }]),
+    );
+    expect(lineas.map((l) => l.id)).toEqual(['9']);
+  });
+
+  it('lo ya entregado se queda: se comió y se cobra', () => {
+    // 3 enviados, 2 entregados; la ronda dice 3: sólo sale el que falta.
+    const carrito = [
+      {
+        id: '4',
+        nombre: 'Jugo',
+        cantidad: 3,
+        cantidad_enviada: 3,
+        cantidad_entregada: 2,
+      },
+    ];
+    const { lineas } = quitarRondaDeCuenta(
+      carrito,
+      ronda([{ linea_id: '4', cantidad: 3 }]),
+    );
+    expect(lineas[0]).toMatchObject({
+      cantidad: 2,
+      cantidad_enviada: 2,
+      cantidad_entregada: 2,
+    });
+  });
+
+  it('un paquete sale por paquetes, no por componentes', () => {
+    const carrito = [
+      { id: 'p', nombre: 'Desayuno', cantidad: 2, cantidad_enviada: 2 },
+    ];
+    const r = ronda([
+      { linea_id: 'p', unidades_linea: 1, cantidad: 1 },
+      { linea_id: 'p', unidades_linea: 1, cantidad: 1 },
+    ]);
+    expect(quitarRondaDeCuenta(carrito, r).lineas[0].cantidad).toBe(1);
+  });
+
+  it('si la ronda no encuentra su línea, la cuenta no cambia', () => {
+    const carrito = [{ id: '9', nombre: 'Agua', cantidad: 1 }];
+    const r = quitarRondaDeCuenta(
+      carrito,
+      ronda([{ linea_id: '4', cantidad: 1 }]),
+    );
+    expect(r.lineas).toBe(carrito);
+    expect(r.quitadas).toEqual([]);
+  });
+});
+
+describe('cancelarRondasEnMesas', () => {
+  const mesa = (id, items, extra = {}) => ({
+    id,
+    nombre: String(id),
+    estado: 'ocupada',
+    orden_actual: { items, subtotal: 0, total: 0 },
+    ...extra,
+  });
+
+  it('sólo cambia la mesa de la ronda purgada, no la de al lado', () => {
+    // Chris, 30-nov: no nos interesa purgar la 12 por culpa de la 11.
+    const once = mesa(11, [
+      { id: '4', nombre: 'Jugo', precio: 40, cantidad: 2, cantidad_enviada: 2 },
+    ]);
+    const doce = mesa(12, [
+      { id: '4', nombre: 'Jugo', precio: 40, cantidad: 1, cantidad_enviada: 1 },
+    ]);
+    const r = ronda([{ linea_id: '4', cantidad: 1 }], { mesa_id: 11 });
+    const out = cancelarRondasEnMesas([once, doce], [r], {
+      ivaRate: 0.16,
+      preciosIncluyenIva: true,
+    });
+    expect(out).toHaveLength(1);
+    expect(out[0].mesa.id).toBe(11);
+    expect(out[0].mesa.orden_actual.items[0].cantidad).toBe(1);
+    // El total se recalcula: un jugo de $40 con IVA incluido.
+    expect(out[0].mesa.orden_actual.total).toBe(40);
+  });
+
+  it('avisa si la mesa ya tenía la cuenta impresa', () => {
+    const m = mesa(
+      11,
+      [
+        {
+          id: '4',
+          nombre: 'Jugo',
+          precio: 40,
+          cantidad: 1,
+          cantidad_enviada: 1,
+        },
+      ],
+      { estado: 'por_cobrar' },
+    );
+    m.orden_actual.folio = 'A-1';
+    const r = ronda([{ linea_id: '4', cantidad: 1 }], { mesa_id: 11 });
+    expect(cancelarRondasEnMesas([m], [r])[0].cuentaImpresa).toBe(true);
+  });
+
+  it('una ronda de mostrador no toca ninguna mesa', () => {
+    const m = mesa(11, [{ id: '4', cantidad: 1, cantidad_enviada: 1 }]);
+    const r = ronda([{ linea_id: '4', cantidad: 1 }], { mesa_id: null });
+    expect(cancelarRondasEnMesas([m], [r])).toEqual([]);
   });
 });

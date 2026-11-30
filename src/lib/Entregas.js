@@ -37,6 +37,8 @@
  * Este módulo es puro: sin React, sin almacén, sin red.
  */
 
+import { totalesDeOrden } from './Fiscal';
+
 const num = (v) => {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? n : 0;
@@ -223,3 +225,103 @@ export const TEXTO_BLOQUEO_TRASPASO = {
   en_cocina: 'sigue en cocina',
   listo: 'está lista: entrégala primero',
 };
+
+/**
+ * Saca de la cuenta lo que una ronda cancelada o purgada nunca entregó
+ * (Chris, 30-nov: «todo movimiento que cancele algo de la cuenta tiene que
+ * eliminar las unidades»). Hasta la 0.3.6 cancelar o purgar sólo cambiaba la
+ * ronda, y la mesa cobraba lo que la cocina tiró (H2).
+ *
+ * Por cada línea de la ronda, en su familia (la exacta primero), resta de
+ * `cantidad` y de `cantidad_enviada` hasta lo que esa línea tiene enviado y
+ * sin entregar: lo entregado se comió y se cobra. La línea que se queda en
+ * cero sale de la cuenta. El stock no se toca: el insumo pudo haberse usado.
+ *
+ * @returns {{lineas: Array, quitadas: Array<{nombre:string, unidades:number}>}}
+ *   Si nada cambia, `lineas` es el mismo arreglo y `quitadas` está vacío.
+ */
+export function quitarRondaDeCuenta(lineas = [], comanda) {
+  const lista = Array.isArray(lineas) ? lineas : [];
+  const resta = new Map(); // línea → unidades que salen
+  for (const [idOrigen, unidades] of unidadesDeRonda(comanda)) {
+    let resto = unidades;
+    for (const l of familiaDeLinea(lista, idOrigen)) {
+      if (resto <= 0) break;
+      const ya = resta.get(l) ?? 0;
+      const sinEntregar = Math.max(
+        0,
+        num(l.cantidad_enviada) - entregadas(l) - ya,
+      );
+      const toma = Math.min(sinEntregar, resto);
+      if (toma > 0) {
+        resta.set(l, ya + toma);
+        resto -= toma;
+      }
+    }
+  }
+  if (resta.size === 0) return { lineas: lista, quitadas: [] };
+  const quitadas = [];
+  const nuevas = [];
+  for (const l of lista) {
+    const sale = resta.get(l) ?? 0;
+    if (sale === 0) {
+      nuevas.push(l);
+      continue;
+    }
+    quitadas.push({ nombre: l.nombre, unidades: sale });
+    const cantidad = num(l.cantidad) - sale;
+    if (cantidad <= 0) continue;
+    nuevas.push({
+      ...l,
+      cantidad,
+      cantidad_enviada: num(l.cantidad_enviada) - sale,
+    });
+  }
+  return { lineas: nuevas, quitadas };
+}
+
+/**
+ * Aplica a las mesas lo que sale de la cuenta por un grupo de rondas
+ * canceladas (la purga del KDS). Devuelve sólo las mesas que cambian, ya con
+ * su orden y sus totales nuevos, para que quien llama las encole y las ponga
+ * en el almacén.
+ *
+ * `cuentaImpresa` dice si la mesa ya tenía el papel de la cuenta: se le resta
+ * igual —la cocina atascada no puede esperar— y quien llama avisa que hay que
+ * reimprimirla (Chris, 30-nov).
+ *
+ * @returns {Array<{mesa:object, quitadas:Array, cuentaImpresa:boolean}>}
+ */
+export function cancelarRondasEnMesas(mesas = [], rondas = [], fiscal = {}) {
+  const porMesa = new Map();
+  for (const r of Array.isArray(rondas) ? rondas : []) {
+    if (r?.mesa_id == null) continue; // mostrador: no hay cuenta abierta
+    const k = String(r.mesa_id);
+    porMesa.set(k, [...(porMesa.get(k) ?? []), r]);
+  }
+  const out = [];
+  for (const mesa of Array.isArray(mesas) ? mesas : []) {
+    const suyas = porMesa.get(String(mesa?.id));
+    const items = mesa?.orden_actual?.items;
+    if (!suyas || !Array.isArray(items)) continue;
+    let lineas = items;
+    const quitadas = [];
+    for (const r of suyas) {
+      const paso = quitarRondaDeCuenta(lineas, r);
+      lineas = paso.lineas;
+      quitadas.push(...paso.quitadas);
+    }
+    if (lineas === items) continue;
+    const { subtotal, total } = totalesDeOrden(lineas, fiscal);
+    out.push({
+      mesa: {
+        ...mesa,
+        orden_actual: { ...mesa.orden_actual, items: lineas, subtotal, total },
+      },
+      quitadas,
+      cuentaImpresa:
+        Boolean(mesa.orden_actual?.folio) || mesa.estado === 'por_cobrar',
+    });
+  }
+  return out;
+}
