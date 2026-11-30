@@ -66,3 +66,14 @@ cerrarse.
   migración `20260903004138` cita `claude/ALCANCE_0.3.0.md` con su nombre de
   antes. La versión más reciente se queda en el proyecto hasta que salga la
   siguiente.
+
+## Cerrados de septiembre a noviembre de 2026
+
+- `CERRADOS_SEP-NOV_2026.md`: cinco documentos del proyecto de claude.ai que
+  ya cumplieron: el plan de octubre, la plantilla de bebidas cargada en AZUL
+  el 10-oct (la base manda sobre ella), la fecha de vencimiento del 26-sep y
+  las dos revisiones de noviembre que prepararon la fase 1 y la barrida.
+- `QUE_TIENE_INVVENTA2.md`: la comparación del 22-ago con el prototipo viejo.
+  Lo que seguía faltando pasó a `PENDIENTES` §8; la exportación es el reporte
+  de la fase 5.
+- `RADIOGRAFIA_ROLES.md`: el Proyecto L de roles, cerrado en julio.
