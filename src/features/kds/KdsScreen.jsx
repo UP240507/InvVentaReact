@@ -42,6 +42,7 @@ import { cartaDeRuta } from '../../lib/Navegacion';
 import { useAcoplado } from '../../hooks/useAcoplado';
 import AvisoSincronizado from '../../components/AvisoSincronizado';
 import { autorizar } from '../../api/autorizar';
+import { cancelarRondasEnMesas } from '../../lib/Entregas';
 
 const CARTA_KDS = cartaDeRuta('/kds');
 
@@ -147,6 +148,14 @@ export default function KdsScreen() {
     estaciones[0] || 'Cocina',
   );
   const [showConfirmModal, setShowConfirmModal] = useState(false);
+  // La purga elige rondas (0.3.7): qué se va, por qué y con el PIN de quién.
+  const [purga, setPurga] = useState({ ids: [], motivo: '', pin: '' });
+  const [errorPurga, setErrorPurga] = useState('');
+  const abrirPurga = () => {
+    setPurga({ ids: [], motivo: '', pin: '' });
+    setErrorPurga('');
+    setShowConfirmModal(true);
+  };
 
   // (Proyecto D · tanda 3) El claro/oscuro sale del store, no de una copia
   // local: esta pantalla mantenía su propio useState y alternar aquí dejaba
@@ -383,56 +392,116 @@ export default function KdsScreen() {
     showToast(`${estacionActiva}: items marcados listos`, 'info');
   };
 
-  const ejecutarLimpiezaTotal = () => {
-    const activas = (comandas_activas || []).filter(
-      (c) => !['entregada', 'completada', 'cancelada'].includes(c.estado),
+  // ── LA PURGA (0.3.7) ─────────────────────────────────────────────────────
+  // Hasta la 0.3.6 «Purgar todo» cancelaba TODAS las rondas vivas, de todas
+  // las estaciones, con un clic de quien estuviera delante, y dejaba lo
+  // purgado en la cuenta: la mesa cobraba lo que la cocina tiró (H2). Chris,
+  // 30-nov:
+  //  - se elige qué se purga: no se purga la 12 por culpa de la 11;
+  //  - todo lo que cancela algo de la cuenta lo saca, con su motivo;
+  //  - lo autoriza el PIN de un encargado de área (`purga_kds`), no el mando;
+  //  - si la mesa ya tenía la cuenta impresa, se resta igual y se avisa.
+  // El stock no se toca: el insumo pudo haberse usado. La purga por estación
+  // queda para la fase 3: falta el dato de qué estación es cada empleado.
+  const rondasVivas = useMemo(
+    () =>
+      (comandas_activas || [])
+        .filter(
+          (c) => !['entregada', 'completada', 'cancelada'].includes(c.estado),
+        )
+        .sort(
+          (a, b) => new Date(a.fecha_hora || 0) - new Date(b.fecha_hora || 0),
+        ),
+    [comandas_activas],
+  );
+
+  const alternarRondaPurga = (id) =>
+    setPurga((p) => ({
+      ...p,
+      ids: p.ids.includes(id) ? p.ids.filter((x) => x !== id) : [...p.ids, id],
+    }));
+
+  const alternarTodasPurga = () =>
+    setPurga((p) => ({
+      ...p,
+      ids:
+        p.ids.length === rondasVivas.length
+          ? []
+          : rondasVivas.map((c) => String(c.id)),
+    }));
+
+  const ejecutarPurga = async () => {
+    const elegidas = rondasVivas.filter((c) =>
+      purga.ids.includes(String(c.id)),
     );
-    if (activas.length === 0) {
-      setShowConfirmModal(false);
-      return;
+    const motivo = purga.motivo.trim();
+    if (elegidas.length === 0) return setErrorPurga('Elige qué rondas purgar.');
+    if (!motivo) return setErrorPurga('El motivo es obligatorio.');
+    if (String(purga.pin).length < 4) return setErrorPurga('PIN incompleto.');
+
+    const quien = await autorizar({ pin: purga.pin, flag: 'purga_kds' });
+    if (!quien) {
+      setPurga((p) => ({ ...p, pin: '' }));
+      return setErrorPurga('PIN inválido o sin permiso para purgar.');
     }
 
-    // ── EL RASTRO ────────────────────────────────────────────────────────────
-    // La purga no toca la cuenta ni el stock, pero deja a TODAS las estaciones
-    // sin lo pendiente. Hasta el 26-oct no dejaba nada: ni fila de auditoría ni
-    // motivo en las rondas, así que una mesa que reclamaba su platillo no tenía
-    // a quién preguntar y la ronda cancelada no decía por qué.
-    //
-    // Quién es quien tiene el KDS delante: el empleado que entró con su PIN y,
-    // si no hay, el usuario de la sesión. El PIN propio y la purga por estación
-    // llegan con `purga_kds` (censo del 21-oct, §3.7); esto es sólo el rastro.
-    const quien =
-      useSessionStore.getState().empleadoActivo?.nombre ||
-      user?.nombre ||
-      'Sin identificar';
-    const motivo = `Purga del KDS (${quien})`;
-
-    activas.forEach((c) => {
+    elegidas.forEach((c) => {
       enqueueAction('comandas', 'upsert', {
         ...c,
         estado: 'cancelada',
-        motivo_cancelacion: motivo,
+        motivo_cancelacion: `${motivo} (purgó ${quien.nombre})`,
       });
     });
+
+    // Lo que nunca se entregó sale de la cuenta de su mesa, y sólo de esa.
+    const estado = useAppStore.getState();
+    const cambios = cancelarRondasEnMesas(estado.mesas || [], elegidas, {
+      ivaRate: Number(estado.getIva?.() ?? 0.16),
+      preciosIncluyenIva: configuracion?.precios_incluyen_iva ?? true,
+    });
+    cambios.forEach(({ mesa }) => enqueueAction('mesas', 'upsert', mesa));
+
     useAppStore.setState((prev) => ({
       comandas_activas: prev.comandas_activas.filter(
-        (c) => !activas.find((a) => String(a.id) === String(c.id)),
+        (c) => !elegidas.find((e) => String(e.id) === String(c.id)),
+      ),
+      mesas: (prev.mesas || []).map(
+        (m) =>
+          cambios.find((x) => String(x.mesa.id) === String(m.id))?.mesa ?? m,
       ),
     }));
 
-    const rondas = activas
+    // ── EL RASTRO ──────────────────────────────────────────────────────────
+    const rondas = elegidas
       .map((c) => `${c.mesa || 'Mostrador'}${c.folio ? ` (${c.folio})` : ''}`)
       .join(', ');
+    const salio = cambios
+      .map(
+        ({ mesa, quitadas }) =>
+          `${mesa.nombre}: ${quitadas.map((q) => `${q.unidades}x ${q.nombre}`).join(', ')}`,
+      )
+      .join('; ');
     useAppStore.getState().registrarAuditoria?.({
       fecha: new Date().toISOString(),
-      usuario: quien,
+      usuario: quien.nombre,
       accion: 'KDS_PURGADO',
       modulo: 'KDS',
       nivel: 'warning',
-      detalles: `${quien} purgó ${activas.length} ronda(s) en producción: ${rondas}.`,
+      detalles:
+        `${quien.nombre} purgó ${elegidas.length} ronda(s): ${rondas}. ` +
+        `Motivo: ${motivo}.` +
+        (salio ? ` Salió de la cuenta: ${salio}.` : ''),
     });
 
     showToast('Producción purgada', 'success');
+    cambios
+      .filter((x) => x.cuentaImpresa)
+      .forEach(({ mesa }) =>
+        showToast(
+          `${mesa.nombre} tenía la cuenta impresa: reimprímela.`,
+          'warning',
+        ),
+      );
     setShowConfirmModal(false);
   };
 
@@ -597,13 +666,13 @@ export default function KdsScreen() {
               >
                 {acoplado ? (salidaEsPerfil ? 'Mi perfil' : 'Salir') : null}
               </OpsButton>
-              {(comandas_activas?.length || 0) > 0 && (
+              {rondasVivas.length > 0 && (
                 <OpsButton
                   variante="peligro"
                   icono={Trash2}
-                  onClick={() => setShowConfirmModal(true)}
+                  onClick={abrirPurga}
                 >
-                  Purgar todo
+                  Purgar
                 </OpsButton>
               )}
             </>
@@ -837,12 +906,12 @@ export default function KdsScreen() {
         )}
       </div>
 
-      {/* MODAL DE PURGA */}
+      {/* MODAL DE PURGA (0.3.7): qué, por qué y con el PIN de quién. */}
       {showConfirmModal && (
         <OpsModal
-          titulo="¿Purgar producción?"
+          titulo="Purgar producción"
           icono={AlertTriangle}
-          ancho="max-w-sm"
+          ancho="max-w-lg"
           onClose={() => setShowConfirmModal(false)}
           pie={
             <>
@@ -850,22 +919,125 @@ export default function KdsScreen() {
                 className="flex-1"
                 onClick={() => setShowConfirmModal(false)}
               >
-                Cancelar
+                Volver
               </OpsButton>
               <OpsButton
-                variante="cobro"
+                variante="peligro"
                 className="flex-1"
-                onClick={ejecutarLimpiezaTotal}
+                onClick={ejecutarPurga}
+                disabled={
+                  purga.ids.length === 0 ||
+                  !purga.motivo.trim() ||
+                  purga.pin.length < 4
+                }
               >
-                Sí, purgar
+                Purgar ({purga.ids.length})
               </OpsButton>
             </>
           }
         >
-          <p className="text-ops-muted font-bold text-sm">
-            Cancelará <strong>todas</strong> las comandas activas, de todas las
-            estaciones. No se puede deshacer.
+          <p className="text-ops-muted font-bold text-sm mb-3">
+            Lo que se purga sale de la cuenta de su mesa. Lo que ya se entregó
+            se queda y se cobra.
           </p>
+          <div className="flex justify-between items-end mb-2">
+            <span className="text-[10px] font-black uppercase tracking-widest text-ops-muted">
+              Rondas en producción
+            </span>
+            <button
+              type="button"
+              onClick={alternarTodasPurga}
+              className="text-[10px] font-black uppercase text-ops-accent hover:underline"
+            >
+              {purga.ids.length === rondasVivas.length
+                ? 'Quitar todas'
+                : 'Todas'}
+            </button>
+          </div>
+          <div className="space-y-2 max-h-[35dvh] overflow-y-auto custom-scrollbar mb-4">
+            {rondasVivas.map((c) => {
+              const elegida = purga.ids.includes(String(c.id));
+              return (
+                <label
+                  key={c.id}
+                  data-testid="ronda-purga"
+                  className={`flex items-start gap-3 p-3 rounded-ui border-2 cursor-pointer transition-colors ${
+                    elegida
+                      ? 'border-ops-danger bg-ops-danger/10'
+                      : 'border-ops-border'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={elegida}
+                    onChange={() => alternarRondaPurga(String(c.id))}
+                    className="mt-1 accent-ops-danger"
+                  />
+                  <span className="min-w-0 text-sm">
+                    <span className="font-black text-ops-ink">
+                      {/* La misma regla que el título del carrito del POS:
+                          «Mesa» sólo si el nombre no la trae ya. */}
+                      {!c.mesa
+                        ? 'Mostrador'
+                        : /^mesa\b/i.test(c.mesa)
+                          ? c.mesa
+                          : `Mesa ${c.mesa}`}
+                      {c.folio ? ` · ${c.folio}` : ''}
+                    </span>
+                    <span className="block text-xs font-bold text-ops-muted break-words">
+                      {(c.items || [])
+                        .map((it) => `${it.cantidad}x ${it.nombre}`)
+                        .join(', ')}
+                    </span>
+                    {!c.mesa_id && (
+                      <span className="block text-[11px] font-bold text-ops-warn">
+                        Mostrador: ya se cobró; si hay que devolver, va por
+                        caja.
+                      </span>
+                    )}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+          <label className="block text-[10px] font-black uppercase tracking-widest text-ops-muted mb-1.5">
+            Motivo *
+            <textarea
+              value={purga.motivo}
+              onChange={(e) =>
+                setPurga((p) => ({ ...p, motivo: e.target.value }))
+              }
+              rows={2}
+              placeholder="Ej. La mesa se fue, se atascó la impresora…"
+              className="mt-1.5 w-full px-3 py-2 rounded-ui border-2 border-ops-field bg-ops-bg text-ops-ink text-sm font-bold normal-case tracking-normal resize-none outline-none focus:border-ops-danger"
+            />
+          </label>
+          <label className="block text-[10px] font-black uppercase tracking-widest text-ops-muted mt-3">
+            PIN del encargado de área
+            <input
+              type="password"
+              inputMode="numeric"
+              value={purga.pin}
+              onChange={(e) =>
+                setPurga((p) => ({
+                  ...p,
+                  pin: e.target.value.replace(/\D/g, ''),
+                }))
+              }
+              onKeyDown={(e) => e.key === 'Enter' && ejecutarPurga()}
+              maxLength={6}
+              placeholder="••••"
+              className="mt-1.5 w-full text-center text-2xl tracking-[0.5em] font-black p-3 rounded-ui border-2 border-ops-border bg-ops-bg text-ops-ink"
+            />
+          </label>
+          {errorPurga && (
+            <p
+              role="alert"
+              className="text-xs font-black text-ops-danger mt-2 text-center"
+            >
+              {errorPurga}
+            </p>
+          )}
         </OpsModal>
       )}
 

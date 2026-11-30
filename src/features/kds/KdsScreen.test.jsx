@@ -1,19 +1,18 @@
 // src/features/kds/KdsScreen.test.jsx
 //
-// ── LA AFIRMACIÓN ───────────────────────────────────────────────────────────
-// **Purgar el KDS deja rastro: quién lo hizo y qué rondas se llevó.**
-//
-// La purga cancela todas las rondas pendientes de todas las estaciones. No toca
-// la cuenta ni el stock, pero cocina y barra se quedan sin lo que tenían por
-// hacer. Hasta el 26-oct no escribía nada en Auditoría ni ponía motivo en las
-// rondas: una mesa reclamaba su platillo y nadie podía saber qué había pasado.
-// Ver `claude/CENSO_21-OCT_OPERATIVO_CONTRA_ADMINISTRATIVO.md` §3.7.
+// ── LA PURGA (0.3.7) ────────────────────────────────────────────────────────
+// Hasta la 0.3.6 «Purgar todo» cancelaba todas las rondas vivas con un clic y
+// dejaba lo purgado en la cuenta: la mesa cobraba lo que la cocina tiró (H2).
+// Chris, 30-nov: se elige qué se purga («no nos interesa purgar la mesa 12 por
+// culpa de la 11»), todo lo que cancela algo de la cuenta lo saca con su
+// motivo, y lo autoriza el PIN de un encargado de área (`purga_kds`).
 //
 // Se prueba por la pantalla y no por una función suelta a propósito: lo que se
-// rompe en silencio es que el manejador deje de llamar a la auditoría, y eso
-// sólo lo ve una prueba que pulse el botón.
+// rompe en silencio es que el manejador deje de llamar a la auditoría o de
+// escribir la mesa, y eso sólo lo ve una prueba que pulse el botón. La
+// aritmética de la cuenta está en `lib/Entregas.test.js`.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -21,6 +20,7 @@ const h = vi.hoisted(() => ({
   app: {},
   encolado: [],
   auditado: [],
+  toasts: [],
   empleadoActivo: null,
   faltaActivar: false,
 }));
@@ -66,75 +66,178 @@ import KdsScreen from './KdsScreen';
 const ronda = (id, mesa, folio, estado = 'pendiente') => ({
   id,
   mesa,
+  mesa_id: mesa,
   folio,
   estado,
   fecha_hora: '2026-10-26T18:00:00.000Z',
-  items: [{ id: `${id}-1`, nombre: 'Latte', cantidad: 1, destino: 'Barra' }],
+  items: [
+    {
+      id: `${id}-1`,
+      linea_id: 'latte',
+      nombre: 'Latte',
+      cantidad: 1,
+      destino: 'Barra',
+    },
+  ],
+});
+
+const mesaCon = (id, extra = {}) => ({
+  id,
+  nombre: id,
+  estado: 'ocupada',
+  orden_actual: {
+    items: [
+      {
+        id: 'latte',
+        nombre: 'Latte',
+        precio: 60,
+        cantidad: 2,
+        cantidad_enviada: 1,
+      },
+    ],
+    subtotal: 103.45,
+    total: 120,
+  },
+  ...extra,
 });
 
 beforeEach(() => {
   h.faltaActivar = false;
   h.encolado = [];
   h.auditado = [];
+  h.toasts = [];
   h.empleadoActivo = { nombre: 'Barista Test', rol: 'Barista' };
   h.app = {
     comandas_activas: [
-      ronda('c1', 'Mesa 1', 'A-101'),
-      ronda('c2', 'Mesa 2', null),
-      ronda('c3', 'Mesa 3', 'A-103', 'entregada'),
+      ronda('c1', '11', 'A-101'),
+      ronda('c2', '12', null),
+      ronda('c3', '13', 'A-103', 'entregada'),
     ],
+    mesas: [mesaCon('11'), mesaCon('12')],
     configuracion: { zonas_produccion: ['Cocina', 'Barra'] },
     roles_permisos: [],
-    staff: [],
+    // Sin filas de permisos rige CAPACIDADES_BASE: el Chef trae `purga_kds`
+    // y el Mesero no.
+    staff: [
+      { id: 1, nombre: 'Chef Test', rol: 'Chef', pin: '4321', activo: true },
+      {
+        id: 2,
+        nombre: 'Mesero Test',
+        rol: 'Mesero',
+        pin: '1111',
+        activo: true,
+      },
+    ],
     temaGlobal: 'light',
     toggleTemaGlobal: () => {},
-    showToast: () => {},
+    showToast: (...a) => h.toasts.push(a),
+    getIva: () => 0.16,
     registrarAuditoria: (fila) => h.auditado.push(fila),
   };
 });
 
-const purgar = async () => {
+const abrirPurga = async () => {
   render(
     <MemoryRouter>
       <KdsScreen />
     </MemoryRouter>,
   );
   const usuario = userEvent.setup();
-  await usuario.click(screen.getByRole('button', { name: /Purgar todo/i }));
-  await usuario.click(screen.getByRole('button', { name: /Sí, purgar/i }));
+  await usuario.click(screen.getByRole('button', { name: /^Purgar$/ }));
+  return usuario;
+};
+const fila = (texto) =>
+  screen
+    .getAllByTestId('ronda-purga')
+    .find((f) => f.textContent.includes(texto));
+
+const purgarLaOnce = async ({
+  pin = '4321',
+  motivo = 'La mesa se fue',
+} = {}) => {
+  const usuario = await abrirPurga();
+  await usuario.click(within(fila('Mesa 11')).getByRole('checkbox'));
+  await usuario.type(screen.getByPlaceholderText(/La mesa se fue/), motivo);
+  await usuario.type(screen.getByPlaceholderText('••••'), pin);
+  await usuario.click(screen.getByRole('button', { name: /Purgar \(1\)/ }));
+  return usuario;
 };
 
-describe('KdsScreen · purgar todo', () => {
-  it('LA AFIRMACIÓN: deja una fila en Auditoría con quién y qué rondas', async () => {
-    await purgar();
+describe('KdsScreen · la purga', () => {
+  it('no dice «Mesa Mesa» cuando el nombre de la mesa ya la trae', async () => {
+    h.app.comandas_activas = [ronda('c9', 'Mesa 4', null)];
+    await abrirPurga();
+    expect(screen.getByTestId('ronda-purga').textContent).toMatch(/^Mesa 4/);
+  });
 
+  it('ofrece sólo las rondas vivas, ninguna elegida de entrada', async () => {
+    await abrirPurga();
+    const filas = screen.getAllByTestId('ronda-purga');
+    expect(filas.map((f) => f.textContent)).toEqual([
+      expect.stringContaining('Mesa 11'),
+      expect.stringContaining('Mesa 12'),
+    ]);
+    expect(screen.getByRole('button', { name: /Purgar \(0\)/ })).toBeDisabled();
+  });
+
+  it('LA AFIRMACIÓN: purgar la 11 no toca la 12, y la 11 deja de cobrarla', async () => {
+    await purgarLaOnce();
+
+    const comandas = h.encolado.filter((e) => e.tabla === 'comandas');
+    expect(comandas.map((e) => e.fila.id)).toEqual(['c1']);
+    expect(comandas[0].fila.estado).toBe('cancelada');
+    expect(comandas[0].fila.motivo_cancelacion).toBe(
+      'La mesa se fue (purgó Chef Test)',
+    );
+
+    // ── Y SU CONTROL NEGATIVO ─────────────────────────────────────────────
+    // Con la 0.3.6 no se escribía ninguna mesa: el Latte purgado se cobraba.
+    const mesas = h.encolado.filter((e) => e.tabla === 'mesas');
+    expect(mesas.map((e) => e.fila.id)).toEqual(['11']);
+    const latte = mesas[0].fila.orden_actual.items[0];
+    expect(latte).toMatchObject({ cantidad: 1, cantidad_enviada: 0 });
+    expect(mesas[0].fila.orden_actual.total).toBe(60);
+  });
+
+  it('el rastro dice quién autorizó, el motivo y qué salió de la cuenta', async () => {
+    await purgarLaOnce();
     expect(h.auditado).toHaveLength(1);
-    const [fila] = h.auditado;
-    expect(fila.accion).toBe('KDS_PURGADO');
-    expect(fila.usuario).toBe('Barista Test');
-    expect(fila.detalles).toContain('2 ronda(s)');
-    expect(fila.detalles).toContain('Mesa 1 (A-101)');
-    expect(fila.detalles).toContain('Mesa 2');
-    // La ronda ya entregada no se purga y no se cuenta.
-    expect(fila.detalles).not.toContain('Mesa 3');
+    const [rastro] = h.auditado;
+    expect(rastro.accion).toBe('KDS_PURGADO');
+    expect(rastro.usuario).toBe('Chef Test');
+    expect(rastro.detalles).toContain('1 ronda(s): 11 (A-101)');
+    expect(rastro.detalles).toContain('Motivo: La mesa se fue');
+    expect(rastro.detalles).toContain('Salió de la cuenta: 11: 1x Latte');
+    expect(rastro.detalles).not.toContain('12');
   });
 
-  it('cada ronda cancelada lleva el motivo con el nombre de quien purgó', async () => {
-    await purgar();
-
-    const canceladas = h.encolado.filter((e) => e.tabla === 'comandas');
-    expect(canceladas.map((e) => e.fila.id)).toEqual(['c1', 'c2']);
-    for (const { fila } of canceladas) {
-      expect(fila.estado).toBe('cancelada');
-      expect(fila.motivo_cancelacion).toBe('Purga del KDS (Barista Test)');
-    }
+  it('el PIN de alguien sin `purga_kds` no purga nada', async () => {
+    await purgarLaOnce({ pin: '1111' });
+    expect(screen.getByRole('alert').textContent).toMatch(/sin permiso/);
+    expect(h.encolado).toHaveLength(0);
+    expect(h.auditado).toHaveLength(0);
   });
 
-  it('sin empleado con PIN, firma el usuario de la sesión', async () => {
-    h.empleadoActivo = null;
-    await purgar();
+  it('sin motivo no se puede purgar', async () => {
+    const usuario = await abrirPurga();
+    await usuario.click(within(fila('Mesa 11')).getByRole('checkbox'));
+    await usuario.type(screen.getByPlaceholderText('••••'), '4321');
+    expect(screen.getByRole('button', { name: /Purgar \(1\)/ })).toBeDisabled();
+  });
 
-    expect(h.auditado[0].usuario).toBe('Dueño Test');
+  it('si la mesa tenía la cuenta impresa, se resta igual y se avisa', async () => {
+    h.app.mesas = [
+      mesaCon('11', {
+        estado: 'por_cobrar',
+        orden_actual: { ...mesaCon('11').orden_actual, folio: 'A-9' },
+      }),
+      mesaCon('12'),
+    ];
+    await purgarLaOnce();
+    expect(h.encolado.filter((e) => e.tabla === 'mesas')).toHaveLength(1);
+    expect(
+      h.toasts.find((t) => /cuenta impresa: reimprímela/.test(t[0])),
+    ).toBeTruthy();
   });
 });
 
