@@ -58,3 +58,11 @@ cerrarse.
   integral antes de cortar la 0.3.0, y lo que dio.
 - `BARRIDA_0.3.2.md`: la barrida de la 0.3.2 en cuatro bloques, con los
   resultados del 17-nov. Vivía en el proyecto de claude.ai.
+
+## Versiones cerradas
+
+- `VERSIONES_0.3.0_A_0.3.4.md`: los alcances de la 0.3.0, la 0.3.3 y la 0.3.4,
+  y el diseño de la 0.3.3, que vivían en el proyecto de claude.ai. La
+  migración `20260903004138` cita `claude/ALCANCE_0.3.0.md` con su nombre de
+  antes. La versión más reciente se queda en el proyecto hasta que salga la
+  siguiente.
