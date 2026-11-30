@@ -45,6 +45,7 @@ import {
   rondasVivasDeMesa,
   estadoDeLineas,
   marcarEntregada,
+  quitarRondaDeCuenta,
 } from '../../lib/Entregas';
 import EstadoDeLinea from '../operacion/EstadoDeLinea';
 import {
@@ -932,6 +933,26 @@ export default function PosScreen() {
   // `lib/Entregas.js`, que explica por qué se guarda y no se deduce.
   const marcarRondaEntregada = (comanda) =>
     guardarLineasEnMesa((items) => marcarEntregada(items, comanda));
+
+  // Lo cancelado sale de la cuenta, por el mismo camino (0.3.7, H2). Devuelve
+  // qué salió, para el rastro de PanelRondas.
+  const marcarRondaCancelada = (comanda) => {
+    let quitadas = [];
+    guardarLineasEnMesa((items) => {
+      const r = quitarRondaDeCuenta(items, comanda);
+      quitadas = r.quitadas;
+      return r.lineas;
+    });
+    // Lo mismo que la purga del KDS: con la cuenta ya impresa se resta igual,
+    // y se avisa que el papel quedó con otro total (Chris, 30-nov).
+    if (quitadas.length > 0 && mesaActual?.orden_actual?.folio) {
+      showToast(
+        `${tituloCarrito} tenía la cuenta impresa: reimprímela.`,
+        'warning',
+      );
+    }
+    return quitadas;
+  };
 
   const estadosDeLinea = useMemo(
     () =>
@@ -2543,6 +2564,7 @@ export default function PosScreen() {
             <PanelRondas
               mesaId={mesaActual.id}
               onRondaEntregada={marcarRondaEntregada}
+              onRondaCancelada={marcarRondaCancelada}
             />
           </div>
         )}

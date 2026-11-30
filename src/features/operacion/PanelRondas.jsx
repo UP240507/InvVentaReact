@@ -3,6 +3,7 @@ import { useAppStore } from '../../store/useAppStore';
 import { useCierreConEscape } from '../../hooks/useCierreConEscape';
 import { useSyncStore } from '../../store/useSyncStore';
 import { useAuthStore } from '../auth/useAuthStore';
+import { autorizar } from '../../api/autorizar';
 import {
   Clock,
   CheckCircle2,
@@ -70,8 +71,19 @@ const RondaTimer = ({ desde }) => {
  *
  * `onRondaEntregada` (0.3.7): el POS marca lo entregado en las líneas de la
  * cuenta. La ronda sólo sabe de sí misma; la línea es del POS.
+ *
+ * `onRondaCancelada` (0.3.7): el POS saca de la cuenta lo que la ronda nunca
+ * entregó y devuelve qué salió, para el rastro. Hasta la 0.3.6 cancelar sólo
+ * cambiaba la ronda y la mesa la cobraba igual (H2). Chris, 30-nov: todo lo
+ * que cancela algo de la cuenta lo saca, con su motivo; y como mueve dinero,
+ * lo autoriza el PIN de `autoriza_descuentos`, el mismo candado que la
+ * cortesía (decidido el 23-oct, `CENSO_21-OCT` §3.1).
  */
-export default function PanelRondas({ mesaId, onRondaEntregada }) {
+export default function PanelRondas({
+  mesaId,
+  onRondaEntregada,
+  onRondaCancelada,
+}) {
   const { comandas_activas, showToast } = useAppStore();
   const { enqueueAction } = useSyncStore();
   const { user } = useAuthStore();
@@ -81,6 +93,8 @@ export default function PanelRondas({ mesaId, onRondaEntregada }) {
     comanda: null,
   });
   const [motivo, setMotivo] = useState('');
+  const [pinCancelar, setPinCancelar] = useState('');
+  const [errorCancelar, setErrorCancelar] = useState('');
 
   // Escape cierra el cuadro de encima. Se pinta con un `div` suelto, así que
   // no hereda el cierre de los componentes base.
@@ -124,18 +138,29 @@ export default function PanelRondas({ mesaId, onRondaEntregada }) {
   const abrirCancelar = (comanda) => {
     setModalCancelar({ show: true, comanda });
     setMotivo('');
+    setPinCancelar('');
+    setErrorCancelar('');
   };
 
-  const confirmarCancelar = () => {
+  const confirmarCancelar = async () => {
     if (!motivo.trim()) {
       showToast('El motivo de cancelación es obligatorio', 'error');
+      return;
+    }
+    const quien = await autorizar({
+      pin: pinCancelar,
+      flag: 'autoriza_descuentos',
+    });
+    if (!quien) {
+      setPinCancelar('');
+      setErrorCancelar('PIN inválido o sin permiso para cancelar.');
       return;
     }
     const comanda = modalCancelar.comanda;
     const actualizada = {
       ...comanda,
       estado: 'cancelada',
-      motivo_cancelacion: motivo.trim(),
+      motivo_cancelacion: `${motivo.trim()} (autorizó ${quien.nombre})`,
     };
     enqueueAction('comandas', 'upsert', actualizada);
     useAppStore.setState((prev) => ({
@@ -143,13 +168,20 @@ export default function PanelRondas({ mesaId, onRondaEntregada }) {
         String(c.id) === String(comanda.id) ? actualizada : c,
       ),
     }));
-    // Auditoría: la cancelación es un evento sensible (puede cobrarse).
+    const quitadas = onRondaCancelada?.(actualizada) || [];
+    // Auditoría: la cancelación mueve dinero, así que dice quién la pidió,
+    // quién la autorizó y qué salió de la cuenta.
     useAppStore.getState().registrarAuditoria?.({
       usuario: user?.nombre || 'Sistema',
       accion: 'CANCELACION_COMANDA',
       modulo: 'POS',
       nivel: 'warning',
-      detalles: `Ronda ${comanda.folio || comanda.id} cancelada. Motivo: ${motivo.trim()}`,
+      detalles:
+        `Ronda ${comanda.folio || comanda.id} cancelada; autorizó ${quien.nombre}. ` +
+        `Motivo: ${motivo.trim()}.` +
+        (quitadas.length
+          ? ` Salió de la cuenta: ${quitadas.map((q) => `${q.unidades}x ${q.nombre}`).join(', ')}.`
+          : ''),
     });
     showToast('Ronda cancelada', 'success');
     setModalCancelar({ show: false, comanda: null });
@@ -255,6 +287,8 @@ export default function PanelRondas({ mesaId, onRondaEntregada }) {
                 </button>
                 <button
                   onClick={() => abrirCancelar(comanda)}
+                  aria-label="Cancelar ronda"
+                  title="Cancelar ronda"
                   className="px-4 py-2.5 rounded-ui font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 bg-ops-danger/10 text-ops-danger border-2 border-ops-danger/30 hover:bg-ops-danger/15 dark:hover:bg-ops-danger/20 transition-all active:scale-95"
                 >
                   <Ban className="w-4 h-4" />
@@ -281,13 +315,13 @@ export default function PanelRondas({ mesaId, onRondaEntregada }) {
               </button>
             </div>
 
-            {/* Warning: puede cobrarse el consumo */}
+            {/* Lo que pasa con la cuenta, dicho antes de pedir el PIN. Hasta
+                la 0.3.6 decía que el consumo «puede cobrarse»: no lo sacaba. */}
             <div className="flex items-start gap-3 px-4 py-3 bg-ops-warn/10 border-2 border-ops-warn/30 rounded-ui mb-5">
               <AlertTriangle className="w-4 h-4 text-ops-warn shrink-0 mt-0.5" />
               <p className="text-xs font-bold text-ops-warn leading-snug">
-                Si la cocina ya preparó estos platillos, el consumo{' '}
-                <strong>puede cobrarse</strong> al cliente. Registra el motivo
-                real.
+                Lo que esta ronda no entregó <strong>sale de la cuenta</strong>.
+                Lo ya entregado se queda y se cobra.
               </p>
             </div>
 
@@ -303,6 +337,30 @@ export default function PanelRondas({ mesaId, onRondaEntregada }) {
               className="w-full px-4 py-3 bg-ops-panel-2 dark:bg-ops-bg border-2 border-ops-field rounded-ui font-bold text-sm text-ops-ink placeholder:text-ops-muted dark:placeholder:text-ops-muted/50 outline-none focus:border-ops-danger dark:focus:border-ops-danger resize-none transition-all"
             />
 
+            <label className="block text-[10px] font-black text-ops-muted uppercase tracking-widest mt-4 mb-2">
+              PIN de quien autoriza *
+              <input
+                type="password"
+                inputMode="numeric"
+                value={pinCancelar}
+                onChange={(e) =>
+                  setPinCancelar(e.target.value.replace(/\D/g, ''))
+                }
+                onKeyDown={(e) => e.key === 'Enter' && confirmarCancelar()}
+                maxLength={6}
+                placeholder="••••"
+                className="mt-2 w-full text-center text-2xl tracking-[0.5em] font-black p-3 rounded-ui border-2 border-ops-field bg-ops-panel-2 dark:bg-ops-bg text-ops-ink"
+              />
+            </label>
+            {errorCancelar && (
+              <p
+                role="alert"
+                className="text-xs font-black text-ops-danger mt-2 text-center"
+              >
+                {errorCancelar}
+              </p>
+            )}
+
             <div className="flex gap-3 mt-5">
               <button
                 onClick={() => setModalCancelar({ show: false, comanda: null })}
@@ -312,7 +370,7 @@ export default function PanelRondas({ mesaId, onRondaEntregada }) {
               </button>
               <button
                 onClick={confirmarCancelar}
-                disabled={!motivo.trim()}
+                disabled={!motivo.trim() || pinCancelar.length < 4}
                 className="flex-1 py-3.5 bg-ops-danger text-ops-danger-fg font-black rounded-ui shadow-lg transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Confirmar cancelación

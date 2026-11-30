@@ -812,3 +812,65 @@ describe('Lo enviado de la línea: entregado, listo y en cocina', () => {
     expect(screen.queryByText('Listo: 2')).toBeNull();
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Cancelar una ronda la saca de la cuenta (H2; Chris, 30-nov; 0.3.7). Con la
+// 0.3.6 sólo cambiaba la ronda y la mesa cobraba lo cancelado. Ahora pide
+// motivo y el PIN de `autoriza_descuentos`, y lo que la ronda no entregó sale.
+// ─────────────────────────────────────────────────────────────────────────────
+describe('Cancelar una ronda desde el POS', () => {
+  const rondaEnCocina = {
+    id: 'CMD-2',
+    mesa_id: 11,
+    mesa: '11',
+    folio: 'R-2',
+    estado: 'preparando',
+    fecha_hora: '2026-11-30T18:00:00.000Z',
+    items: [
+      {
+        id: '4',
+        linea_id: '4',
+        nombre: 'Jugo',
+        cantidad: 2,
+        destino: 'Barra',
+        estado: 'pendiente',
+      },
+    ],
+  };
+
+  const cancelar = async (pin) => {
+    const user = userEvent.setup();
+    h.estado.s = { ...h.estado.s, comandas_activas: [rondaEnCocina] };
+    montarMesa();
+    await user.click(screen.getByRole('button', { name: 'Cancelar ronda' }));
+    await user.type(
+      screen.getByPlaceholderText(/Cliente se retiró/),
+      'Se fueron sin esperar',
+    );
+    await user.type(screen.getByPlaceholderText('••••'), pin);
+    await user.click(
+      screen.getByRole('button', { name: /Confirmar cancelación/ }),
+    );
+  };
+
+  it('con el PIN de quien autoriza, lo cancelado sale de la cuenta', async () => {
+    await cancelar(GERENTE.pin);
+    // ── LA AFIRMACIÓN, Y SU CONTROL NEGATIVO ─────────────────────────────
+    // Con la 0.3.6 la mesa no se escribía: los dos jugos se cobraban.
+    const items = mesaGuardada()?.orden_actual?.items;
+    expect(items).toEqual([]);
+    const rastro = h.auditoria.find((a) => a.accion === 'CANCELACION_COMANDA');
+    expect(rastro.detalles).toContain('autorizó Sairi');
+    expect(rastro.detalles).toContain('Motivo: Se fueron sin esperar');
+    expect(rastro.detalles).toContain('Salió de la cuenta: 2x Jugo');
+  });
+
+  it('sin un PIN que autorice, no se cancela nada', async () => {
+    await cancelar('0000');
+    expect(screen.getByRole('alert').textContent).toMatch(/sin permiso/);
+    expect(mesaGuardada()).toBeFalsy();
+    expect(
+      h.enqueued.filter((e) => (e.tabla ?? e[0]) === 'comandas'),
+    ).toHaveLength(0);
+  });
+});
