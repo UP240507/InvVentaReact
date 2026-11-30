@@ -10,9 +10,9 @@ Dos contratos, los dos en Word en esta carpeta:
   vivía en el proyecto de claude.ai.
 
 La versión buena de los dos es este `.docx`, no la de Google Docs de donde se
-bajaron. Los cambios del 30-nov van con control de cambios a nombre de
-«Claude», para aceptarlos o rechazarlos uno por uno. **Quien revisó no es
-abogado:** lo legal y lo fiscal que queda abierto está en
+bajaron. Los cambios del 30-nov se propusieron con control de cambios y Chris
+los aceptó todos el mismo día; los archivos quedaron limpios, sin marcas.
+**Quien revisó no es abogado:** lo legal y lo fiscal que queda abierto está en
 `claude/LEGAL_Y_FISCAL_PARA_ABOGADO_Y_CONTADOR.md`, en el proyecto.
 
 ## Lo que cambió en los dos
@@ -93,7 +93,6 @@ son restaurantes sin sucursales.
 
 ## Antes de firmar el primero
 
-- [ ] Aceptar o rechazar los cambios de los dos `.docx`.
 - [ ] Datos del Proveedor: persona física o moral, RFC y domicilio.
 - [ ] Correo y WhatsApp de soporte.
 - [ ] Fases 5 y 6: exportación de datos y borrado por restaurante.
