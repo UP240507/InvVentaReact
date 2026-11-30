@@ -157,6 +157,11 @@ const FLAGS_SISTEMA = [
     nombre: 'Configuración sensible',
     desc: 'Edita jornada, lealtad y ajustes críticos',
   },
+  {
+    id: 'purga_kds',
+    nombre: 'Purga producción',
+    desc: 'Su PIN cancela rondas del KDS y las saca de la cuenta. Para los encargados de área',
+  },
   // ── LOS DOS DEL KDS SON RESTRICCIONES, NO PERMISOS ────────────────────────
   // Apagados no hacen nada: el KDS se comporta como siempre. Es lo que permite
   // publicarlos sin romper ninguna cocina — `getCapacidades` reemplaza y un flag

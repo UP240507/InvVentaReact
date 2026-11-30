@@ -21,6 +21,13 @@
 //   es_sistema          bool     — rol no borrable/renombrable (Admin)
 //   kds_solo_lectura    bool     — entra al KDS a MIRAR: no marca platillos
 //   kds_estacion_fija   bool     — sólo marca los platillos de SU estación
+//   purga_kds           bool     — su PIN purga rondas del KDS y las saca de
+//                                  la cuenta (0.3.7). Es de los encargados de
+//                                  área —Chef y Barista nacen con él—, no del
+//                                  mando: es poco probable que el gerente se
+//                                  meta a cocinar (Chris, 23-oct y 30-nov). En
+//                                  positivo, así que lleva relleno de datos:
+//                                  migración `roles_purga_kds`.
 //
 // ── POR QUÉ LOS DOS ÚLTIMOS SON RESTRICCIONES Y NO PERMISOS ─────────────────
 // Es la diferencia entre añadir una capacidad sin romper nada y romper el KDS
@@ -51,6 +58,7 @@ export const CAPACIDADES_BASE = {
     exento_turno: true,
     admin_config: true,
     es_sistema: true,
+    purga_kds: false,
   },
   Gerente: {
     rutas: [
@@ -90,6 +98,7 @@ export const CAPACIDADES_BASE = {
     exento_turno: true,
     admin_config: false,
     es_sistema: false,
+    purga_kds: false,
   },
   Cajero: {
     rutas: ['pos', 'mesas', 'propinas', 'facturas', 'reportes', 'perfil'],
@@ -105,6 +114,7 @@ export const CAPACIDADES_BASE = {
     exento_turno: false,
     admin_config: false,
     es_sistema: false,
+    purga_kds: false,
   },
   Mesero: {
     rutas: ['mesas', 'pos', 'perfil'],
@@ -120,6 +130,7 @@ export const CAPACIDADES_BASE = {
     exento_turno: false,
     admin_config: false,
     es_sistema: false,
+    purga_kds: false,
   },
   Chef: {
     rutas: ['kds', 'perfil'],
@@ -135,6 +146,7 @@ export const CAPACIDADES_BASE = {
     exento_turno: false,
     admin_config: false,
     es_sistema: false,
+    purga_kds: true,
   },
   Barista: {
     rutas: ['kds', 'perfil'],
@@ -150,6 +162,7 @@ export const CAPACIDADES_BASE = {
     exento_turno: false,
     admin_config: false,
     es_sistema: false,
+    purga_kds: true,
   },
 };
 

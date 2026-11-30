@@ -74,13 +74,15 @@ insert into public.roles_permisos (restaurante_id, rol, capacidades) values
   "rutas": ["kds","perfil"], "ruta_inicial": "/kds",
   "elevado": false, "gestion": false, "abre_caja": false, "es_sistema": false,
   "admin_config": false, "exento_turno": false, "exento_jornada": false,
-  "autoriza_salidas": false, "autoriza_descuentos": false }'::jsonb),
+  "autoriza_salidas": false, "autoriza_descuentos": false,
+  "purga_kds": true }'::jsonb),
 
 (:rid, 'Barista', '{
   "rutas": ["kds","perfil"], "ruta_inicial": "/kds",
   "elevado": false, "gestion": false, "abre_caja": false, "es_sistema": false,
   "admin_config": false, "exento_turno": false, "exento_jornada": false,
-  "autoriza_salidas": false, "autoriza_descuentos": false }'::jsonb);
+  "autoriza_salidas": false, "autoriza_descuentos": false,
+  "purga_kds": true }'::jsonb);
 
 -- ── 2 · La configuracion ────────────────────────────────────────────────────
 --
