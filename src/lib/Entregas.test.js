@@ -10,6 +10,7 @@ import {
   marcarEntregada,
   estadoDeLineas,
   repartirEntregadas,
+  bloqueoDeTraspaso,
 } from './Entregas';
 
 const ronda = (items, extra = {}) => ({
@@ -178,5 +179,24 @@ describe('repartirEntregadas y entregadas', () => {
 
   it('un dato malo no rebasa lo enviado', () => {
     expect(entregadas({ cantidad_enviada: 1, cantidad_entregada: 5 })).toBe(1);
+  });
+});
+
+describe('bloqueoDeTraspaso', () => {
+  it('lo que sigue en cocina no se mueve', () => {
+    expect(bloqueoDeTraspaso({ entregado: 1, listo: 0, enCocina: 1 })).toBe(
+      'en_cocina',
+    );
+  });
+  it('lo listo sin entregar tampoco: primero se entrega', () => {
+    expect(bloqueoDeTraspaso({ entregado: 0, listo: 1, enCocina: 0 })).toBe(
+      'listo',
+    );
+  });
+  it('lo entregado y lo que no se mandó sí', () => {
+    expect(bloqueoDeTraspaso({ entregado: 2, listo: 0, enCocina: 0 })).toBe(
+      null,
+    );
+    expect(bloqueoDeTraspaso(undefined)).toBe(null);
   });
 });

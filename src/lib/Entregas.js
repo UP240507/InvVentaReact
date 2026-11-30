@@ -197,3 +197,29 @@ export function repartirEntregadas(entregadasTotales, enviadasDeLaParte) {
   const parte = Math.min(total, num(enviadasDeLaParte));
   return { parte, resto: total - parte };
 }
+
+/**
+ * Por qué una línea no se puede traspasar todavía (Chris, 30-nov), o `null`
+ * si se puede.
+ *
+ * Lo enviado y sin entregar no se mueve, esté en cocina o ya listo. La ronda
+ * es de la mesa donde se pidió: si la línea se va a otra, la ronda o se queda
+ * sin su línea o se lleva a otra mesa las de las líneas que se quedan, que es
+ * lo que hacía el traspaso hasta la 0.3.6. Lo que no se mandó y lo ya
+ * entregado sí se mueve: así el refresco servido no espera a la pizza que
+ * sigue en el horno.
+ *
+ * @param {{listo:number, enCocina:number}} estado  de `estadoDeLineas`
+ * @returns {null | 'en_cocina' | 'listo'}
+ */
+export function bloqueoDeTraspaso(estado) {
+  if ((estado?.enCocina || 0) > 0) return 'en_cocina';
+  if ((estado?.listo || 0) > 0) return 'listo';
+  return null;
+}
+
+/** Lo que se le dice al mesero, por línea. */
+export const TEXTO_BLOQUEO_TRASPASO = {
+  en_cocina: 'sigue en cocina',
+  listo: 'está lista: entrégala primero',
+};

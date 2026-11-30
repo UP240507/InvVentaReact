@@ -72,7 +72,10 @@ beforeEach(() => {
               nombre: 'Latte',
               precio: 60,
               cantidad: 2,
+              // Desde la 0.3.7 lo enviado y sin entregar no se traspasa: este
+              // Latte salió y ya se sirvió.
               cantidad_enviada: 1,
+              cantidad_entregada: 1,
             },
             { id: 'l2', nombre: 'Molletes', precio: 90, cantidad: 1 },
           ],
@@ -114,7 +117,9 @@ describe('MesasScreen · rastro de traspasar y juntar', () => {
     expect(fila.accion).toBe('TRASPASO_MESA');
     expect(fila.usuario).toBe('Mesero Test');
     expect(fila.detalles).toContain('De Mesa 1 (folio A-200) a Mesa 2');
-    expect(fila.detalles).toContain('2x Latte (1 en cocina)');
+    // Lo enviado que se mueve ya está entregado, y el rastro lo dice así; con
+    // la 0.3.6 decía «(1 en cocina)».
+    expect(fila.detalles).toContain('2x Latte (1 entregada)');
     expect(fila.detalles).toContain('1x Molletes');
     expect(fila.detalles).toContain('Mesa 1 queda libre');
   });

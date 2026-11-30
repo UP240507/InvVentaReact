@@ -6,6 +6,14 @@ import { useSessionStore } from '../../store/useSessionStore';
 import { useAuthStore } from '../auth/useAuthStore';
 import { calcularVenta } from '../../lib/Fiscal';
 import { puedeTraspasar } from '../../lib/OrdenMesa';
+import {
+  estadoDeLineas,
+  rondasVivasDeMesa,
+  bloqueoDeTraspaso,
+  entregadas,
+  TEXTO_BLOQUEO_TRASPASO,
+} from '../../lib/Entregas';
+import EstadoDeLinea from './EstadoDeLinea';
 import { useAtajos } from '../../hooks/useAtajos';
 import { useAcoplado } from '../../hooks/useAcoplado';
 import { useCierreConEscape } from '../../hooks/useCierreConEscape';
@@ -344,7 +352,36 @@ export default function MesasScreen() {
     setFormTraspaso({ mesaDestinoId: '', itemsSeleccionados: [] });
   };
 
+  // ── LO ENVIADO Y SIN ENTREGAR NO SE TRASPASA (Chris, 30-nov; 0.3.7) ───────
+  // Lo que salió a producción y no se ha entregado —en cocina o ya listo— se
+  // queda en su mesa. Ver `bloqueoDeTraspaso` en `lib/Entregas.js`: la ronda
+  // es de la mesa donde se pidió. Lo que no se mandó y lo ya entregado sí se
+  // mueve.
+  const estadosTraspaso = useMemo(() => {
+    const origen = modalTraspaso.mesaOrigen;
+    if (!origen) return new Map();
+    return estadoDeLineas(
+      origen.orden_actual?.items || [],
+      rondasVivasDeMesa(comandas_activas, origen.id),
+    );
+  }, [modalTraspaso.mesaOrigen, comandas_activas]);
+
+  const bloqueoDeItem = (item) =>
+    bloqueoDeTraspaso(estadosTraspaso.get(String(item?.id)));
+
+  // Las líneas que no se pueden mover, dichas por nombre: «Pizza (sigue en
+  // cocina)».
+  const describirBloqueadas = (items) =>
+    items
+      .filter((it) => bloqueoDeItem(it))
+      .map(
+        (it) => `${it.nombre} (${TEXTO_BLOQUEO_TRASPASO[bloqueoDeItem(it)]})`,
+      )
+      .join(', ');
+
   const toggleItemTraspaso = (itemIdx) => {
+    const item = modalTraspaso.mesaOrigen?.orden_actual?.items?.[itemIdx];
+    if (bloqueoDeItem(item)) return;
     setFormTraspaso((prev) => {
       const seleccionados = prev.itemsSeleccionados.includes(itemIdx)
         ? prev.itemsSeleccionados.filter((idx) => idx !== itemIdx)
@@ -354,8 +391,18 @@ export default function MesasScreen() {
   };
 
   const seleccionarTodoTraspaso = () => {
-    const todos =
-      modalTraspaso.mesaOrigen?.orden_actual?.items?.map((_, idx) => idx) || [];
+    const items = modalTraspaso.mesaOrigen?.orden_actual?.items || [];
+    // «Todo» es la mesa entera: si una sola línea no se puede mover, no se
+    // mueve nada, y se dice cuál y qué le falta (Chris, 30-nov).
+    const bloqueadas = describirBloqueadas(items);
+    if (bloqueadas) {
+      showToast(
+        `No se puede traspasar la mesa entera: ${bloqueadas}.`,
+        'error',
+      );
+      return;
+    }
+    const todos = items.map((_, idx) => idx);
     setFormTraspaso((prev) => ({
       ...prev,
       itemsSeleccionados:
@@ -379,6 +426,11 @@ export default function MesasScreen() {
     const itemsParaMover = itemsOriginales.filter((_, idx) =>
       itemsSeleccionados.includes(idx),
     );
+    // La misma regla, otra vez: el cuadro ya no deja elegirlas, pero entre
+    // abrirlo y ejecutar pudo llegar una ronda nueva por realtime.
+    const bloqueadas = describirBloqueadas(itemsParaMover);
+    if (bloqueadas)
+      return showToast(`No se puede traspasar: ${bloqueadas}.`, 'error');
     const itemsRestantes = itemsOriginales.filter(
       (_, idx) => !itemsSeleccionados.includes(idx),
     );
@@ -419,35 +471,12 @@ export default function MesasScreen() {
     enqueueAction('mesas', 'upsert', payloadOrigen);
     enqueueAction('mesas', 'upsert', payloadDestino);
 
-    // ── Reasignar comandas en cocina a la mesa destino (SIN duplicar/recocinar) ──
-    // Transferir comida ya enviada NO debe re-emitirse como nueva comanda
-    // 'pendiente' (eso la recocina y la duplica en el KDS). En su lugar, movemos
-    // las comandas activas de la mesa origen a la mesa destino, preservando el
-    // estado de cocción de cada item. La cocina solo ve el cambio de mesa.
-    const itemsEnCocina = itemsParaMover.filter(
-      (it) => (it.cantidad_enviada || 0) > 0,
-    );
-    if (itemsEnCocina.length > 0) {
-      const comandasActivas = useAppStore.getState().comandas_activas || [];
-      const comandasOrigen = comandasActivas.filter(
-        (c) =>
-          String(c.mesa_id) === String(mesaOrigen.id) &&
-          !['completada', 'cancelada', 'entregada'].includes(c.estado),
-      );
-
-      comandasOrigen.forEach((c) => {
-        const movida = { ...c, mesa: destino.nombre, mesa_id: destino.id };
-        enqueueAction('comandas', 'upsert', movida);
-      });
-
-      useAppStore.setState((prev) => ({
-        comandas_activas: prev.comandas_activas.map((c) =>
-          comandasOrigen.find((co) => String(co.id) === String(c.id))
-            ? { ...c, mesa: destino.nombre, mesa_id: destino.id }
-            : c,
-        ),
-      }));
-    }
+    // ── LAS RONDAS YA NO SE MUEVEN (0.3.7) ────────────────────────────────
+    // Hasta la 0.3.6, si una línea movida tenía algo enviado, se mudaban a la
+    // mesa destino TODAS las rondas vivas del origen, también las de las
+    // líneas que se quedaban. Ahora lo enviado y sin entregar no se traspasa
+    // (arriba), así que entre lo que se mueve no hay ninguna ronda viva: las
+    // de lo entregado ya terminaron, y lo no mandado no tiene.
 
     useAppStore.setState((prev) => ({
       mesas: prev.mesas.map((m) =>
@@ -466,8 +495,10 @@ export default function MesasScreen() {
     const folioOrigen = mesaOrigen.orden_actual?.folio;
     const lineas = itemsParaMover
       .map((it) => {
-        const enCocina = Number(it.cantidad_enviada || 0);
-        return `${it.cantidad}x ${it.nombre}${enCocina > 0 ? ` (${enCocina} en cocina)` : ''}`;
+        // Lo enviado que se mueve ya está entregado: es lo único que la
+        // regla deja pasar.
+        const servidas = entregadas(it);
+        return `${it.cantidad}x ${it.nombre}${servidas > 0 ? ` (${servidas} entregada${servidas !== 1 ? 's' : ''})` : ''}`;
       })
       .join(', ');
     useAppStore.getState().registrarAuditoria?.({
@@ -1500,31 +1531,45 @@ export default function MesasScreen() {
                 </div>
                 <div className="space-y-2">
                   {(modalTraspaso.mesaOrigen?.orden_actual?.items || []).map(
-                    (item, idx) => (
-                      <div
-                        key={idx}
-                        onClick={() => toggleItemTraspaso(idx)}
-                        className={`flex items-center gap-3 p-4 rounded-ui border-2 cursor-pointer transition-colors ${
-                          formTraspaso.itemsSeleccionados.includes(idx)
-                            ? 'bg-ops-danger/10 border-ops-danger text-ops-ink'
-                            : 'bg-white dark:bg-ops-bg border-ops-border text-ops-muted hover:border-ops-border dark:hover:border-ops-muted'
-                        }`}
-                      >
-                        {formTraspaso.itemsSeleccionados.includes(idx) ? (
-                          <CheckSquare className="w-5 h-5 text-ops-danger" />
-                        ) : (
-                          <Square className="w-5 h-5" />
-                        )}
-                        <div className="flex-1 font-bold text-sm">
-                          {item.cantidad}x {item.nombre}
-                          {(item.cantidad_enviada || 0) > 0 && (
-                            <span className="ml-2 text-[9px] font-black text-ops-warn uppercase">
-                              en cocina
-                            </span>
+                    (item, idx) => {
+                      const bloqueo = bloqueoDeItem(item);
+                      return (
+                        <div
+                          key={idx}
+                          data-testid="linea-traspaso"
+                          aria-disabled={bloqueo ? 'true' : undefined}
+                          onClick={() => toggleItemTraspaso(idx)}
+                          className={`flex items-center gap-3 p-4 rounded-ui border-2 transition-colors ${
+                            bloqueo
+                              ? 'bg-ops-panel-2 border-ops-border text-ops-muted opacity-70 cursor-not-allowed'
+                              : formTraspaso.itemsSeleccionados.includes(idx)
+                                ? 'bg-ops-danger/10 border-ops-danger text-ops-ink cursor-pointer'
+                                : 'bg-white dark:bg-ops-bg border-ops-border text-ops-muted hover:border-ops-border dark:hover:border-ops-muted cursor-pointer'
+                          }`}
+                        >
+                          {formTraspaso.itemsSeleccionados.includes(idx) ? (
+                            <CheckSquare className="w-5 h-5 text-ops-danger" />
+                          ) : (
+                            <Square className="w-5 h-5" />
                           )}
+                          <div className="flex-1 min-w-0 font-bold text-sm">
+                            {item.cantidad}x {item.nombre}
+                            {/* El mismo chip que el carrito del POS, para que
+                              las dos pantallas no se contradigan. */}
+                            <EstadoDeLinea
+                              estado={estadosTraspaso.get(String(item.id))}
+                              className="mt-1.5"
+                            />
+                            {bloqueo && (
+                              <p className="mt-1 text-[11px] font-bold text-ops-muted">
+                                No se puede traspasar:{' '}
+                                {TEXTO_BLOQUEO_TRASPASO[bloqueo]}.
+                              </p>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    ),
+                      );
+                    },
                   )}
                 </div>
               </div>

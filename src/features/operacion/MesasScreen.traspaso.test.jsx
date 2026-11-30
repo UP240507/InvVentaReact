@@ -7,14 +7,14 @@
 // PIN (confirmado en campo el 17-nov). El arreglo de fondo va con la fase 3,
 // que rehace Mesas; esto sólo cierra la puerta: con la cuenta impresa no se
 // traspasa, ni desde la tarjeta, ni desde el inspector, ni con la tecla T.
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { puedeTraspasar } from '../../lib/OrdenMesa';
 
 const linea = { id: 7, nombre: 'Jugo', precio: 40, cantidad: 1 };
 
-const h = vi.hoisted(() => ({ toasts: [] }));
+const h = vi.hoisted(() => ({ toasts: [], encolado: [] }));
 
 const app = {
   mesas: [
@@ -50,11 +50,15 @@ vi.mock('../../store/useAppStore', () => ({
   }),
   parseUTC: (s) => new Date(s),
 }));
-vi.mock('../../store/useSyncStore', () => ({
-  useSyncStore: Object.assign(() => ({ enqueueAction: () => {} }), {
-    getState: () => ({ enqueueAction: () => {} }),
-  }),
-}));
+vi.mock('../../store/useSyncStore', () => {
+  const enqueueAction = (tabla, op, payload) =>
+    h.encolado.push({ tabla, op, payload });
+  return {
+    useSyncStore: Object.assign(() => ({ enqueueAction }), {
+      getState: () => ({ enqueueAction }),
+    }),
+  };
+});
 vi.mock('../auth/useAuthStore', () => ({
   useAuthStore: Object.assign(() => ({ user: null }), {
     getState: () => ({ user: null, restauranteId: 'r' }),
@@ -65,6 +69,7 @@ import MesasScreen from './MesasScreen';
 
 beforeEach(() => {
   h.toasts.length = 0;
+  h.encolado.length = 0;
   // jsdom no implementa scrollIntoView; las flechas lo llaman al mover.
   Element.prototype.scrollIntoView = () => {};
 });
@@ -121,5 +126,117 @@ describe('Mesas: con la cuenta impresa no se traspasa', () => {
     monta();
     fireEvent.keyDown(window, { key: 't' });
     expect(screen.getByText(/^Traspaso/)).toBeInTheDocument();
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Lo enviado y sin entregar no se traspasa (Chris, 30-nov; 0.3.7). Con la
+// 0.3.6 se podía mover cualquier línea, y si alguna tenía algo enviado se
+// mudaban a la mesa destino TODAS las rondas vivas del origen, también las de
+// las líneas que se quedaban.
+// ─────────────────────────────────────────────────────────────────────────────
+describe('Traspaso: lo enviado y sin entregar se queda en su mesa', () => {
+  const jugo = {
+    id: 'j',
+    nombre: 'Jugo',
+    precio: 40,
+    cantidad: 1,
+    cantidad_enviada: 1,
+    cantidad_entregada: 1,
+  };
+  const pizza = {
+    id: 'p',
+    nombre: 'Pizza',
+    precio: 120,
+    cantidad: 1,
+    cantidad_enviada: 1,
+  };
+  const agua = { id: 'a', nombre: 'Agua', precio: 20, cantidad: 1 };
+  const libre = {
+    id: 3,
+    nombre: '13',
+    estado: 'libre',
+    capacidad: 4,
+    mesa_principal_id: null,
+    orden_actual: null,
+  };
+  const ronda = {
+    id: 'CMD-1',
+    mesa_id: 1,
+    estado: 'preparando',
+    items: [{ id: 'p', linea_id: 'p', cantidad: 1, estado: 'pendiente' }],
+  };
+  let antes;
+
+  beforeEach(() => {
+    antes = { mesas: app.mesas, comandas_activas: app.comandas_activas };
+    app.mesas = [
+      {
+        ...app.mesas[0],
+        orden_actual: { total: 180, items: [jugo, pizza, agua] },
+      },
+      app.mesas[1],
+      libre,
+    ];
+    app.comandas_activas = [ronda];
+  });
+  afterEach(() => {
+    app.mesas = antes.mesas;
+    app.comandas_activas = antes.comandas_activas;
+  });
+
+  const abrir = () => {
+    render(
+      <MemoryRouter>
+        <MesasScreen />
+      </MemoryRouter>,
+    );
+    fireEvent.keyDown(window, { key: 't' });
+  };
+  const fila = (nombre) =>
+    screen
+      .getAllByTestId('linea-traspaso')
+      .find((f) => f.textContent.includes(nombre));
+
+  it('cada línea dice lo mismo que el carrito, y la de cocina no se elige', () => {
+    abrir();
+    expect(fila('Jugo').textContent).toContain('Entregado: 1');
+    expect(fila('Pizza').textContent).toContain('En cocina: 1');
+    expect(fila('Pizza').getAttribute('aria-disabled')).toBe('true');
+    expect(fila('Pizza').textContent).toMatch(/sigue en cocina/);
+    expect(fila('Agua').getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('«Seleccionar todo» no mueve nada y dice qué línea falta', () => {
+    abrir();
+    fireEvent.click(screen.getByText('Seleccionar Todo'));
+    expect(h.toasts.at(-1)?.[0]).toMatch(
+      /mesa entera.*Pizza \(sigue en cocina\)/,
+    );
+    // Nada quedó elegido: ejecutar pide al menos un producto.
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '3' } });
+    fireEvent.click(screen.getByText('Ejecutar Traspaso'));
+    expect(h.toasts.at(-1)?.[0]).toMatch(/al menos un producto/);
+    expect(h.encolado).toHaveLength(0);
+  });
+
+  it('lo entregado y lo no mandado sí se mueven, y la ronda se queda', () => {
+    abrir();
+    fireEvent.click(fila('Pizza')); // no hace nada
+    fireEvent.click(fila('Jugo'));
+    fireEvent.click(fila('Agua'));
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '3' } });
+    fireEvent.click(screen.getByText('Ejecutar Traspaso'));
+
+    const mesa = (id) =>
+      h.encolado.find((e) => e.tabla === 'mesas' && e.payload.id === id)
+        ?.payload;
+    const nombres = (m) => (m?.orden_actual?.items || []).map((i) => i.nombre);
+    expect(nombres(mesa(3))).toEqual(['Jugo', 'Agua']);
+    expect(nombres(mesa(1))).toEqual(['Pizza']);
+    // ── LA AFIRMACIÓN, Y SU CONTROL NEGATIVO ─────────────────────────────
+    // Con la 0.3.6 la ronda de la pizza se mudaba a la 13 por llevarse el
+    // jugo, que tenía algo enviado.
+    expect(h.encolado.filter((e) => e.tabla === 'comandas')).toHaveLength(0);
   });
 });
