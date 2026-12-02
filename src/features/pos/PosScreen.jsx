@@ -410,6 +410,33 @@ export default function PosScreen() {
     reabrirCuenta(quien);
   };
 
+  // ── NADIE COBRA SIN CAJA ABIERTA (H38, barrida del 01-dic) ─────────────
+  // Chris: «nadie debe de cobrar sin turno abierto». Medido: la venta
+  // `AZULHH-V-000029` se cobró en la caja a las 20:10 con `turno_id` vacío,
+  // entre un cierre y la siguiente apertura. Esa venta no entra en ningún
+  // corte: el dinero está en el cajón y ningún Z lo espera.
+  //
+  // La guarda de ruta (`TurnoRoute`) no lo impedía: deja pasar a los roles con
+  // `exento_turno`, que es justo quien está en la caja. Y no debe impedirlo
+  // ella: exento de turno quiere decir que puede ENTRAR sin caja abierta (a
+  // revisar, a configurar), no que pueda cobrar. Por eso la regla vive en el
+  // cobro, sin excepción por rol.
+  //
+  // Se lee el almacén en el momento del toque, no lo que pintó la pantalla:
+  // el turno puede cerrarse en otro aparato mientras ésta sigue abierta.
+  const hayCajaParaCobrar = () => {
+    const abierto = (useAppStore.getState().turnos || []).some(
+      (t) => t.estado === 'abierto',
+    );
+    if (!abierto) {
+      showToast(
+        'No hay caja abierta. Abre la caja para poder cobrar.',
+        'warning',
+      );
+    }
+    return abierto;
+  };
+
   const continuarCobro = () => {
     setModalRondasPendientes(false);
     // MESA: el inventario ya se corroboró y descontó al mandar A PRODUCCIÓN.
@@ -453,6 +480,7 @@ export default function PosScreen() {
 
   /** Cobrar una cuenta ya impresa: se paga lo que dice ESE papel. */
   const cobrarCuenta = (folio) => {
+    if (!hayCajaParaCobrar()) return;
     setCuentaACobrar(folio);
     setShowModalCobro(true);
   };
@@ -470,6 +498,7 @@ export default function PosScreen() {
   };
 
   const intentarCobrar = () => {
+    if (!hayCajaParaCobrar()) return;
     // Aviso si hay rondas en producción/listas que aún no se entregan a la mesa.
     if (
       isMesa &&
@@ -1616,6 +1645,9 @@ export default function PosScreen() {
   };
 
   const handleProcesarVenta = async (datosPago) => {
+    // La última puerta: entre abrir el cobro y confirmarlo, alguien pudo
+    // cerrar la caja en otro aparato. Lo capturado en el cuadro se queda.
+    if (!hayCajaParaCobrar()) return;
     setIsProcessing(true);
     // ── COBRAR UNA CUENTA YA IMPRESA (§F) ─────────────────────────────────
     // Cuando se cobra una parcial, lo que se cobra NO se vuelve a elegir: es

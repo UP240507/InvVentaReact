@@ -45,6 +45,9 @@ beforeEach(() => {
     ],
     productos: [],
     mesas: [],
+    // Sin caja abierta no se cobra (H38): todas las pruebas de cobro parten de
+    // un turno abierto, como en el local.
+    turnos: [{ id: 'T-abierto', estado: 'abierto' }],
     getIva: () => 0.16,
     descontarStock: vi.fn(),
     showToast: vi.fn(),
@@ -577,9 +580,13 @@ describe('Integración · carta de la tarde', () => {
     expect(screen.getByRole('button', { name: /Chilaquiles/ })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: /Agua de fruta/ }));
 
-    // Se hace el corte: el turno de la mañana queda cerrado.
+    // Se hace el corte: el turno de la mañana queda cerrado y se abre el de
+    // la tarde. Hasta el 01-dic esta prueba cobraba con la caja cerrada, que
+    // es justo lo que H38 prohíbe: la venta no habría entrado en ningún corte.
+    const corte = new Date().toISOString();
     h.app.turnos = [
-      { ...abierto, estado: 'cerrado', fecha_cierre: new Date().toISOString() },
+      { ...abierto, estado: 'cerrado', fecha_cierre: corte },
+      { id: 'T', estado: 'abierto', fecha_apertura: corte },
     ];
     rerender(
       <MemoryRouter>

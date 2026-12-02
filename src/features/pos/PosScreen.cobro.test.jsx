@@ -107,7 +107,8 @@ beforeEach(() => {
     roles_permisos: [
       { rol: 'Gerente', capacidades: { autoriza_descuentos: true } },
     ],
-    turnos: [],
+    // Sin caja abierta no se cobra (H38).
+    turnos: [{ id: 'T-abierto', estado: 'abierto' }],
     ventas: [],
     // El almacén de verdad lo trae siempre; al cobrar una mesa se filtra.
     comandas_activas: [],
@@ -872,5 +873,71 @@ describe('Cancelar una ronda desde el POS', () => {
     expect(
       h.enqueued.filter((e) => (e.tabla ?? e[0]) === 'comandas'),
     ).toHaveLength(0);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// H38 · Nadie cobra sin caja abierta (barrida del 01-dic).
+// `AZULHH-V-000029` se cobró en la caja con `turno_id` vacío, entre un cierre y
+// la siguiente apertura: una venta que ningún corte espera. Chris: «nadie debe
+// de cobrar sin turno abierto». El usuario de estas pruebas no pasa por la
+// guarda de ruta, igual que un rol con `exento_turno`: la regla es del cobro.
+// ─────────────────────────────────────────────────────────────────────────────
+describe('H38 · sin caja abierta no se cobra', () => {
+  it('con la caja cerrada, «Cobrar» avisa y no abre el cobro', async () => {
+    const user = userEvent.setup();
+    h.estado.s.turnos = [
+      { id: 'T-1', estado: 'cerrado', fecha_cierre: '2026-12-01T19:52:00Z' },
+    ];
+    montarDirecta();
+    await user.click(screen.getByRole('button', { name: /Capuchino/ }));
+    await user.click(screen.getByRole('button', { name: /Cobrar Ticket/ }));
+
+    expect(
+      screen.queryByRole('button', { name: /Confirmar y Cerrar Cuenta/ }),
+    ).toBeNull();
+    expect(ventaEncolada()).toBeUndefined();
+    expect(h.estado.s.showToast).toHaveBeenCalledWith(
+      'No hay caja abierta. Abre la caja para poder cobrar.',
+      'warning',
+    );
+  });
+
+  it('si la caja se cierra con el cobro abierto, no se registra la venta', async () => {
+    const user = userEvent.setup();
+    montarDirecta();
+    await user.click(screen.getByRole('button', { name: /Capuchino/ }));
+    await user.click(screen.getByRole('button', { name: /Cobrar Ticket/ }));
+    await pagar(user, 75);
+
+    // Otro aparato hace el corte mientras éste tiene el cobro en pantalla.
+    act(() =>
+      useAppStore.setState({
+        turnos: [{ id: 'T-abierto', estado: 'cerrado' }],
+      }),
+    );
+    await user.click(
+      screen.getByRole('button', { name: /Confirmar y Cerrar Cuenta/ }),
+    );
+
+    expect(ventaEncolada()).toBeUndefined();
+    expect(h.tickets).toHaveLength(0);
+    expect(h.estado.s.showToast).toHaveBeenCalledWith(
+      'No hay caja abierta. Abre la caja para poder cobrar.',
+      'warning',
+    );
+  });
+
+  it('con la caja abierta, la venta lleva su turno', async () => {
+    const user = userEvent.setup();
+    montarDirecta();
+    await user.click(screen.getByRole('button', { name: /Capuchino/ }));
+    await user.click(screen.getByRole('button', { name: /Cobrar Ticket/ }));
+    await pagar(user, 75);
+    await user.click(
+      screen.getByRole('button', { name: /Confirmar y Cerrar Cuenta/ }),
+    );
+
+    expect(ventaEncolada().turno_id).toBe('T-abierto');
   });
 });
