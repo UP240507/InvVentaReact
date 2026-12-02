@@ -66,6 +66,27 @@ export const TABLAS_RESPALDADAS = [
 ];
 
 /**
+ * Tablas del respaldo que la caja sólo puede AÑADIR, nunca reescribir.
+ *
+ * `folios_reservados` da a `authenticated` INSERT y SELECT, y nada más: una
+ * reserva es un hecho que sólo se añade (ver arriba), y así lo hace cumplir la
+ * base. Pero `drenarRespaldo` lo subía todo con `upsert`, que en Postgres es
+ * `ON CONFLICT DO UPDATE` y pide permiso de UPDATE **aunque la fila no
+ * exista**. Resultado en la barrida del 01-dic (H34): «Recuperar ahora» no
+ * recuperó nada, «permission denied for table folios_reservados».
+ *
+ * Para éstas el drenaje ignora el duplicado (`ON CONFLICT DO NOTHING`), que
+ * sólo pide INSERT. Medido en AZUL como `authenticated`: entra nueva, no
+ * truena si ya estaba, y el RLS sigue rechazando otro restaurante. Si ya
+ * estaba, es la misma reserva: su id es el folio, con el prefijo del aparato.
+ *
+ * Se arregla aquí y no dando UPDATE en la base: abrir UPDATE en esa tabla
+ * dejaría reescribir reservas a cualquier sesión del restaurante, que es justo
+ * lo que la tabla promete que no pasa.
+ */
+export const TABLAS_SOLO_SE_AÑADEN = ['folios_reservados'];
+
+/**
  * RPCs que se respaldan, y **de dónde sale su clave**.
  *
  * Sólo entran las que traen un identificador propio en sus argumentos. Es la

@@ -19,6 +19,15 @@ describe('esFilaYaExistente', () => {
     );
   });
 
+  // H34: al adoptar, la caja sube la reserva del folio; si el teléfono revive
+  // después, su propia cola la inserta otra vez. El id es el folio, que ya
+  // lleva el prefijo del aparato (`lib/Folio.js`): es la misma reserva.
+  it('lo mismo para la reserva de un folio', () => {
+    expect(
+      esFilaYaExistente({ tabla: 'folios_reservados', metodo: 'insert' }, dup),
+    ).toBe(true);
+  });
+
   it('lo mismo para comandas y movimientos', () => {
     expect(
       esFilaYaExistente({ tabla: 'comandas', metodo: 'insert' }, dup),

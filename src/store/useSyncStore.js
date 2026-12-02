@@ -4,7 +4,11 @@ import { supabase } from '../api/supabase';
 import { useAuthStore } from '../features/auth/useAuthStore';
 import { construirDeltasStock } from '../lib/Inventario';
 import { sinCamposDerivados } from '../lib/Payload';
-import { anotacionesDe, claveDeRespaldo } from '../lib/Respaldo';
+import {
+  anotacionesDe,
+  claveDeRespaldo,
+  TABLAS_SOLO_SE_AÑADEN,
+} from '../lib/Respaldo';
 import { respaldar, confirmarRespaldo, respaldoPendiente } from '../lib/Hub';
 
 // ── Respaldo en la caja (3.4 / 3.5) ─────────────────────────────────────────
@@ -75,6 +79,12 @@ export const TABLAS_ID_CON_CARRIL = [
   // buena una clave duplicada habría tapado dos líneas distintas registradas en
   // el mismo milisegundo por dos aparatos.
   'auditoria',
+  // `folios_reservados` entró el 01-dic (H34). Su id es el folio, que ya lleva
+  // el prefijo del aparato (`lib/Folio.js`). Con la adopción arreglada, la caja
+  // puede subir la reserva de un teléfono antes de que éste reviva; sin esto,
+  // el teléfono se encontraría su propia reserva en rojo, como las ventas del
+  // 17-ago.
+  'folios_reservados',
 ];
 
 /**
@@ -891,7 +901,13 @@ export const useSyncStore = create((set, get) => ({
         if (t.metodo === 'rpc' && t.rpc) {
           res = await supabase.rpc(t.rpc, t.data);
         } else if (t.tabla) {
-          res = await supabase.from(t.tabla).upsert(t.data);
+          // Lo que sólo se añade se sube ignorando el duplicado: `upsert` a
+          // secas pide UPDATE, y esas tablas no lo dan (H34, TABLAS_SOLO_SE_AÑADEN).
+          res = TABLAS_SOLO_SE_AÑADEN.includes(t.tabla)
+            ? await supabase
+                .from(t.tabla)
+                .upsert(t.data, { onConflict: 'id', ignoreDuplicates: true })
+            : await supabase.from(t.tabla).upsert(t.data);
         } else {
           continue;
         }
