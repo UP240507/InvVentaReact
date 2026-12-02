@@ -94,6 +94,73 @@ export function esFilaYaExistente(item, error) {
   );
 }
 
+// ── LA RED CAÍDA NO ES CULPA DE LA TAREA (H37, barrida del 01-dic) ────────
+// Un «Failed to fetch» dice que no hay internet, no que la venta esté mal. Hasta
+// la 0.3.6 contaba como intento igual que un 500, y cinco seguidos —un minuto
+// sin internet— mandaban la venta a la cola muerta como «reintentos_agotados»,
+// de donde sólo salía con «Reintentar» a mano. Ahora un fallo de red no gasta
+// intentos: la tarea espera, a lo más un minuto entre vueltas, lo que dure el
+// corte. A la cola muerta sólo llega lo que el servidor rechaza.
+const RE_FALLO_DE_RED =
+  /failed to fetch|networkerror|network ?changed|name_not_resolved|fetch|load failed/i;
+const esFalloDeRed = (msg) => RE_FALLO_DE_RED.test(String(msg || ''));
+
+// Despertador de la cola. Tras un fallo NADIE volvía a llamar a processQueue:
+// con la WAN cortada y el wifi arriba el navegador no dispara 'online', así que
+// la caja esperaba a una venta nueva o a que alguien recargara. Vive fuera del
+// almacén porque un temporizador no es estado que la UI tenga que ver.
+let despertadorCola = null;
+const ESPERA_MIN_DESPERTADOR_MS = 250;
+const ESPERA_MAX_DESPERTADOR_MS = 60 * 1000;
+
+function apagarDespertador() {
+  if (despertadorCola) clearTimeout(despertadorCola);
+  despertadorCola = null;
+}
+
+// Devuelve a la cola lo que murió SÓLO por falta de red: `reintentos_agotados`
+// con un error de red. Lo que rechazó el servidor —permanente, o un 500 que se
+// repitió cinco veces— se queda donde está, porque reintentarlo solo no lo
+// arregla y alguien tiene que verlo. Conserva `createdAt`, así que sube en el
+// orden en que se cobró. Con el arreglo de H37 ya no nace nada así; esto
+// recoge lo que dejaron las versiones anteriores en cajas y teléfonos.
+async function rescatarMuertasPorRed() {
+  const muertas = await localDB.sync_dead
+    .filter(
+      (d) => d.motivo === 'reintentos_agotados' && esFalloDeRed(d.lastError),
+    )
+    .toArray();
+  if (muertas.length === 0) return 0;
+  await localDB.transaction(
+    'rw',
+    localDB.sync_queue,
+    localDB.sync_dead,
+    async () => {
+      for (const d of muertas) {
+        const { id, motivo, lastError, fecha_error, ...resto } = d;
+        await localDB.sync_queue.add({
+          ...resto,
+          // Mismo saneo que «Reintentar» a mano (reencolarDeadLetter).
+          data:
+            resto.metodo === 'rpc'
+              ? resto.data
+              : sinCamposDerivados(resto.data),
+          estado: 'pending',
+          intentos: 0,
+          intentosRed: 0,
+          nextAttemptAt: null,
+          error: null,
+        });
+        await localDB.sync_dead.delete(id);
+      }
+    },
+  );
+  console.info(
+    `[cola] ${muertas.length} tarea(s) muertas por falta de red, de vuelta en la cola.`,
+  );
+  return muertas.length;
+}
+
 const esErrorPermanente = (error) => {
   const code = String(error?.code || '');
   if (/^(22|23|42)/.test(code)) return true;
@@ -117,6 +184,10 @@ export const useSyncStore = create((set, get) => ({
   isProcessingQueue: false,
   pendingTasks: 0,
   deadTasks: 0, // tareas en dead-letter (para badge/diagnóstico en UI)
+  // Tareas que fallaron por falta de red y esperan su siguiente vuelta. En el
+  // teléfono no hay barra de estado: sin esto, un corte largo se veía como
+  // «Sincronizado» (H37).
+  esperandoRed: 0,
   // Lo último que subió la cola: `{ cantidad, en }`. Lo lee AvisoSincronizado
   // para iluminarse en la barra; ver el comentario al final de processQueue.
   ultimaSubida: null,
@@ -459,6 +530,13 @@ export const useSyncStore = create((set, get) => ({
     const confirmadas = [];
 
     try {
+      // Lo que una versión anterior mandó a la cola muerta sólo por falta de
+      // red vuelve a la cola antes de leerla, para que suba en esta misma
+      // pasada. Va aquí y no sólo al volver la red porque el aviso de 'online'
+      // no es de fiar; si sigue sin haber red, la tarea esperará como
+      // cualquier otra, ya sin poder morir por eso.
+      await rescatarMuertasPorRed();
+
       pendingItems = await localDB.sync_queue.orderBy('createdAt').toArray();
 
       for (const item of pendingItems) {
@@ -569,15 +647,31 @@ export const useSyncStore = create((set, get) => ({
             continue;
           }
 
-          // Errores transitorios de red (reconexión, DNS no listo) → reintentarán.
-          const esTransitorio =
-            /failed to fetch|networkerror|network ?changed|name_not_resolved|fetch|load failed/i.test(
-              msg,
+          // Sin red: espera sin gastar intentos (ver RE_FALLO_DE_RED). Lleva su
+          // propio contador sólo para alargar la espera, hasta un minuto.
+          if (esFalloDeRed(msg)) {
+            const intentosRed = (item.intentosRed || 0) + 1;
+            const espera = Math.min(
+              BASE_BACKOFF_MS * 2 ** (intentosRed - 1),
+              MAX_BACKOFF_MS,
             );
+            console.warn(
+              `🔄 Tarea ${item.id}: sin red (vuelta ${intentosRed}); reintenta en ${Math.round(espera / 1000)} s.`,
+            );
+            await localDB.sync_queue.update(item.id, {
+              estado: 'error',
+              intentosRed,
+              error: msg || 'Error de red',
+              fecha_error: new Date().toISOString(),
+              nextAttemptAt: Date.now() + espera,
+            });
+            continue;
+          }
           // ⛔ PERMANENTE (RLS, columna/tabla inexistente, constraint, payload
           // inválido): reintentar es inútil. Fast-path a dead-letter en el
           // PRIMER intento — antes daba 5 vueltas de backoff fingiendo ser red.
-          const esPermanente = !esTransitorio && esErrorPermanente(error);
+          // Lo demás (un 500, un 503) sí gasta intentos: el servidor contestó.
+          const esPermanente = esErrorPermanente(error);
 
           if (esPermanente || attempts >= MAX_ATTEMPTS) {
             const motivo = esPermanente
@@ -609,16 +703,10 @@ export const useSyncStore = create((set, get) => ({
               });
             }
           } else {
-            if (esTransitorio) {
-              console.warn(
-                `🔄 Tarea ${item.id}: red intermitente, reintento ${attempts}/${MAX_ATTEMPTS}.`,
-              );
-            } else {
-              console.error(
-                `Error sincronizando tarea ${item.id} (intento ${attempts}):`,
-                msg,
-              );
-            }
+            console.error(
+              `Error sincronizando tarea ${item.id} (intento ${attempts}/${MAX_ATTEMPTS}):`,
+              msg,
+            );
             const backoff = Math.min(
               BASE_BACKOFF_MS * 2 ** (attempts - 1),
               MAX_BACKOFF_MS,
@@ -644,13 +732,44 @@ export const useSyncStore = create((set, get) => ({
           .catch(() => {});
       }
 
-      const remaining = await localDB.sync_queue.count();
+      const enCola = await localDB.sync_queue.toArray().catch(() => []);
       const dead = await localDB.sync_dead.count().catch(() => 0);
       set({
         isProcessingQueue: false,
-        pendingTasks: remaining,
+        pendingTasks: enCola.length,
         deadTasks: dead,
+        esperandoRed: enCola.filter(
+          (t) => t.estado === 'error' && esFalloDeRed(t.error),
+        ).length,
       });
+
+      // ⏰ Se programa para la tarea que vence primero, entre un cuarto de
+      // segundo y un minuto. Si la cola quedó vacía, se apaga. Con red, esto
+      // casi nunca hace falta (cada toque ya llama a la cola); sin red, es lo
+      // único que la despierta.
+      apagarDespertador();
+      const vencimientos = enCola
+        .filter((t) => t.estado !== 'done')
+        .map((t) => t.nextAttemptAt || 0);
+      if (vencimientos.length > 0) {
+        const espera = Math.min(
+          Math.max(
+            Math.min(...vencimientos) - Date.now(),
+            ESPERA_MIN_DESPERTADOR_MS,
+          ),
+          ESPERA_MAX_DESPERTADOR_MS,
+        );
+        despertadorCola = setTimeout(() => {
+          despertadorCola = null;
+          // Sin sesión no se sube nada: como anónimo, el RLS rechazaría la
+          // tarea y la mandaría a la cola muerta como permanente. Al entrar
+          // otra vez, la primera acción vuelve a despertar la cola.
+          if (!useAuthStore.getState()?.restauranteId) return;
+          get().processQueue();
+        }, espera);
+        // En Node (pruebas) que el temporizador no retenga el proceso.
+        despertadorCola?.unref?.();
+      }
 
       // ── LO QUE SUBIÓ, SIN NOTIFICACIÓN (Chris, 25-nov) ──────────────────
       // Se anota aquí porque es donde DE VERDAD ocurre (el evento de red
@@ -843,6 +962,10 @@ export const useSyncStore = create((set, get) => ({
     Promise.resolve().then(() => get().processQueue());
     return true;
   },
+
+  // Apaga el despertador de la cola. Para pruebas y para cerrar sesión: que no
+  // quede una vuelta programada contra un almacén que ya no es de nadie.
+  detenerReintentos: () => apagarDespertador(),
 
   // Descarta definitivamente: una tarea (con id) o toda la dead-letter (sin id).
   descartarDeadLetter: async (deadId = null) => {
