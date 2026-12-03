@@ -77,6 +77,20 @@ pub struct Resumen {
 
 struct Interior {
     pendientes: VecDeque<Trabajo>,
+    /// El trabajo que el hilo está mandando a la impresora en este momento.
+    ///
+    /// Hasta el 02-dic el hilo lo sacaba de `pendientes` ANTES de mandarlo y
+    /// no lo anotaba en ningún lado mientras la impresora contestaba. Tres
+    /// cosas salían mal en ese hueco, que con la impresora apagada dura lo que
+    /// tarde en vencer la conexión:
+    /// - el resumen decía 0 pendientes con un ticket a medio salir (la prueba
+    ///   `reintenta_y_acaba_imprimiendo_cuando_vuelve_el_papel` lo leía así y
+    ///   terminaba antes de tiempo en Windows);
+    /// - un reintento del mismo POST no se reconocía como duplicado, porque ya
+    ///   no estaba en la cola ni todavía entre los impresos: salían dos;
+    /// - si en ese hueco se guardaba el archivo (otro ticket que entraba) y la
+    ///   caja se apagaba, el ticket a medio salir se perdía.
+    en_vuelo: Option<Trabajo>,
     fallidos: Vec<Trabajo>,
     impresos: VecDeque<String>,
     ultimo_error: Option<String>,
@@ -122,6 +136,7 @@ impl Cola {
         let cola = Arc::new(Self {
             interior: Mutex::new(Interior {
                 pendientes: estado.pendientes.into_iter().collect(),
+                en_vuelo: None,
                 fallidos: estado.fallidos,
                 impresos: estado.impresos.into_iter().collect(),
                 ultimo_error: None,
@@ -156,6 +171,7 @@ impl Cola {
                 let ya_en_cola = interior
                     .pendientes
                     .iter()
+                    .chain(interior.en_vuelo.iter())
                     .any(|t| t.documento.id == documento.id);
                 if ya_impreso || ya_en_cola {
                     return Recibo::Duplicado;
@@ -182,7 +198,8 @@ impl Cola {
     pub fn resumen(&self) -> Resumen {
         let interior = self.interior.lock().unwrap();
         Resumen {
-            pendientes: interior.pendientes.len(),
+            // Lo que está saliendo todavía no salió: cuenta como pendiente.
+            pendientes: interior.pendientes.len() + interior.en_vuelo.iter().count(),
             fallidos: interior.fallidos.len(),
             impresos: interior.impresos.len(),
             transporte: self.transporte.lock().unwrap().nombre(),
@@ -281,7 +298,14 @@ impl Cola {
 
     fn guardar(&self, interior: &Interior) {
         let estado = EstadoPersistido {
-            pendientes: interior.pendientes.iter().cloned().collect(),
+            // El que está saliendo va primero: si la caja se apaga a media
+            // impresión, al arrancar es el primero en volver a salir.
+            pendientes: interior
+                .en_vuelo
+                .iter()
+                .chain(interior.pendientes.iter())
+                .cloned()
+                .collect(),
             fallidos: interior.fallidos.clone(),
             impresos: interior.impresos.iter().cloned().collect(),
         };
@@ -311,7 +335,11 @@ impl Cola {
                 if interior.detenida {
                     return;
                 }
-                interior.pendientes.pop_front()
+                // Sale de la cola y queda en vuelo en el mismo candado: no hay
+                // un instante en que no esté en ninguno de los dos.
+                let trabajo = interior.pendientes.pop_front();
+                interior.en_vuelo = trabajo.clone();
+                trabajo
             };
 
             let Some(mut trabajo) = trabajo else { continue };
@@ -324,6 +352,9 @@ impl Cola {
             };
 
             let mut interior = self.interior.lock().unwrap();
+            // Y deja de estar en vuelo en el mismo candado en que pasa a
+            // impresos o vuelve a la cola.
+            interior.en_vuelo = None;
             match resultado {
                 Ok(()) => {
                     interior.ultimo_error = None;
@@ -599,6 +630,106 @@ fn una_reimpresion_con_otro_id_si_sale() {
         let f = cola.fallidos();
         assert_eq!(f[0].intentos, MAX_INTENTOS);
 
+        let _ = std::fs::remove_file(&archivo);
+    }
+
+    /// Impresora que se queda «imprimiendo» hasta que la prueba la suelta. Así
+    /// el hueco entre sacar el ticket de la cola y saber si salió dura lo que
+    /// la prueba quiera, y no depende del reloj de la máquina.
+    struct Retenida {
+        veces: Arc<AtomicUsize>,
+        llego: Mutex<std::sync::mpsc::Sender<()>>,
+        soltar: Mutex<std::sync::mpsc::Receiver<()>>,
+    }
+
+    impl Transporte for Retenida {
+        fn nombre(&self) -> String {
+            "retenida".into()
+        }
+        fn enviar(&self, _bytes: &[u8]) -> Result<(), ErrorImpresion> {
+            self.veces.fetch_add(1, Ordering::SeqCst);
+            let _ = self.llego.lock().unwrap().send(());
+            let _ = self
+                .soltar
+                .lock()
+                .unwrap()
+                .recv_timeout(Duration::from_secs(10));
+            Ok(())
+        }
+    }
+
+    fn cola_retenida(
+        nombre: &str,
+    ) -> (
+        Arc<Cola>,
+        Arc<AtomicUsize>,
+        std::sync::mpsc::Receiver<()>,
+        std::sync::mpsc::Sender<()>,
+        PathBuf,
+    ) {
+        let (tx_llego, rx_llego) = std::sync::mpsc::channel();
+        let (tx_soltar, rx_soltar) = std::sync::mpsc::channel();
+        let veces = Arc::new(AtomicUsize::new(0));
+        let archivo = archivo_temp(nombre);
+        let cola = Cola::nueva(
+            Box::new(Retenida {
+                veces: Arc::clone(&veces),
+                llego: Mutex::new(tx_llego),
+                soltar: Mutex::new(rx_soltar),
+            }),
+            escpos::ANCHO_POR_DEFECTO,
+            archivo.clone(),
+        );
+        (cola, veces, rx_llego, tx_soltar, archivo)
+    }
+
+    #[test]
+    fn mientras_sale_cuenta_como_pendiente_y_un_reintento_es_duplicado() {
+        let (cola, veces, llego, soltar, archivo) = cola_retenida("en-vuelo");
+
+        assert_eq!(cola.encolar(doc("x")), Recibo::Encolado);
+        llego
+            .recv_timeout(Duration::from_secs(5))
+            .expect("el hilo no llegó a la impresora");
+
+        // El ticket está saliendo: no salió todavía.
+        assert_eq!(cola.resumen().pendientes, 1);
+        // El teléfono reintenta el mismo POST porque el wifi parpadeó.
+        assert_eq!(cola.encolar(doc("x")), Recibo::Duplicado);
+
+        soltar.send(()).unwrap();
+        let r = esperar_hasta(&cola, |r| r.impresos == 1 && r.pendientes == 0);
+        assert_eq!(r.impresos, 1);
+        assert_eq!(r.pendientes, 0);
+        std::thread::sleep(Duration::from_millis(200));
+        assert_eq!(veces.load(Ordering::SeqCst), 1, "salieron dos comandas");
+
+        let _ = std::fs::remove_file(&archivo);
+    }
+
+    #[test]
+    fn si_la_caja_se_apaga_a_media_impresion_el_ticket_no_se_pierde() {
+        let (cola, _veces, llego, soltar, archivo) = cola_retenida("apagon");
+
+        cola.encolar(doc("x"));
+        llego
+            .recv_timeout(Duration::from_secs(5))
+            .expect("el hilo no llegó a la impresora");
+        // Entra otro ticket mientras «x» sale: eso reescribe el archivo.
+        cola.encolar(doc("y"));
+
+        // Lo que leería la caja al arrancar si se apagara justo ahora.
+        let estado = leer_estado(&archivo);
+        let ids: Vec<_> = estado
+            .pendientes
+            .iter()
+            .map(|t| t.documento.id.clone())
+            .collect();
+        assert_eq!(ids, vec!["x".to_string(), "y".to_string()]);
+
+        soltar.send(()).unwrap();
+        soltar.send(()).unwrap();
+        esperar_hasta(&cola, |r| r.impresos == 2);
         let _ = std::fs::remove_file(&archivo);
     }
 }
