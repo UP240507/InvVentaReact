@@ -25,6 +25,13 @@ Cada uno sustituye al anterior; todos quedaron superados por
   que vivían sueltos en el proyecto de claude.ai, juntos y sin tocar el
   texto. Al principio dice qué seguía abierto al juntarlos.
 
+## Hallazgos resueltos, desde el 02-dic
+
+- `HALLAZGOS_RESUELTOS.md`: lo que sale de la bitácora viva del proyecto
+  (`claude/HALLAZGOS_PARA_LA_REVISION_DE_FLUJO.md`) una vez arreglado y visto
+  en campo, con una línea de cómo se cerró. Los números no se reusan. Crece:
+  cada hallazgo que se cierre en campo se mueve aquí.
+
 ## Listas de pendientes de julio y agosto de 2026
 
 Lo que seguía abierto en ellas pasó el 28-nov a
