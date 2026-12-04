@@ -229,6 +229,44 @@
 - **Clasificación provisional:** molesto.
 - **Arreglado en la 0.3.6** (`90d9ca1`, detalle en `ALCANCE_0.3.6.md`) y **cerrado en campo el 29-nov** (bloque G, las nueve casillas bien).
 
+### H33 · Las E2E que escriben no están al día · herramientas · 28-nov
+
+- **Medido:** el 28-nov se corrió por primera vez `npm run e2e:local` contra
+  la base local. Tras arreglar una carrera en el login de prueba (`f6fea75`),
+  las dos sesiones entran y fallan las 3 pruebas de flujo. `flujo-pos.spec.js`
+  y `realtime-turnos.spec.js` no se tocan desde el 20-ago (`6e10eda`), salvo el
+  fin de línea. Nunca se podían correr: la regla prohíbe hacerlo contra AZUL, y
+  la base local no existía hasta la fase 1.
+- **Las causas que se ven:**
+  - **El smoke se queda en la espera sin abrir caja.** `garantizarTurno` espera
+    a que la URL sea `/espera` o `/mesas`. Con toda probabilidad la app pasa un
+    instante por `/mesas` (la ruta inicial del cajero) antes de que la guarda
+    de turno la mande a `/espera`. La prueba cree que ya hay caja y nunca la
+    abre. La captura lo muestra: la pantalla de espera con el fondo vacío.
+  - **La prueba de realtime no logra cerrar el turno** que dejó abierto la
+    anterior: «revisa selectores de CierreTurnoModal». El cierre cambió desde
+    agosto (PIN de arqueo, desglose de denominaciones) y el ayudante
+    `cerrarTurnoSiAbierto` sólo sabe llenar el efectivo.
+  - **La del cobro** falla igual que el smoke al buscar el enlace del POS; su
+    captura no quedó y no se midió la causa exacta.
+- **Y la 0.3.7 suma dos cosas que esas pruebas no conocen** (medido el
+  03-dic): `flujo-pos.spec.js:62` espera «Venta Rápida», y la cabecera de la
+  caja ahora dice «Mostrador» (`0c05a82`); y la purga del KDS pide motivo y
+  PIN de `purga_kds` (`90f2f6a`), si alguna la toca.
+- **No se arreglaron:** ponerlas al día es un bloque propio. Hay que repasar
+  cada flujo contra la app de hoy, y quizá rehacerlas por pasos.
+- **Fase:** 2, como su primer paso (decidido por Chris el 28-nov).
+- **Clasificación provisional:** molesto. Sin ellas, la fase 2 se prueba sólo
+  con jsdom y en campo.
+- **Arreglado el 04-dic** (`c344f0b`): el día va por
+  pasos en `e2e/flujos/` (01 abrir caja a 06 corte), 10 de 10 en verde en
+  la base local, con control negativo. Sólo lo declara
+  `playwright.local.config.ts`: `npm run e2e` pelado ya no puede correrlos
+  contra AZUL.
+- **Cerrado el 04-dic:** Chris corrió `npm run base:local` y
+  `npm run e2e:local` en su máquina, todo en verde, y subió `c344f0b` y
+  `9bdbf07` a `origin/main`.
+
 ### H34 · «Recuperar ahora» no sube nada: falta permiso en `folios_reservados` · La Antena → respaldo · 01-dic
 
 - **Visto en la barrida (bloque H, h5):** con un teléfono revocado y una venta
