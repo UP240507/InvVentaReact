@@ -203,3 +203,145 @@
   caja y tablet, igual que antes.
 - **Clasificación provisional:** molesto.
 - **Arreglado en la 0.3.6** (`90d9ca1`, detalle en `ALCANCE_0.3.6.md`) y **cerrado en campo el 29-nov** (bloque G, las nueve casillas bien).
+
+### H34 · «Recuperar ahora» no sube nada: falta permiso en `folios_reservados` · La Antena → respaldo · 01-dic
+
+- **Visto en la barrida (bloque H, h5):** con un teléfono revocado y una venta
+  suya «Por adoptar», «Recuperar ahora» contesta «No se pudo recuperar ninguna
+  de las 1 (permission denied for table folios_reservados). Siguen guardadas en
+  esta caja.»
+- **Causa medida:** `drenarRespaldo` (`useSyncStore.js`) sube cada fila del
+  respaldo con `upsert`. En Postgres un `upsert` pide permiso de `UPDATE` aunque
+  la fila no exista, y en `folios_reservados` el rol `authenticated` sólo tiene
+  `INSERT` y `SELECT` (medido en `role_table_grants`). La fila del folio va en
+  el mismo respaldo (`TABLAS_RESPALDADAS`, `lib/Respaldo.js`), así que tumba la
+  adopción entera.
+- **Esta vez no se perdió nada:** el teléfono volvió a tener red y subió sus
+  ventas solo (`AZUL3N-V-000002` y `000003` están en la base, cada una con su
+  salida de inventario). Pero el caso para el que existe la adopción es el
+  teléfono que **no** vuelve (sin batería, perdido): ahí la venta se quedaría
+  sólo en el disco de la caja.
+- **Salida probable, para decidir:** que el drenaje suba esa tabla con
+  `insert` ignorando duplicados, o dar `UPDATE` con su política. Lo segundo
+  toca permisos y va con la RLS por rol.
+- **Fase:** 2 (seguridad base), o antes si Chris lo quiere.
+- **Arreglado el 01-dic, va en la 0.3.7** (`e583e50`; Chris: «vamos por el
+  h34»). Por el lado de la caja, sin tocar permisos: `drenarRespaldo` sube las
+  tablas de `TABLAS_SOLO_SE_AÑADEN` (`lib/Respaldo.js`, hoy sólo
+  `folios_reservados`) ignorando el duplicado (`ON CONFLICT DO NOTHING`), que
+  sólo pide INSERT. Dar UPDATE habría dejado reescribir reservas a cualquier
+  sesión del restaurante. **Medido en AZUL** como `authenticated`, en una
+  transacción deshecha: DO UPDATE da el 42501 de la barrida; DO NOTHING entra
+  nueva y no truena si ya estaba; el RLS sigue rechazando otro restaurante.
+- **Y el otro lado de la carrera:** con la adopción funcionando, la caja puede
+  subir la reserva antes de que el teléfono reviva, y su cola chocaría con un
+  23505 y la dejaría en rojo. `folios_reservados` entró en
+  `TABLAS_ID_CON_CARRIL` (su id es el folio, con prefijo del aparato). Control
+  negativo: las dos pruebas nuevas fallan con el código de antes. Suite: 104
+  archivos, 1576 pruebas.
+- **Falta verlo en campo:** con la 0.3.7, barrida bloque M (pasos 7 y 8).
+- **Clasificación provisional:** bloqueante antes de fundadores (es la red de
+  seguridad de las ventas sin internet), hasta que se barra.
+- **Cerrado en campo el 02-dic** (barrida, bloque M, pasos 7 a 9): «Recuperar ahora» adoptó la venta del teléfono revocado sin error de permisos, y el teléfono revivió sin rojo. Lo que llegó sin su comanda ni su salida de inventario es otro asunto: H42.
+
+### H37 · Las ventas sin red no subieron solas al volver la red · sincronización · 01-dic
+
+- **Visto en la barrida (bloque I):** Chris cobró seis ventas en el Redmi Note
+  11, con la sesión de Admin y en modo avión (una con modificador, otra con
+  nota). Salieron sus folios. Al quitar el modo avión la nube se puso en verde
+  y no quedaba nada pendiente, pero las ventas **no llegaron**. Llegaron cuando
+  Chris volvió a reintentar, cerca de una hora después.
+- **Medido en la base el 01-dic a las 20:30:** `AZUL3N-V-000004` a `000007`
+  (Té caliente con modificador, Té caliente con nota, botella de vino,
+  Americano con carga doble), cobradas entre las 19:23 y las 19:24. A las 20:15
+  no estaban. Son **cuatro**: Chris confirmó que cobró cuatro, no seis.
+- **Reintentadas a mano desde Auditoría** (Chris), o sea que estaban en la
+  cola muerta (`sync_dead`), no pendientes.
+- **Causa medida en código (`useSyncStore.js`, `processQueue`):** sin red, cada
+  intento falla con «Failed to fetch», que la cola trata como transitorio pero
+  **cuenta igual**: al quinto intento (`MAX_ATTEMPTS = 5`, esperas de 1, 2, 4 y
+  8 s) la tarea pasa a la cola muerta como `reintentos_agotados`. Y sin red la
+  cola corre a cada rato, porque **cada tarea nueva la dispara**
+  (`enqueueAction`): cuatro ventas encolan unas veinte tareas en un minuto.
+  Las primeras llegan a cinco intentos en segundos.
+- **Por qué nadie lo vio:** al volver la red, `setOfflineStatus(false)` y el
+  evento `online` sólo drenan `sync_queue`; la cola muerta no se reintenta
+  sola. Y en el teléfono la barra enseña sólo el icono de la nube (desde la
+  0.3.4), así que el «N con error» de `StatusBar` no se ve: la nube queda en
+  verde con ventas atoradas.
+- **El inventario se descontó con el reintento:** el descuento va por su
+  propia tarea de la cola, que también estaba en la cola muerta. Las salidas
+  de esas ventas están en `movimientos` a las 20:20, la hora del reintento
+  (medido).
+- **Lo que importa:** la cola no se vació sola al volver la red, y la nube en
+  verde decía lo contrario. Es el caso que el modo sin internet promete
+  cubrir, y el aviso que el dueño tiene que poder creerse.
+- **Fase:** antes de la fase 2, o como su primer asunto: es el corazón del
+  offline-first.
+- **Arreglado el 01-dic en la 0.3.7** (`8c198b8`; versión en `38e5cd1`),
+  decisión de Chris («SI, me parece bien»):
+  1. **Un fallo de red no gasta intentos.** La tarea espera lo que dure el
+     corte, con un contador propio (`intentosRed`) sólo para alargar la espera
+     hasta un minuto. A la cola muerta sólo llega lo que rechaza el servidor:
+     permanente a la primera, un 500 a los cinco.
+  2. **Lo que ya murió por red vuelve solo** a la cola al inicio de cada pasada
+     (`reintentos_agotados` con error de red), en su orden de cobro. Lo que
+     rechazó el servidor se queda para que alguien lo vea.
+  3. **La cola se despierta sola** tras un fallo, para la tarea que vence
+     primero (entre 250 ms y un minuto). Era la otra mitad del problema: con la
+     WAN cortada y el wifi arriba el navegador no dispara `online`, y sólo una
+     venta nueva o recargar despertaban la cola. Sin sesión no se despierta,
+     porque como anónimo el RLS mataría la venta.
+  4. **En el teléfono la nube cambia:** roja con el número si hay cambios con
+     error, ámbar con el número si hay cambios esperando red. El ámbar no
+     estaba en lo aprobado: sin él, con el arreglo 1 un corte largo volvía a
+     verse como «Sincronizado».
+
+  Ninguno toca la base. Control negativo: contra el código anterior fallan 4
+  de las 7 pruebas nuevas de la cola y las 3 del componente; quitar la guarda
+  de sesión tumba la suya. Suite: 103 archivos, 1573 pruebas.
+- **Falta verlo en campo:** con la 0.3.7, barrida bloque M (pasos 4 a 6:
+  teléfono en modo avión y caja con la WAN cortada), sin tocar «Reintentar».
+- **Clasificación provisional:** bloqueante, hasta que se barra.
+- **Cerrado en campo el 02-dic** (barrida, bloque M, pasos 4 a 6): nube ámbar sin red; al volver la red las ventas subieron solas, sin «Reintentar» ni recargar, en el teléfono y en la caja con la WAN cortada. En la base, las 5 ventas del teléfono y las 2 de la caja, una vez cada una, con su turno y su salida de inventario.
+
+### H38 · Se puede cobrar sin turno abierto · POS → turnos · 01-dic
+
+- **Medido en la base:** `AZULHH-V-000029` (agua de fruta, $34) se cobró en la
+  caja el 01-dic a las 20:10, **con `turno_id` vacío**. El turno anterior se
+  cerró a las 19:52 y el siguiente se abrió a las 20:25. Fue en el bloque L,
+  con las franjas apagadas.
+- **Por qué importa:** esa venta no entra en ningún corte. El dinero está en el
+  cajón y ningún Z lo espera.
+- **Sin medir:** si la caja seguía creyendo que había turno (estado viejo en
+  pantalla) o si el POS deja cobrar sin turno en cualquier caso.
+- **Fase:** 3 (turnos), con el cierre automático del turno.
+- **Decidido el 02-dic (Chris):** «No vamos con supuestos, nadie debe de
+  cobrar sin turno abierto». Sin medir cuál de los dos casos fue: la regla
+  cubre los dos.
+- **Por qué pasó, medido en código:** `TurnoRoute` (`App.jsx`) deja pasar a los
+  roles con `exento_turno`, que es quien está en la caja, y el POS cobraba con
+  `turno_id: turnoActivo?.id ?? null`. Exento de turno quiere decir que puede
+  entrar sin caja abierta, no que pueda cobrar.
+- **Arreglado el 02-dic, va en la 0.3.7** (`6ced9cb`): el POS mira el almacén en
+  el momento del toque, sin excepción por rol. Al tocar «Cobrar» (ticket o
+  mesa) o «cobrar una cuenta impresa» sin turno abierto avisa «No hay caja
+  abierta. Abre la caja para poder cobrar.» y no abre el cobro; al confirmar,
+  si la caja se cerró con el cuadro abierto, no registra la venta ni imprime.
+  Control negativo: las dos pruebas nuevas fallan con el código de antes, y
+  quitar sólo la última puerta tumba la suya. Suite: 104 archivos, 1579.
+- **Y en la base, el 02-dic** (`346997b`), decisión de Chris: las ventas
+  viejas sin turno no estorban porque la base se borra antes del arranque
+  formal. Restricción `ventas_requiere_turno`, `CHECK (turno_id IS NOT NULL)
+  NOT VALID`, aplicada con el sello `20261203011707`. Cierra el paso a
+  cualquier versión vieja; una venta rechazada (23514) cae en la cola muerta
+  de su aparato, en rojo. No exige que el turno esté abierto: una venta sin red
+  llega después, a veces con su turno cerrado. Medido como `authenticated` en
+  transacción deshecha: sin turno, 23514; con turno, entra; la segunda pasada
+  no truena. **Mientras no se valide:** editar una de las 49 ventas viejas sin
+  turno (por ejemplo, reimprimirla desde Reportes) también se rechaza. Al
+  arrancar con la base limpia: `VALIDATE CONSTRAINT`.
+- **Falta verlo en campo:** con la 0.3.7, barrida bloque M (pasos 2 y 3).
+- **Clasificación provisional:** bloqueante (dinero fuera del corte), hasta que
+  se barra.
+- **Cerrado en campo el 02-dic** (barrida, bloque M, pasos 2 y 3): con la caja cerrada, la caja y el teléfono avisan y no cobran. En la base, ninguna venta sin turno desde la restricción (9 de 9 con turno al 03-dic).
