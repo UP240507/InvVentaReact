@@ -14,7 +14,10 @@ export default defineConfig([
   // todos de JavaScript minificado que nadie escribio. Un lint cuyo numero
   // depende de si compilaste antes no sirve para decidir nada, y el ruido tapa
   // los errores de verdad.
-  globalIgnores(['dist', 'dev-dist', 'src-tauri/target']),
+  //
+  // `dist-e2e` es la cuarta (04-dic): la app que compila `npm run e2e:local`
+  // contra la base local. Despues de una corrida, el lint saltaba de 13 a 344.
+  globalIgnores(['dist', 'dist-e2e', 'dev-dist', 'src-tauri/target']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [
