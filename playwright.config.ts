@@ -45,12 +45,10 @@ export default defineConfig({
     },
     // Logins UI una vez por rol → e2e/.auth/{cajero,mesero}.json
     { name: 'setup', testMatch: /auth\.setup\.js/ },
-    {
-      name: 'desktop',
-      use: { ...devices['Desktop Chrome'] },
-      dependencies: ['setup'],
-      testIgnore: /(render|humo)\.spec\.js/,
-    },
+    // (04-dic, H33) Aquí había un proyecto `desktop` con las pruebas que
+    // escriben (`flujo-pos`, `realtime-turnos`). Corría contra la base que
+    // dijera el entorno, AZUL incluida. Esas pruebas se rehicieron en
+    // `e2e/flujos/` y sólo las declara `playwright.local.config.ts`.
     // Requisito de renderizado: tablet landscape y portrait, SOLO smoke visual.
     {
       name: 'ipad-landscape',

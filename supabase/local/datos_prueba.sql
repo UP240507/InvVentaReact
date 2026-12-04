@@ -51,18 +51,37 @@ update public.configuracion
 --
 -- El Capitan autoriza descuentos y salidas: es el que contesta los PIN de
 -- encargado sin tener que entrar como dueno.
+--
+-- (04-dic, H33) Dos mas: un Gerente, que firma el arqueo del cierre, y un
+-- segundo mesero, para las pruebas de «cada mesero, su area» de la 0.3.8. El
+-- Gerente es rol elevado: no entra por PIN, pero su PIN si autoriza.
 insert into public.staff (restaurante_id, nombre, puesto, rol, pin, activo) values
   (:rid, 'Caja Prueba',     'Cajero',             'Cajero',             '111111', true),
   (:rid, 'Mesero Prueba',   'Mesero',             'Mesero',             '222222', true),
   (:rid, 'Cocina Prueba',   'Chef',               'Chef',               '333333', true),
   (:rid, 'Barra Prueba',    'Barista',            'Barista',            '444444', true),
-  (:rid, 'Capitan Prueba',  'Capitán de Meseros', 'Capitán de Meseros', '555555', true);
+  (:rid, 'Capitan Prueba',  'Capitán de Meseros', 'Capitán de Meseros', '555555', true),
+  (:rid, 'Gerente Prueba',  'Gerente',            'Gerente',            '666666', true),
+  (:rid, 'Mesero Dos',      'Mesero',             'Mesero',             '777777', true);
+
+-- ── 3b · Los permisos del cajon y del arqueo ────────────────────────────────
+--
+-- La plantilla no trae `abre_cajon` ni `autoriza_arqueo` (H43, fase 5), y
+-- `getCapacidades` reemplaza: sin esto nadie del local de prueba firma el
+-- cierre y la prueba del corte no puede cerrar la caja. Se ponen como estan
+-- en AZUL. Cuando H43 se arregle en la plantilla, esto sobra y se quita.
+update public.roles_permisos
+   set capacidades = capacidades || jsonb_build_object(
+         'abre_cajon', rol in ('Admin', 'Gerente', 'Cajero', 'Capitán de Meseros'),
+         'autoriza_arqueo', rol in ('Admin', 'Gerente'))
+ where restaurante_id = :rid;
 
 -- ── 4 · Las mesas ───────────────────────────────────────────────────────────
 insert into public.mesas (restaurante_id, nombre, zona, capacidad) values
   (:rid, 'Mesa 1', 'Salón',   4),
   (:rid, 'Mesa 2', 'Salón',   4),
-  (:rid, 'Mesa 3', 'Terraza', 2);
+  (:rid, 'Mesa 3', 'Terraza', 2),
+  (:rid, 'Mesa 4', 'Patio',   4);
 
 -- ── 5 · Los insumos ─────────────────────────────────────────────────────────
 --

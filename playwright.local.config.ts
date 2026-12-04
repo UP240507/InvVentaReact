@@ -22,6 +22,7 @@
 // pasa al compilar: un `VITE_SUPABASE_URL` en la terminal gana sobre
 // `.env.e2e`. Aquí manda el archivo y nada más.
 import fs from 'node:fs';
+import { devices } from '@playwright/test';
 import base from './playwright.config';
 
 const ARCHIVO = '.env.e2e';
@@ -31,6 +32,10 @@ const VARIABLES = [
   'E2E_CODIGO',
   'E2E_PIN_CAJERO',
   'E2E_PIN_MESERO',
+  'E2E_PIN_CHEF',
+  'E2E_PIN_BARISTA',
+  'E2E_PIN_CAPITAN',
+  'E2E_PIN_GERENTE',
 ];
 
 const texto = fs.existsSync(ARCHIVO) ? fs.readFileSync(ARCHIVO, 'utf8') : '';
@@ -59,8 +64,24 @@ for (const k of VARIABLES) process.env[k] = archivo[k];
 const PUERTO = 4174;
 const URL_APP = `http://localhost:${PUERTO}`;
 
+// ── LOS FLUJOS SÓLO EXISTEN AQUÍ (04-dic, H33) ─────────────────────────────
+// Las pruebas que escriben viven en `e2e/flujos/` y sólo este archivo las
+// declara. `playwright.config.ts` no tiene un proyecto que las alcance, así
+// que `npm run e2e` pelado ya no puede correrlas contra AZUL aunque alguien
+// olvide la regla. Van en orden de archivo (01, 02…): cada uno deja la base
+// como la necesita el siguiente, igual que un día de servicio.
 export default {
   ...base,
+  testDir: './e2e/flujos',
+  projects: [
+    { name: 'sesiones', testMatch: /sesiones\.setup\.js/ },
+    {
+      name: 'flujos',
+      use: { ...devices['Desktop Chrome'] },
+      dependencies: ['sesiones'],
+      testMatch: /\d{2}-.*\.spec\.js/,
+    },
+  ],
   use: { ...base.use, baseURL: URL_APP },
   webServer: {
     command: `npx vite build --mode e2e --outDir dist-e2e && npx vite preview --outDir dist-e2e --port ${PUERTO} --strictPort`,

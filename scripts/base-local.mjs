@@ -373,6 +373,10 @@ fs.writeFileSync(
     `E2E_CODIGO=${CODIGO}`,
     `E2E_PIN_CAJERO=${pin('Cajero')}`,
     `E2E_PIN_MESERO=${pin('Mesero')}`,
+    `E2E_PIN_CHEF=${pin('Chef')}`,
+    `E2E_PIN_BARISTA=${pin('Barista')}`,
+    `E2E_PIN_CAPITAN=${pin('Capitán de Meseros')}`,
+    `E2E_PIN_GERENTE=${pin('Gerente')}`,
     '',
   ].join('\n'),
 );
