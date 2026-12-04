@@ -29,6 +29,19 @@
 //                                  positivo, así que lleva relleno de datos:
 //                                  migración `roles_purga_kds`.
 //
+// Los de la 0.3.8 (diseño 04-dic, §2), todos con relleno en la migración
+// `roles_capacidades_0_3_8`, que se aplica antes de compilar:
+//   cobra                    bool     — ve y usa «Cobrar», en mesa y Mostrador
+//   limita_a_su_zona         bool     — sólo comanda las mesas de sus zonas
+//   asigna_zonas             bool     — reasigna zonas durante el turno
+//   recibe_recados_escalados bool     — le llega el recado que nadie atendió
+//   purga_estaciones         string[] — estaciones donde purga su PIN. Va
+//                                       aparte de `purga_kds` porque la 0.3.7
+//                                       lee `purga_kds === true`: volverlo
+//                                       lista le quitaba la purga al Chef
+//                                       hasta instalar la 0.3.8 (Chris, 04-dic)
+//   checa                    bool     — marca en el reloj; todos salvo el Admin
+//
 // ── POR QUÉ LOS DOS ÚLTIMOS SON RESTRICCIONES Y NO PERMISOS ─────────────────
 // Es la diferencia entre añadir una capacidad sin romper nada y romper el KDS
 // de todos los locales a la vez. `getCapacidades` **reemplaza**: si el rol tiene
@@ -59,6 +72,12 @@ export const CAPACIDADES_BASE = {
     admin_config: true,
     es_sistema: true,
     purga_kds: false,
+    cobra: true,
+    limita_a_su_zona: false,
+    asigna_zonas: true,
+    recibe_recados_escalados: true,
+    purga_estaciones: ['Barra'],
+    checa: false,
   },
   Gerente: {
     rutas: [
@@ -99,6 +118,12 @@ export const CAPACIDADES_BASE = {
     admin_config: false,
     es_sistema: false,
     purga_kds: false,
+    cobra: true,
+    limita_a_su_zona: false,
+    asigna_zonas: true,
+    recibe_recados_escalados: true,
+    purga_estaciones: ['Barra'],
+    checa: true,
   },
   Cajero: {
     rutas: ['pos', 'mesas', 'propinas', 'facturas', 'reportes', 'perfil'],
@@ -115,6 +140,12 @@ export const CAPACIDADES_BASE = {
     admin_config: false,
     es_sistema: false,
     purga_kds: false,
+    cobra: true,
+    limita_a_su_zona: false,
+    asigna_zonas: false,
+    recibe_recados_escalados: false,
+    purga_estaciones: [],
+    checa: true,
   },
   Mesero: {
     rutas: ['mesas', 'pos', 'perfil'],
@@ -131,6 +162,12 @@ export const CAPACIDADES_BASE = {
     admin_config: false,
     es_sistema: false,
     purga_kds: false,
+    cobra: false,
+    limita_a_su_zona: true,
+    asigna_zonas: false,
+    recibe_recados_escalados: false,
+    purga_estaciones: [],
+    checa: true,
   },
   Chef: {
     rutas: ['kds', 'perfil'],
@@ -147,6 +184,12 @@ export const CAPACIDADES_BASE = {
     admin_config: false,
     es_sistema: false,
     purga_kds: true,
+    cobra: false,
+    limita_a_su_zona: false,
+    asigna_zonas: false,
+    recibe_recados_escalados: false,
+    purga_estaciones: ['Cocina'],
+    checa: true,
   },
   Barista: {
     rutas: ['kds', 'perfil'],
@@ -163,6 +206,12 @@ export const CAPACIDADES_BASE = {
     admin_config: false,
     es_sistema: false,
     purga_kds: true,
+    cobra: false,
+    limita_a_su_zona: false,
+    asigna_zonas: false,
+    recibe_recados_escalados: false,
+    purga_estaciones: ['Barra'],
+    checa: true,
   },
 };
 

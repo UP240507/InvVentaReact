@@ -32,13 +32,18 @@ begin;
 -- tiene fila propia, NO mezcla. Por eso cada rol lleva su lista de rutas
 -- completa y sus flags explicitos: un flag que falta no hereda, llega
 -- `undefined` -y ese fue el fallo que dicto el diseno del KDS-.
+--
+-- La ultima linea de cada rol son los flags de la 0.3.8 (diseno 04-dic, §2),
+-- con los valores que reparte la migracion `roles_capacidades_0_3_8`.
 
 insert into public.roles_permisos (restaurante_id, rol, capacidades) values
 (:rid, 'Admin', '{
   "rutas": ["*"], "ruta_inicial": "/dashboard",
   "elevado": true, "gestion": true, "abre_caja": true, "es_sistema": true,
   "admin_config": true, "exento_turno": true, "exento_jornada": true,
-  "autoriza_salidas": true, "autoriza_descuentos": true }'::jsonb),
+  "autoriza_salidas": true, "autoriza_descuentos": true,
+  "cobra": true, "limita_a_su_zona": false, "asigna_zonas": true,
+  "recibe_recados_escalados": true, "purga_estaciones": ["Barra"], "checa": false }'::jsonb),
 
 (:rid, 'Gerente', '{
   "rutas": ["dashboard","mesas","pos","kds","propinas","ingredientes","compras",
@@ -48,7 +53,9 @@ insert into public.roles_permisos (restaurante_id, rol, capacidades) values
   "ruta_inicial": "/dashboard",
   "elevado": true, "gestion": true, "abre_caja": true, "es_sistema": false,
   "admin_config": false, "exento_turno": true, "exento_jornada": false,
-  "autoriza_salidas": false, "autoriza_descuentos": true }'::jsonb),
+  "autoriza_salidas": false, "autoriza_descuentos": true,
+  "cobra": true, "limita_a_su_zona": false, "asigna_zonas": true,
+  "recibe_recados_escalados": true, "purga_estaciones": ["Barra"], "checa": true }'::jsonb),
 
 (:rid, 'Capitán de Meseros', '{
   "rutas": ["dashboard","mesas","pos","propinas","empleados","asistencias",
@@ -56,33 +63,43 @@ insert into public.roles_permisos (restaurante_id, rol, capacidades) values
   "ruta_inicial": "/dashboard",
   "elevado": false, "gestion": false, "abre_caja": true, "es_sistema": false,
   "admin_config": false, "exento_turno": true, "exento_jornada": true,
-  "autoriza_salidas": true, "autoriza_descuentos": true }'::jsonb),
+  "autoriza_salidas": true, "autoriza_descuentos": true,
+  "cobra": true, "limita_a_su_zona": false, "asigna_zonas": false,
+  "recibe_recados_escalados": false, "purga_estaciones": [], "checa": true }'::jsonb),
 
 (:rid, 'Cajero', '{
   "rutas": ["pos","mesas","propinas","perfil"], "ruta_inicial": "/mesas",
   "elevado": false, "gestion": false, "abre_caja": true, "es_sistema": false,
   "admin_config": false, "exento_turno": false, "exento_jornada": false,
-  "autoriza_salidas": false, "autoriza_descuentos": false }'::jsonb),
+  "autoriza_salidas": false, "autoriza_descuentos": false,
+  "cobra": true, "limita_a_su_zona": false, "asigna_zonas": false,
+  "recibe_recados_escalados": false, "purga_estaciones": [], "checa": true }'::jsonb),
 
 (:rid, 'Mesero', '{
   "rutas": ["mesas","pos","perfil"], "ruta_inicial": "/mesas",
   "elevado": false, "gestion": false, "abre_caja": false, "es_sistema": false,
   "admin_config": false, "exento_turno": false, "exento_jornada": false,
-  "autoriza_salidas": false, "autoriza_descuentos": false }'::jsonb),
+  "autoriza_salidas": false, "autoriza_descuentos": false,
+  "cobra": false, "limita_a_su_zona": true, "asigna_zonas": false,
+  "recibe_recados_escalados": false, "purga_estaciones": [], "checa": true }'::jsonb),
 
 (:rid, 'Chef', '{
   "rutas": ["kds","perfil"], "ruta_inicial": "/kds",
   "elevado": false, "gestion": false, "abre_caja": false, "es_sistema": false,
   "admin_config": false, "exento_turno": false, "exento_jornada": false,
   "autoriza_salidas": false, "autoriza_descuentos": false,
-  "purga_kds": true }'::jsonb),
+  "purga_kds": true,
+  "cobra": false, "limita_a_su_zona": false, "asigna_zonas": false,
+  "recibe_recados_escalados": false, "purga_estaciones": ["Cocina"], "checa": true }'::jsonb),
 
 (:rid, 'Barista', '{
   "rutas": ["kds","perfil"], "ruta_inicial": "/kds",
   "elevado": false, "gestion": false, "abre_caja": false, "es_sistema": false,
   "admin_config": false, "exento_turno": false, "exento_jornada": false,
   "autoriza_salidas": false, "autoriza_descuentos": false,
-  "purga_kds": true }'::jsonb);
+  "purga_kds": true,
+  "cobra": false, "limita_a_su_zona": false, "asigna_zonas": false,
+  "recibe_recados_escalados": false, "purga_estaciones": ["Barra"], "checa": true }'::jsonb);
 
 -- ── 2 · La configuracion ────────────────────────────────────────────────────
 --
