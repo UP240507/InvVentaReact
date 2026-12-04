@@ -7,6 +7,31 @@
 > bitácora. El texto es el que tenían en la bitácora, con una línea final que
 > dice cuándo y cómo se cerró. Los números no se reusan.
 
+### H2 · La purga del KDS deja cobrar lo purgado · KDS → POS · 26-oct
+
+- **Medido:** `ejecutarLimpiezaTotal` sólo pone las rondas en `cancelada`
+  (`KdsScreen.jsx:377`). Las líneas siguen en el `orden_actual` de cada mesa con
+  su `cantidad_enviada`: **el cliente paga lo que cocina tiró**.
+- **Confirmado en campo el 17-nov:** se purgó el Espresso traspasado a la
+  mesa 12 y la mesa lo cobró igual (`AZULHH-V-000005`, $45).
+- **Arreglado en la 0.3.7**, decidido por Chris el 30-nov («todo movimiento
+  que cancele algo de la cuenta sí o sí tiene que eliminar las unidades, con
+  su motivo»):
+  - la purga se elige por ronda, pide motivo y el PIN de alguien con
+    `purga_kds` (Chef y Barista), y saca de la cuenta de su mesa lo que nunca
+    se entregó (`90f2f6a`);
+  - cancelar una ronda desde el POS pide motivo y el PIN de
+    `autoriza_descuentos`, y hace lo mismo (`5f0b2d9`);
+  - lo entregado se queda y se cobra; con la cuenta impresa se resta y se
+    avisa; el stock no se toca.
+- **La 0.3.7 salió sin el relleno de `purga_kds`:** del 02 al 03-dic nadie
+  pudo purgar en AZUL. Aplicado el 03-dic (`20261204021504`). Sin purgas ni
+  cancelaciones en Auditoría en ese lapso.
+- **Queda para la fase 3:** la purga de cada encargado sólo en su estación, el
+  minuto de gracia y los estados por estación.
+- **Clasificación provisional:** bloqueante, hasta que se barra.
+- **Cerrado en campo el 03-dic** (barrida, bloque O): Yesenia (Chef) purgó la ronda `AZULHH-C-000031` de la mesa 11 con motivo y salió de la cuenta el botellín; la `C-000032` se canceló desde el POS con el PIN de Sairi y salió el Jugo; la venta `AZULHH-V-000034` ($48) cobró sólo el Jugo entregado (`cantidad_enviada` 1, `cantidad_entregada` 1). El PIN de Admin no purga y el del mesero no cancela. De paso se purgaron las 12 rondas viejas de Mostrador (H11), sin tocar ninguna cuenta.
+
 ### H3 · La cortesía de una línea se pierde al salir de la pantalla · POS · 26-oct, causa encontrada el 17-nov
 
 - **En campo, 17-nov:** primer intento, `DESCUENTO_PRODUCTO` «Jugo: Cortesía ·
