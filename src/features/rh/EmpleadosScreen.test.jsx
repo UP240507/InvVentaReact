@@ -118,12 +118,17 @@ describe('EmpleadosScreen · quién guardó', () => {
   it('la edición sin conexión guarda la fila y TAMBIÉN deja rastro', async () => {
     globalThis.__setOnline(false);
     await editarYGuardar(async (usuario) => {
-      const pin = screen.getByDisplayValue('1234');
-      await usuario.clear(pin);
-      await usuario.type(pin, '5678');
+      // 0.3.9: el PIN actual no se muestra; se teclea uno nuevo.
+      await usuario.type(
+        screen.getByPlaceholderText('PIN nuevo (opcional)'),
+        '567890',
+      );
     });
 
-    expect(h.encolado.some((e) => e.tabla === 'staff')).toBe(true);
+    const fila = h.encolado.find((e) => e.tabla === 'staff');
+    expect(fila).toBeTruthy();
+    // El PIN nuevo no viaja en la fila: sin conexión se conserva el anterior.
+    expect(JSON.stringify(fila)).not.toContain('567890');
     expect(h.auditado).toHaveLength(1);
     expect(h.auditado[0].usuario).toBe('Gerente Test');
   });

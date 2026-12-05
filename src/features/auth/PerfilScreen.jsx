@@ -19,6 +19,7 @@ import {
   tieneFlag,
 } from '../../lib/Permisos';
 import PinOperativo from './PinOperativo';
+import { tienePinOperativo } from '../../api/pinOperativo';
 import {
   User,
   Mail,
@@ -59,7 +60,7 @@ export default function PerfilScreen() {
     !!empleadoActivo &&
     cajaBloqueada &&
     useSessionStore.getState().sesionVigente();
-  const { enqueueAction } = useSyncStore();
+  const { enqueueRpc } = useSyncStore();
   const navigate = useNavigate();
 
   // ── Identidad real de la sesión ────────────────────────────────────────────
@@ -98,13 +99,18 @@ export default function PerfilScreen() {
       'elevado',
     ) &&
     (!empleadoActivo || esMismaPersona(empleadoActivo, user));
-  const [pinOperativoActivo, setPinOperativoActivo] = useState(
-    () =>
-      !!(user?.esEmpleado
-        ? (staff || []).find((f) => String(f.id) === String(user.id))
-            ?.pin_operativo
-        : user?.pin_operativo),
-  );
+  // Si hay uno puesto lo dice la base (0.3.9): el aparato ya no lo ve.
+  const [pinOperativoActivo, setPinOperativoActivo] = useState(false);
+  useEffect(() => {
+    if (!cuentaElevadaAqui) return;
+    let vivo = true;
+    tienePinOperativo().then((r) => {
+      if (vivo && r !== null) setPinOperativoActivo(r);
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [cuentaElevadaAqui]);
   const [telefono, setTelefono] = useState(filaStaff?.telefono || '');
 
   // ── Código del restaurante (Fase 1.6) — solo sesión de gestión ────────────
@@ -172,10 +178,12 @@ export default function PerfilScreen() {
   }, [ventas, asistencias, nombre, hoyStr]);
 
   // ── Teléfono → espejo en staff (offline-first) ─────────────────────────────
+  // Desde la 0.3.9 sólo `gestion` escribe `staff`: cada quien cambia su
+  // teléfono por `mi_telefono`, que no toca nada más de la fila.
   const guardarTelefono = () => {
     if (!filaStaff) return;
     const actualizado = { ...filaStaff, telefono: telefono.trim() };
-    enqueueAction('staff', 'upsert', actualizado);
+    enqueueRpc('mi_telefono', { p_telefono: actualizado.telefono });
     useAppStore.getState().upsertStaff(actualizado);
     showToast('Teléfono actualizado', 'success');
   };

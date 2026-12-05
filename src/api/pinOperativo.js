@@ -1,13 +1,14 @@
 // El PIN operativo (0.3.8, el salvavidas): lo pone cada quien en Mi perfil
-// (Chris, 04-dic). Vive en el registro que ya tiene cada uno: `staff` para el
-// gerente y los cargos administrativos, `usuarios` para el dueño.
+// (Chris, 04-dic). Es de la persona: de su ficha de `staff` (el gerente y los
+// cargos administrativos) o de su cuenta de `usuarios` (el dueño).
+//
+// Desde la 0.3.9 se guarda con hash en `pines`, por `poner_pin`, y el aparato
+// ya no lo ve: para decir si hay uno puesto se pregunta `mis_pines`.
 //
 // Se guarda directo en la base y no por la cola: es un dato de acceso, y un
 // PIN que «se guardará cuando haya red» no sirve para entrar ahora. Sin red se
 // dice y no se guarda.
 import { supabase } from './supabase';
-import { useAppStore } from '../store/useAppStore';
-import { useAuthStore } from '../features/auth/useAuthStore';
 
 export const PIN_OPERATIVO = /^\d{6}$/;
 
@@ -16,21 +17,22 @@ export const PIN_OPERATIVO = /^\d{6}$/;
  * @returns {Promise<{ok:true}|{ok:false,error:string}>}
  */
 export async function guardarPinOperativo({ persona, pin }) {
-  const valor = String(pin ?? '').trim() || null;
+  const valor = String(pin ?? '').trim();
   if (valor && !PIN_OPERATIVO.test(valor)) {
     return { ok: false, error: 'El PIN lleva seis dígitos.' };
   }
   if (!persona?.id)
     return { ok: false, error: 'No hay cuenta en este aparato.' };
 
-  const tabla = persona.esEmpleado ? 'staff' : 'usuarios';
-  const { error } = await supabase
-    .from(tabla)
-    .update({ pin_operativo: valor })
-    .eq('id', persona.id);
+  const { error } = await supabase.rpc('poner_pin', {
+    p_tabla: persona.esEmpleado ? 'staff' : 'usuarios',
+    p_id: persona.id,
+    p_tipo: 'operativo',
+    p_pin: valor,
+  });
   if (error) {
-    // 23505: el disparador `verificar_pin_operativo` dice que ya es de alguien.
-    // No se dice de quién: el que prueba PIN no debe enterarse.
+    // 23505: `pines` es único por local. No se dice de quién: el que prueba
+    // PIN no debe enterarse.
     if (error.code === '23505') {
       return {
         ok: false,
@@ -42,20 +44,12 @@ export async function guardarPinOperativo({ persona, pin }) {
       error: 'No se pudo guardar. Revisa la red e inténtalo de nuevo.',
     };
   }
-
-  // Que el checador de este aparato lo reconozca sin esperar a la recarga.
-  if (persona.esEmpleado) {
-    useAppStore.setState((s) => ({
-      staff: (s.staff || []).map((f) =>
-        String(f.id) === String(persona.id)
-          ? { ...f, pin_operativo: valor }
-          : f,
-      ),
-    }));
-  }
-  const user = useAuthStore.getState().user;
-  if (user && String(user.id) === String(persona.id)) {
-    useAuthStore.setState({ user: { ...user, pin_operativo: valor } });
-  }
   return { ok: true };
+}
+
+/** ¿La cuenta del aparato tiene PIN operativo puesto? `null` si no se sabe. */
+export async function tienePinOperativo() {
+  const { data, error } = await supabase.rpc('mis_pines');
+  if (error || !Array.isArray(data)) return null;
+  return data.includes('operativo');
 }

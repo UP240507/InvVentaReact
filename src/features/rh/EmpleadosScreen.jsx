@@ -41,9 +41,9 @@ export default function EmpleadosScreen() {
   const [isEditing, setIsEditing] = useState(false);
   // Bloquea doble-submit y muestra spinner durante la creación de la cuenta de Auth.
   const [saving, setSaving] = useState(false);
-  // Snapshot al abrir edición: para detectar si cambió el PIN/rol y re-sincronizar
-  // la credencial de Auth (editar staff.pin NO actualiza la cuenta por sí solo).
-  const [pinOriginal, setPinOriginal] = useState('');
+  // Snapshot al abrir edición: para detectar si cambió el rol o el correo y
+  // re-sincronizar la credencial de Auth. El PIN ya no se ve (0.3.9: vive con
+  // hash en `pines`): al editar, el campo vacío lo deja como está.
   const [rolOriginal, setRolOriginal] = useState('');
   const [emailOriginal, setEmailOriginal] = useState('');
 
@@ -89,14 +89,12 @@ export default function EmpleadosScreen() {
   const handleOpenModal = (empleado = null) => {
     if (empleado) {
       // Al editar nunca arrastramos password (no existe en la fila staff).
-      setFormData({ ...initialState, ...empleado, password: '' });
-      setPinOriginal(empleado.pin || '');
+      setFormData({ ...initialState, ...empleado, pin: '', password: '' });
       setRolOriginal(empleado.rol || '');
       setEmailOriginal(empleado.email || '');
       setIsEditing(true);
     } else {
       setFormData(initialState);
-      setPinOriginal('');
       setRolOriginal('');
       setEmailOriginal('');
       setIsEditing(false);
@@ -136,32 +134,20 @@ export default function EmpleadosScreen() {
       }
     }
 
-    const pin = formData.pin || '';
-    // PIN: el ALTA exige 6 dígitos (mitigación interina anti-fuerza-bruta, handoff).
-    // La EDICIÓN tolera 4–6 para no bloquear registros legados con PIN de 4.
-    if (!isEditing) {
-      if (pin.length !== 6) {
-        return showToast(
-          'El PIN debe tener exactamente 6 dígitos numéricos',
-          'error',
-        );
-      }
-    } else if (pin.length < 4 || pin.length > 6) {
+    const pin = String(formData.pin || '').trim();
+    // PIN: el ALTA exige 6 dígitos (mitigación interina anti-fuerza-bruta,
+    // handoff). Al EDITAR, vacío es «no lo cambies» (0.3.9: el PIN actual no
+    // se puede mostrar, vive con hash); si se teclea uno nuevo, también 6.
+    // Los legados de 4 y 5 siguen sirviendo mientras nadie los cambie.
+    const pinCambio = pin !== '';
+    if ((!isEditing || pinCambio) && !/^\d{6}$/.test(pin)) {
       return showToast(
-        'El PIN debe tener entre 4 y 6 dígitos numéricos',
+        'El PIN debe tener exactamente 6 dígitos numéricos',
         'error',
       );
     }
-
-    const pinDuplicado = (staff || []).find(
-      (s) => s.pin === formData.pin && String(s.id) !== String(formData.id),
-    );
-    if (pinDuplicado) {
-      return showToast(
-        'Ese PIN ya está siendo usado por otro empleado',
-        'error',
-      );
-    }
+    // Si ya lo usa alguien del local lo dice la base (`pines`, único por
+    // local): el aparato ya no tiene los PIN de nadie para compararlos.
 
     // CRÍTICO (RLS tenant_staff estricto): sin restaurante_id el insert se rechaza.
     const restauranteId = useAuthStore.getState().restauranteId;
@@ -214,8 +200,6 @@ export default function EmpleadosScreen() {
       rol: formData.rol,
       // puesto: columna duplicada de rol, ambas NOT NULL + mismo check. Mirror.
       puesto: formData.rol,
-      // pin_acceso: columna duplicada de pin. Mirror por si el login operativo la lee.
-      pin_acceso: formData.pin,
       email: emailNormalizado,
       salario_base: Number(formData.salario_base) || 0,
       tipo_sueldo: formData.tipo_sueldo || 'dia',
@@ -223,6 +207,11 @@ export default function EmpleadosScreen() {
       restaurante_id: restauranteId,
     };
     delete empleadoGuardar.password;
+    // El PIN no viaja en la fila (0.3.9): va a `pines` con su hash, por la
+    // Edge Function en el alta y por `poner_pin` al editar.
+    delete empleadoGuardar.pin;
+    delete empleadoGuardar.pin_acceso;
+    delete empleadoGuardar.pin_operativo;
 
     // ── EL RASTRO ──────────────────────────────────────────────────────────
     // Hasta el 26-oct la fila decía `usuario: 'Administrador'` fijo: el alta y
@@ -280,9 +269,12 @@ export default function EmpleadosScreen() {
         const { data: efData, error: efError } =
           await supabase.functions.invoke('crear-empleado-auth', {
             body: {
-              // objeto staff completo; la EF fuerza restaurante_id/puesto/pin_acceso/auth_id
+              // objeto staff sin PIN; la EF fuerza restaurante_id/puesto/auth_id
               staff: empleadoGuardar,
-              // password real solo para Admin/Gerente; operativos lo derivan del PIN
+              // el PIN aparte: la EF lo guarda con su hash
+              pin,
+              // password real solo para Admin/Gerente; la de un operativo la
+              // sortea la EF y no la guarda nadie (0.3.9)
               password: esElevado ? formData.password : undefined,
             },
           });
@@ -306,11 +298,10 @@ export default function EmpleadosScreen() {
         upsertStaff({ ...empleadoGuardar, auth_id: authId });
         auditarGuardado();
       } else {
-        // ── EDICIÓN: la fila staff se escribe offline-first como siempre. Pero si
-        //    cambió la CREDENCIAL (PIN de operativo / contraseña o rol de elevado),
-        //    hay que re-sincronizar la cuenta de Auth vía EF; editar staff.pin solo
-        //    NO actualiza la cuenta y deja la credencial desincronizada (401 al login).
-        const pinCambio = !esElevado && formData.pin !== pinOriginal;
+        // ── EDICIÓN: la fila staff se escribe offline-first como siempre. Si
+        //    cambió la CREDENCIAL de un elevado (contraseña, correo) o el rol,
+        //    se re-sincroniza la cuenta de Auth vía EF. El PIN va aparte, por
+        //    `poner_pin`, y ya no toca la cuenta (0.3.9: no es su contraseña).
         const rolCambio = formData.rol !== rolOriginal;
         const quiereCambiarPassword =
           esElevado && (formData.password || '').length > 0;
@@ -320,16 +311,12 @@ export default function EmpleadosScreen() {
           esElevado &&
           emailNormalizado !== (emailOriginal || '').trim().toLowerCase();
         const credencialCambio =
-          pinCambio || rolCambio || quiereCambiarPassword || emailCambio;
+          rolCambio || quiereCambiarPassword || emailCambio;
 
         // El cambio de credencial necesita conexión (updateUserById es server-side).
         // Si estamos offline, NO tocamos el PIN en BD para no desincronizar; el resto
         // de la edición sí se guarda. El usuario reintenta el cambio de PIN en línea.
-        if (credencialCambio && !navigator.onLine) {
-          if (pinCambio) {
-            empleadoGuardar.pin = pinOriginal;
-            empleadoGuardar.pin_acceso = pinOriginal;
-          }
+        if ((credencialCambio || pinCambio) && !navigator.onLine) {
           enqueueAction('staff', 'upsert', empleadoGuardar);
           upsertStaff(empleadoGuardar);
           auditarGuardado();
@@ -346,6 +333,23 @@ export default function EmpleadosScreen() {
         enqueueAction('staff', 'upsert', empleadoGuardar);
         upsertStaff(empleadoGuardar);
         auditarGuardado();
+
+        if (pinCambio) {
+          const { error: pinErr } = await supabase.rpc('poner_pin', {
+            p_tabla: 'staff',
+            p_id: empleadoGuardar.id,
+            p_tipo: 'acceso',
+            p_pin: pin,
+          });
+          if (pinErr) {
+            return showToast(
+              pinErr.code === '23505'
+                ? 'Datos actualizados, pero ese PIN ya lo usa alguien del local. Elige otro.'
+                : `Datos actualizados, pero el PIN no: ${pinErr.message}`,
+              'error',
+            );
+          }
+        }
 
         if (credencialCambio) {
           // Validación temprana: cambiar de rol a elevado o querer nueva
@@ -365,7 +369,6 @@ export default function EmpleadosScreen() {
               body: {
                 staffId: empleadoGuardar.id,
                 rol: empleadoGuardar.rol,
-                pin: empleadoGuardar.pin,
                 password:
                   esElevado && (formData.password || '').length > 0
                     ? formData.password
@@ -625,16 +628,16 @@ export default function EmpleadosScreen() {
 
                 <div className="space-y-2">
                   <label className="text-[10px] font-black text-adm-muted uppercase tracking-widest px-2 flex justify-between">
-                    <span>PIN Acceso (Caja/Reloj) *</span>
+                    <span>PIN Acceso (Caja/Reloj){isEditing ? '' : ' *'}</span>
                     <span className="text-adm-info">
-                      {isEditing ? '4 a 6 dígitos' : '6 dígitos'}
+                      {isEditing ? 'vacío = no se cambia' : '6 dígitos'}
                     </span>
                   </label>
                   <div className="relative">
                     <Key className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-adm-muted" />
                     <input
                       type="password"
-                      required
+                      required={!isEditing}
                       maxLength={6}
                       value={formData.pin}
                       onChange={(e) =>
@@ -644,7 +647,7 @@ export default function EmpleadosScreen() {
                         })
                       }
                       className="w-full pl-12 pr-4 py-3.5 bg-adm-info/50 border-2 border-adm-info/30 rounded-ui font-black text-adm-info outline-none focus:border-adm-info transition-colors tracking-widest"
-                      placeholder={isEditing ? 'Ej. 1234' : 'Ej. 123456'}
+                      placeholder={isEditing ? 'PIN nuevo (opcional)' : 'Ej. 123456'}
                     />
                   </div>
                 </div>
