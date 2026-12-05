@@ -10,9 +10,14 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { CAPACIDADES_BASE } from './Permisos';
 
-const SUPA = path.resolve(__dirname, '../../supabase');
+// `import.meta.url` y no `__dirname`: ver `src/test/dinero-con-dos-decimales`.
+const SUPA = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../../supabase',
+);
 const MARCA = 'create or replace function public.capacidades_base';
 
 function ultimaDefinicion() {

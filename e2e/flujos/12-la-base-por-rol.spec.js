@@ -16,9 +16,11 @@ import { test, expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { PIN, DUENO } from './ayudantes.js';
 
-const URL_BASE = process.env.VITE_SUPABASE_URL;
-const LLAVE = process.env.VITE_SUPABASE_KEY;
-const CODIGO = process.env.E2E_CODIGO;
+// `globalThis.process`: el ESLint del repo no declara los globales de node
+// (igual que en `ayudantes.js`).
+const URL_BASE = globalThis.process?.env?.VITE_SUPABASE_URL;
+const LLAVE = globalThis.process?.env?.VITE_SUPABASE_KEY;
+const CODIGO = globalThis.process?.env?.E2E_CODIGO;
 
 // El PIN operativo que el dueño le pone al gerente para tener su sesión: un
 // gerente es elevado y no entra por PIN de acceso.
