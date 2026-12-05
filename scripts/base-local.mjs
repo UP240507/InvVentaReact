@@ -228,6 +228,29 @@ exigir(
   'El esquema base no entró.',
 );
 
+// ── 3b · Los borradores ────────────────────────────────────────────────────
+// Lo que la versión en curso necesita y todavía no está en AZUL: no puede ir en
+// `migrations/`, porque el nombre de una migración lleva el sello con que quedó
+// aplicada y ése no se inventa. Viven en `supabase/borradores/` y entran aquí,
+// sobre el esquema base, en orden alfabético. Al aplicarse en AZUL pasan a
+// `migrations/` con su sello y el volcado nuevo ya los trae.
+const BORRADORES = path.join(SUPA, 'borradores');
+const borradores = fs.existsSync(BORRADORES)
+  ? fs
+      .readdirSync(BORRADORES)
+      .filter((f) => f.endsWith('.sql'))
+      .sort()
+  : [];
+if (borradores.length) {
+  paso(`Aplicando ${borradores.length} borrador(es): ${borradores.join(', ')}`);
+  for (const f of borradores) {
+    exigir(
+      psql(leer(BORRADORES, f), { unaTransaccion: true }),
+      `El borrador ${f} no entró.`,
+    );
+  }
+}
+
 // ── 4 · El registro de las migraciones ─────────────────────────────────────
 const MIGRACIONES = path.join(SUPA, 'migrations');
 const migraciones = fs
@@ -345,7 +368,14 @@ paso('Segunda pasada de las migraciones');
 const noAguantan = migraciones.filter(
   (f) => !psql(`begin;\n${leer(MIGRACIONES, f)}\nrollback;\n`).ok,
 );
-const nuevas = noAguantan.filter((f) => !NO_AGUANTAN.has(f.slice(0, 14)));
+// Los borradores, igual: se aplicarán en AZUL y la regla es la misma.
+const borradoresQueNo = borradores.filter(
+  (f) => !psql(`begin;\n${leer(BORRADORES, f)}\nrollback;\n`).ok,
+);
+const nuevas = [
+  ...noAguantan.filter((f) => !NO_AGUANTAN.has(f.slice(0, 14))),
+  ...borradoresQueNo.map((f) => `borradores/${f}`),
+];
 const curadas = [...NO_AGUANTAN].filter(
   (v) => !noAguantan.some((f) => f.startsWith(v)),
 );
