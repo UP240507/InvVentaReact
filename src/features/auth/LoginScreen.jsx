@@ -17,7 +17,6 @@ import {
   EyeOff,
   WifiOff,
   AlertCircle,
-  Check,
 } from 'lucide-react';
 
 export default function LoginScreen() {
@@ -25,7 +24,6 @@ export default function LoginScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
-  const [remember, setRemember] = useState(false);
   const [adminLoading, setAdminLoading] = useState(false);
 
   // ── Shared
@@ -290,21 +288,12 @@ export default function LoginScreen() {
                 </div>
               </div>
 
-              {/* Recordarme + Olvidé */}
-              <div className="flex items-center justify-between">
-                <label className="flex items-center gap-2 cursor-pointer group">
-                  <div
-                    onClick={() => setRemember((v) => !v)}
-                    className={`w-4 h-4 rounded-ui border flex items-center justify-center transition-all ${remember ? 'bg-adm-accent border-adm-accent' : 'border-adm-border group-hover:border-adm-muted'}`}
-                  >
-                    {remember && (
-                      <Check className="w-3 h-3 text-adm-accent-fg" />
-                    )}
-                  </div>
-                  <span className="text-xs font-semibold text-adm-muted">
-                    Recordarme
-                  </span>
-                </label>
+              {/* «Recordarme» se quitó en la 0.3.8 (H16): no hacía nada, la
+                  sesión se queda siempre en el aparato, y quien no la marcaba
+                  creía que se cerraba. Sin red, una sesión borrada no se
+                  vuelve a abrir, así que se queda; el riesgo de la caja
+                  compartida lo cierra el candado de la caja (diseño §3). */}
+              <div className="flex items-center justify-end">
                 <div className="flex items-center gap-3">
                   {/* Restaurado: se había quitado en la fase 1 porque el flujo
                       de recuperación no existía todavía. Ya existe. */}
