@@ -109,3 +109,42 @@ describe('getCapacidades — la trampa que obliga a lo de arriba', () => {
     expect(getCapacidades('Inventado', [])).toEqual(CAPACIDADES_BASE.Mesero);
   });
 });
+
+describe('una ruta que guarda algo exige su capacidad (0.3.9, S5)', () => {
+  it('Permisos sin admin_config no se ve, aunque esté en la lista', async () => {
+    const { puedeVerRuta } = await import('./Permisos');
+    const gerente = { rutas: ['permisos', 'empleados'], gestion: true, admin_config: false };
+    expect(puedeVerRuta(gerente, '/permisos')).toBe(false);
+    expect(puedeVerRuta(gerente, '/empleados')).toBe(true);
+  });
+
+  it('el comodín no se salta la regla', async () => {
+    const { puedeVerRuta } = await import('./Permisos');
+    expect(puedeVerRuta({ rutas: ['*'] }, '/nominas')).toBe(false);
+    expect(puedeVerRuta({ rutas: ['*'], gestion: true }, '/nominas')).toBe(true);
+    expect(puedeVerRuta({ rutas: ['*'] }, '/mesas')).toBe(true);
+  });
+
+  it('ningún rol base trae una pantalla que no puede guardar', async () => {
+    const { CAPACIDADES_BASE: base, cumpleLaRuta } = await import('./Permisos');
+    for (const [rol, cap] of Object.entries(base)) {
+      for (const r of cap.rutas.filter((x) => x !== '*')) {
+        expect(cumpleLaRuta(cap, r), `${rol} → ${r}`).toBe(true);
+      }
+    }
+  });
+
+  it('ni la plantilla de local nuevo', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { cumpleLaRuta } = await import('./Permisos');
+    const sql = readFileSync('supabase/seed/plantilla_local.sql', 'utf8');
+    const roles = [...sql.matchAll(/\(:rid, '([^']+)', '(\{[\s\S]*?\})'::jsonb\)/g)];
+    expect(roles.length).toBeGreaterThan(5);
+    for (const [, rol, json] of roles) {
+      const cap = JSON.parse(json);
+      for (const r of (cap.rutas || []).filter((x) => x !== '*')) {
+        expect(cumpleLaRuta(cap, r), `${rol} → ${r}`).toBe(true);
+      }
+    }
+  });
+});

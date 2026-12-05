@@ -286,14 +286,34 @@ export function getCapacidades(rol, rolesPermisos) {
   return CAPACIDADES_BASE[rol] || CAPACIDADES_BASE.Mesero;
 }
 
+// ── UNA RUTA QUE GUARDA ALGO EXIGE SU CAPACIDAD (0.3.9, S5) ────────────────
+// Desde la 0.3.9 la RLS pide una capacidad para escribir cada tabla. Una
+// pantalla que se ve sin ella se llena y al final no guarda. Chris pidió
+// pensarlo en general (05-dic): el mismo mapa que usa la RLS decide aquí qué
+// se ve, la plantilla lo cumple y la pantalla Permisos no deja armar un rol
+// que lo rompa.
+export const RUTA_EXIGE = {
+  permisos: 'admin_config',
+  empleados: 'gestion',
+  nominas: 'gestion',
+  auditoria: 'gestion',
+};
+
+/** ¿El rol tiene la capacidad que exige esa ruta (si exige alguna)? */
+export function cumpleLaRuta(cap, slug) {
+  const exige = RUTA_EXIGE[slug];
+  return !exige || cap?.[exige] === true;
+}
+
 // ¿La capacidad permite ver esta ruta? ('*' = todas; slug = primer segmento)
 export function puedeVerRuta(cap, ruta) {
   const rutas = Array.isArray(cap?.rutas) ? cap.rutas : [];
-  if (rutas.includes('*')) return true;
   const slug =
     String(ruta || '')
       .replace(/^\//, '')
       .split('/')[0] || 'dashboard';
+  if (!cumpleLaRuta(cap, slug)) return false;
+  if (rutas.includes('*')) return true;
   return rutas.includes(slug);
 }
 

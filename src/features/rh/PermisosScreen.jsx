@@ -4,7 +4,11 @@ import { PageShell, PageHeader, Button } from '../../components/ui';
 import { useSyncStore } from '../../store/useSyncStore';
 import { useCierreConEscape } from '../../hooks/useCierreConEscape';
 import { useAuthStore } from '../auth/useAuthStore';
-import { CAPACIDADES_BASE } from '../../lib/Permisos';
+import {
+  CAPACIDADES_BASE,
+  RUTA_EXIGE,
+  cumpleLaRuta,
+} from '../../lib/Permisos';
 import {
   ShieldCheck,
   MonitorPlay,
@@ -272,13 +276,18 @@ export default function PermisosScreen() {
 
   const toggleFlag = (flagId) => {
     if (esSistema) return; // Admin es intocable
-    actualizarActivo({
-      capacidades: { ...cap, [flagId]: cap[flagId] !== true },
-    });
+    const nuevas = { ...cap, [flagId]: cap[flagId] !== true };
+    // Sin la capacidad, las pantallas que la exigen se van con ella (S5): si
+    // se quedaran, el rol las vería y no podría guardar nada.
+    if (Array.isArray(nuevas.rutas) && !nuevas.rutas.includes('*')) {
+      nuevas.rutas = nuevas.rutas.filter((r) => cumpleLaRuta(nuevas, r));
+    }
+    actualizarActivo({ capacidades: nuevas });
   };
 
   const toggleRuta = (slug) => {
     if (esSistema) return;
+    if (!cumpleLaRuta(cap, slug)) return;
     // Comodín '*' (rol copiado de Admin): expandir a la lista completa antes
     // de tocar — si no, el asterisco seguiría forzando acceso total.
     let rutas = Array.isArray(cap.rutas) ? [...cap.rutas] : [];
@@ -552,19 +561,35 @@ export default function PermisosScreen() {
                 <>
                   <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
                     {RUTAS_SISTEMA.map((r) => {
+                      // La ruta exige una capacidad que el rol no tiene:
+                      // apagada y dice cuál (S5, 0.3.9).
+                      const falta = !cumpleLaRuta(cap, r.slug);
                       const activo =
-                        accesoTotal || rutasDelRol.includes(r.slug);
+                        !falta && (accesoTotal || rutasDelRol.includes(r.slug));
+                      const nombreFalta = falta
+                        ? FLAGS_SISTEMA.find((f) => f.id === RUTA_EXIGE[r.slug])
+                            ?.nombre || RUTA_EXIGE[r.slug]
+                        : '';
                       return (
                         <button
                           key={r.slug}
                           onClick={() => toggleRuta(r.slug)}
+                          aria-disabled={falta || undefined}
+                          title={falta ? `Necesita «${nombreFalta}»` : undefined}
                           className={`px-4 py-3 rounded-ui text-xs font-black text-left transition-all border-2 ${
-                            activo
-                              ? 'bg-adm-warn/10 border-adm-warn text-adm-warn'
-                              : 'bg-adm-bg border-transparent text-adm-muted hover:border-adm-border'
+                            falta
+                              ? 'bg-adm-bg border-transparent text-adm-muted opacity-50 cursor-not-allowed'
+                              : activo
+                                ? 'bg-adm-warn/10 border-adm-warn text-adm-warn'
+                                : 'bg-adm-bg border-transparent text-adm-muted hover:border-adm-border'
                           }`}
                         >
                           {r.nombre}
+                          {falta && (
+                            <span className="block text-[10px] font-bold normal-case">
+                              Necesita «{nombreFalta}»
+                            </span>
+                          )}
                         </button>
                       );
                     })}
