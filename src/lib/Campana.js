@@ -23,7 +23,7 @@
 // de error y no se confunde con el timbre de un teléfono, que en una cocina
 // suena cada dos minutos.
 const NOTAS = [784, 1047, 1319];
-const DURACION = 0.14; // segundos por nota
+const DURACION = 0.2; // segundos por nota
 const VOLUMEN = 0.22; // por encima de esto satura la bocina de una tablet
 
 let ctx = null;
@@ -66,14 +66,25 @@ export async function desbloquear() {
   return c.state === 'running';
 }
 
+// ── CUÁNTO DURA (0.3.8) ─────────────────────────────────────────────────────
+// Hasta la 0.3.7 era una tanda de 0.42 s: con la extractora prendida se perdía
+// (encargo de Chris, §11.5 del diseño 04-dic). Ahora cada nota dura más y la
+// tanda se repite: una ronda, unos 2 s; varias a la vez, unos 3.5 s. La
+// diferencia entre una y varias se sigue oyendo sin mirar la pantalla. No se
+// alarga más porque en hora pico cae una ronda por minuto y un pitido que no
+// acaba se vuelve ruido que la cocina aprende a ignorar.
+export const TANDAS_UNA = 3;
+export const TANDAS_VARIAS = 5;
+
 /**
  * El pitido. No hace nada si el audio no está desbloqueado — y eso es correcto:
  * intentar sonar sin permiso deja un contexto colgado y no produce sonido.
  *
- * @param {number} veces repeticiones separadas por un silencio. Dos para una
- *   comanda; el aviso «hay varias» se distingue de oído sin mirar la pantalla.
+ * @param {number} nuevas cuántas rondas acaban de caer: una suena
+ *   `TANDAS_UNA` veces, más de una `TANDAS_VARIAS`.
  */
-export function sonar(veces = 1) {
+export function sonar(nuevas = 1) {
+  const veces = Number(nuevas) > 1 ? TANDAS_VARIAS : TANDAS_UNA;
   return tocar(NOTAS, { veces, duracion: DURACION, tipo: 'triangle' });
 }
 
@@ -98,7 +109,7 @@ function tocar(notas, { veces, duracion, tipo }) {
   const c = ctx;
   if (!c || c.state !== 'running') return false;
 
-  const repeticiones = Math.max(1, Math.min(3, Number(veces) || 1));
+  const repeticiones = Math.max(1, Math.min(TANDAS_VARIAS, Number(veces) || 1));
   const largoTanda = notas.length * duracion + 0.12;
 
   for (let r = 0; r < repeticiones; r++) {

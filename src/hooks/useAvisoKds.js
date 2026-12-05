@@ -79,8 +79,8 @@ export function useAvisoKds({ comandas, estacion, activo = true }) {
     if (nuevas.length === 0) return;
 
     const texto = textoDeAviso(nuevas, estacion);
-    // Dos pitidos cuando cae más de una: se distingue sin mirar.
-    sonar(nuevas.length > 1 ? 2 : 1);
+    // Más largo cuando cae más de una: se distingue sin mirar.
+    sonar(nuevas.length);
 
     const oculto = estaDesatendida();
 
