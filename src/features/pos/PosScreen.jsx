@@ -127,6 +127,7 @@ import { autorizar } from '../../api/autorizar';
 import { useAcoplado } from '../../hooks/useAcoplado';
 import AvisoSincronizado from '../../components/AvisoSincronizado';
 import { usePermisos } from '../../hooks/usePermisos';
+import { partirPorEstacion } from '../../lib/Estaciones';
 import { asignacionesVigentes, puedeTocarMesa, zonaDe } from '../../lib/Zonas';
 
 const CARTA_POS = cartaDeRuta('/pos');
@@ -1148,7 +1149,13 @@ export default function PosScreen() {
       items: itemsParaCocina,
       estado: 'preparando',
     };
-    registrarComandaKDS(nuevaComanda);
+    // Una ronda por estación (0.3.8, la purga por estación): la de la barra
+    // se purga sin tocar la de la cocina. Comparten folio; la primera conserva
+    // el id, que es el que usa el stock de abajo. Ver `lib/Estaciones.js`.
+    const partes = partirPorEstacion(nuevaComanda, () =>
+      siguienteIdComanda({ nombreLocal: configuracion?.nombre_empresa }),
+    );
+    partes.forEach((parte) => registrarComandaKDS(parte));
 
     // IMPRESIÓN (fase 3): una comanda por estación, sin precios. No se espera
     // (`void`) y no se encadena al flujo: la impresora es el periférico más
@@ -1164,9 +1171,12 @@ export default function PosScreen() {
     // prueba— el `.then` reventaría el manejador del clic y se llevaría por
     // delante el cobro entero. La impresión de una comanda no puede tumbar una
     // venta; es la misma regla que hace que la impresora nunca bloquee.
-    void Promise.resolve(
-      enqueueAction('comandas', 'insert', nuevaComanda),
-    ).then((idTarea) => imprimirComandaSiHaceFalta(nuevaComanda, idTarea));
+    partes.forEach(
+      (parte) =>
+        void Promise.resolve(enqueueAction('comandas', 'insert', parte)).then(
+          (idTarea) => imprimirComandaSiHaceFalta(parte, idTarea),
+        ),
+    );
 
     // Inventario: se descuenta AL PRODUCIR (no al cobrar). Solo el delta.
     //
@@ -1824,10 +1834,15 @@ export default function PosScreen() {
         ),
         estado: 'preparando',
       };
-      registrarComandaKDS(comandaDirecta);
-      void Promise.resolve(
-        enqueueAction('comandas', 'insert', comandaDirecta),
-      ).then((idTarea) => imprimirComandaSiHaceFalta(comandaDirecta, idTarea));
+      // Una por estación, como en la mesa (0.3.8).
+      partirPorEstacion(comandaDirecta, () =>
+        siguienteIdComanda({ nombreLocal: configuracion?.nombre_empresa }),
+      ).forEach((parte) => {
+        registrarComandaKDS(parte);
+        void Promise.resolve(enqueueAction('comandas', 'insert', parte)).then(
+          (idTarea) => imprimirComandaSiHaceFalta(parte, idTarea),
+        );
+      });
     }
 
     // TICKET DE COBRO. También sin esperar: el dinero ya entró y la venta ya

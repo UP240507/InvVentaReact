@@ -73,6 +73,9 @@ export function unidadesDeRonda(comanda, { listas = false } = {}) {
   for (const it of Array.isArray(comanda?.items) ? comanda.items : []) {
     const id = String(it?.linea_id ?? it?.id ?? '');
     if (!id) continue;
+    // La parte de un paquete que viajó a otra estación (0.3.8, ver
+    // `lib/Estaciones.js`): la cuenta y la entrega las lleva la parte ancla.
+    if (it?.parte_de_paquete) continue;
     if (it?.unidades_linea != null) {
       const p = paquetes.get(id) ?? {
         unidades: num(it.unidades_linea),

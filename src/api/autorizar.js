@@ -14,9 +14,18 @@
  * tiene ese PIN. No lanza por un PIN equivocado: es un caso normal.
  */
 import { useAppStore } from '../store/useAppStore';
-import { buscarAutorizador } from '../lib/Autorizacion';
+import {
+  buscarAutorizador,
+  buscarAutorizadorDePurga,
+} from '../lib/Autorizacion';
 
 export async function autorizar({ pin, flag }) {
   const { staff, roles_permisos } = useAppStore.getState();
   return buscarAutorizador({ staff, roles_permisos, pin, flag });
+}
+
+/** Quién autoriza purgar estas rondas: ver `buscarAutorizadorDePurga`. */
+export async function autorizarPurga({ pin, rondas }) {
+  const { staff, roles_permisos } = useAppStore.getState();
+  return buscarAutorizadorDePurga({ staff, roles_permisos, pin, rondas });
 }

@@ -30,6 +30,7 @@
  */
 
 import { getCapacidades, tieneFlag } from './Permisos';
+import { puedePurgar } from './Estaciones';
 
 /** Dígitos mínimos de un PIN que autoriza. Los de AZUL tienen de 4 a 6. */
 export const PIN_MINIMO = 4;
@@ -67,6 +68,35 @@ export function buscarAutorizador({
       if (!tieneFlag(getCapacidades(rol, roles_permisos), flag)) return false;
       if (!empleadoActivo(s)) return false;
 
+      const p1 = String(s?.pin ?? '').trim();
+      const p2 = String(s?.pin_acceso ?? '').trim();
+      return (p1 !== '' && p1 === p) || (p2 !== '' && p2 === p);
+    }) || null
+  );
+}
+
+/**
+ * Quién autoriza una purga (0.3.8, la purga por estación): el dueño de ese
+ * PIN tiene que purgar TODAS las estaciones de las rondas elegidas. No es un
+ * flag sí/no como los demás, por eso no pasa por `buscarAutorizador`. Ver
+ * `lib/Estaciones.js`.
+ *
+ * @returns {object|null} el empleado, o `null` si nadie encaja
+ */
+export function buscarAutorizadorDePurga({
+  staff = [],
+  roles_permisos = [],
+  pin = '',
+  rondas = [],
+} = {}) {
+  const p = String(pin ?? '').trim();
+  if (p.length < PIN_MINIMO || !(rondas || []).length) return null;
+  return (
+    (staff || []).find((s) => {
+      const rol = s?.rol || s?.puesto || '';
+      if (!puedePurgar(getCapacidades(rol, roles_permisos), rondas))
+        return false;
+      if (!empleadoActivo(s)) return false;
       const p1 = String(s?.pin ?? '').trim();
       const p2 = String(s?.pin_acceso ?? '').trim();
       return (p1 !== '' && p1 === p) || (p2 !== '' && p2 === p);

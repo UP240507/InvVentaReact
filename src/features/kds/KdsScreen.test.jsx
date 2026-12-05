@@ -7,6 +7,10 @@
 // culpa de la 11»), todo lo que cancela algo de la cuenta lo saca con su
 // motivo, y lo autoriza el PIN de un encargado de área (`purga_kds`).
 //
+// Desde la 0.3.8 se purga por estación (decisión A, 03-dic): la pestaña sólo
+// ofrece sus rondas, y el PIN tiene que ser de quien purga esa estación. Las
+// rondas de aquí son de café, así que autoriza la barra y el Chef no puede.
+//
 // Se prueba por la pantalla y no por una función suelta a propósito: lo que se
 // rompe en silencio es que el manejador deje de llamar a la auditoría o de
 // escribir la mesa, y eso sólo lo ve una prueba que pulse el botón. La
@@ -114,12 +118,20 @@ beforeEach(() => {
       ronda('c3', '13', 'A-103', 'entregada'),
     ],
     mesas: [mesaCon('11'), mesaCon('12')],
-    configuracion: { zonas_produccion: ['Cocina', 'Barra'] },
+    // La barra primero: es la pestaña que abre, y las rondas son de café.
+    configuracion: { zonas_produccion: ['Barra', 'Cocina'] },
     roles_permisos: [],
-    // Sin filas de permisos rige CAPACIDADES_BASE: el Chef trae `purga_kds`
-    // y el Mesero no.
+    // Sin filas de permisos rige CAPACIDADES_BASE: el Barista purga la barra,
+    // el Chef sólo la cocina y el Mesero nada.
     staff: [
-      { id: 1, nombre: 'Chef Test', rol: 'Chef', pin: '4321', activo: true },
+      {
+        id: 3,
+        nombre: 'Barra Test',
+        rol: 'Barista',
+        pin: '4321',
+        activo: true,
+      },
+      { id: 1, nombre: 'Chef Test', rol: 'Chef', pin: '5555', activo: true },
       {
         id: 2,
         nombre: 'Mesero Test',
@@ -187,7 +199,7 @@ describe('KdsScreen · la purga', () => {
     expect(comandas.map((e) => e.fila.id)).toEqual(['c1']);
     expect(comandas[0].fila.estado).toBe('cancelada');
     expect(comandas[0].fila.motivo_cancelacion).toBe(
-      'La mesa se fue (purgó Chef Test)',
+      'La mesa se fue (purgó Barra Test)',
     );
 
     // ── Y SU CONTROL NEGATIVO ─────────────────────────────────────────────
@@ -204,7 +216,7 @@ describe('KdsScreen · la purga', () => {
     expect(h.auditado).toHaveLength(1);
     const [rastro] = h.auditado;
     expect(rastro.accion).toBe('KDS_PURGADO');
-    expect(rastro.usuario).toBe('Chef Test');
+    expect(rastro.usuario).toBe('Barra Test');
     expect(rastro.detalles).toContain('1 ronda(s): 11 (A-101)');
     expect(rastro.detalles).toContain('Motivo: La mesa se fue');
     expect(rastro.detalles).toContain('Salió de la cuenta: 11: 1x Latte');
@@ -216,6 +228,41 @@ describe('KdsScreen · la purga', () => {
     expect(screen.getByRole('alert').textContent).toMatch(/sin permiso/);
     expect(h.encolado).toHaveLength(0);
     expect(h.auditado).toHaveLength(0);
+  });
+
+  it('el PIN del Chef no purga la barra (0.3.8)', async () => {
+    await purgarLaOnce({ pin: '5555' });
+    expect(screen.getByRole('alert').textContent).toMatch(
+      /sin permiso para purgar Barra/,
+    );
+    expect(h.encolado).toHaveLength(0);
+  });
+
+  it('la pestaña de la cocina no ofrece las rondas de la barra (0.3.8)', async () => {
+    h.app.comandas_activas = [
+      ...h.app.comandas_activas,
+      {
+        ...ronda('c4', '14', 'A-104'),
+        items: [
+          {
+            id: 'c4-1',
+            linea_id: 'taco',
+            nombre: 'Tacos',
+            cantidad: 1,
+            destino: 'Cocina',
+          },
+        ],
+      },
+    ];
+    const usuario = await abrirPurga();
+    expect(screen.getAllByTestId('ronda-purga')).toHaveLength(2);
+    await usuario.keyboard('{Escape}');
+    await usuario.click(screen.getByRole('tab', { name: /Cocina/ }));
+    await usuario.click(screen.getByRole('button', { name: /^Purgar$/ }));
+    const filas = screen.getAllByTestId('ronda-purga');
+    expect(filas.map((f) => f.textContent)).toEqual([
+      expect.stringContaining('Mesa 14'),
+    ]);
   });
 
   it('sin motivo no se puede purgar', async () => {

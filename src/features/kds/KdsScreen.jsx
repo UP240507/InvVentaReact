@@ -41,7 +41,8 @@ import {
 import { cartaDeRuta } from '../../lib/Navegacion';
 import { useAcoplado } from '../../hooks/useAcoplado';
 import AvisoSincronizado from '../../components/AvisoSincronizado';
-import { autorizar } from '../../api/autorizar';
+import { autorizar, autorizarPurga } from '../../api/autorizar';
+import { estacionesDeRonda } from '../../lib/Estaciones';
 import { cancelarRondasEnMesas } from '../../lib/Entregas';
 
 const CARTA_KDS = cartaDeRuta('/kds');
@@ -401,18 +402,23 @@ export default function KdsScreen() {
   //  - todo lo que cancela algo de la cuenta lo saca, con su motivo;
   //  - lo autoriza el PIN de un encargado de área (`purga_kds`), no el mando;
   //  - si la mesa ya tenía la cuenta impresa, se resta igual y se avisa.
-  // El stock no se toca: el insumo pudo haberse usado. La purga por estación
-  // queda para la fase 3: falta el dato de qué estación es cada empleado.
+  // El stock no se toca: el insumo pudo haberse usado.
+  //
+  // Desde la 0.3.8 se purga por estación (decisión A, 03-dic): la ronda se
+  // parte al mandarla, aquí sólo salen las de la pestaña abierta, y el PIN
+  // tiene que ser de alguien que purgue esa estación (`purga_estaciones`). En
+  // la cocina, sólo el Chef. Ver `lib/Estaciones.js`.
   const rondasVivas = useMemo(
     () =>
       (comandas_activas || [])
         .filter(
           (c) => !['entregada', 'completada', 'cancelada'].includes(c.estado),
         )
+        .filter((c) => estacionesDeRonda(c).includes(estacionActiva))
         .sort(
           (a, b) => new Date(a.fecha_hora || 0) - new Date(b.fecha_hora || 0),
         ),
-    [comandas_activas],
+    [comandas_activas, estacionActiva],
   );
 
   const alternarRondaPurga = (id) =>
@@ -439,10 +445,13 @@ export default function KdsScreen() {
     if (!motivo) return setErrorPurga('El motivo es obligatorio.');
     if (String(purga.pin).length < 4) return setErrorPurga('PIN incompleto.');
 
-    const quien = await autorizar({ pin: purga.pin, flag: 'purga_kds' });
+    const quien = await autorizarPurga({ pin: purga.pin, rondas: elegidas });
     if (!quien) {
       setPurga((p) => ({ ...p, pin: '' }));
-      return setErrorPurga('PIN inválido o sin permiso para purgar.');
+      const estaciones = [...new Set(elegidas.flatMap(estacionesDeRonda))];
+      return setErrorPurga(
+        `PIN inválido o sin permiso para purgar ${estaciones.join(' y ')}.`,
+      );
     }
 
     elegidas.forEach((c) => {

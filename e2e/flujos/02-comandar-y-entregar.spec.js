@@ -3,6 +3,10 @@
 // Una ronda con un plato (Cocina) y una bebida (Barra), en la Mesa 1. Cada
 // estación ve sólo lo suyo, y «Entregado» se guarda en la línea (0.3.7):
 // después de entregar, el carrito dice «Entregado: 1» en las dos.
+//
+// Desde la 0.3.8 la ronda se parte por estación al mandarla (la purga por
+// estación, decisión A): el mesero ve dos rondas con el mismo folio y entrega
+// cada una cuando sale.
 import { test, expect } from '@playwright/test';
 import {
   soltar,
@@ -53,11 +57,14 @@ test('una ronda de mesa pasa por cocina y barra y se entrega', async ({
 
     // ── Entregar ──
     await abrirMesa(mesero.page, 'Mesa 1');
-    await expect(mesero.page.getByText('Lista para entregar')).toBeVisible({
+    await expect(mesero.page.getByText('Lista para entregar')).toHaveCount(2, {
       timeout: 15_000,
     });
     await expect(mesero.page.getByText('Listo: 1')).toHaveCount(2);
-    await mesero.page.getByRole('button', { name: 'Entregar' }).click();
+    const entregar = mesero.page.getByRole('button', { name: 'Entregar' });
+    await entregar.first().click();
+    await expect(entregar).toHaveCount(1);
+    await entregar.first().click();
     await expect(mesero.page.getByText('Entregado: 1')).toHaveCount(2);
     await expect(
       mesero.page.getByText('Sin rondas en producción'),
