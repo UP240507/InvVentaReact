@@ -7,6 +7,14 @@ const cors = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
+// 32 bytes al azar en hexadecimal. Nadie la guarda ni la necesita: la cuenta
+// de un operativo sólo se abre por enlace desde login-pin.
+function contrasenaAleatoria(): string {
+  const b = new Uint8Array(32);
+  crypto.getRandomValues(b);
+  return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+}
+
 const json = (obj: unknown, status = 200) =>
   new Response(JSON.stringify(obj), {
     status,
@@ -103,7 +111,10 @@ Deno.serve(async (req) => {
     const staffId = staff.id;
     const nombre = staff.nombre;
     const rol = staff.rol as string;
-    const pin = staff.pin;
+    // El PIN viaja aparte desde la 0.3.9 y la fila de staff ya no lo guarda en
+    // claro. La 0.3.8 aún lo manda dentro de `staff`: se acepta mientras dure
+    // la transición (migración B).
+    const pin = String(body?.pin ?? staff.pin ?? '').trim();
 
     if (!staffId || !rol || !pin)
       return json(
@@ -151,7 +162,10 @@ Deno.serve(async (req) => {
     //    ELEVADOS: entran por CORREO REAL + contraseña en /login.
     //    v3: su cuenta de Auth se crea con staff.email (obligatorio y válido);
     //    antes se creaba con el correo sintético → nadie podía iniciar sesión.
-    //    OPERATIVOS: correo sintético estable + password derivado del PIN.
+    //    OPERATIVOS: correo sintético estable + contraseña aleatoria que no
+    //    guarda nadie (0.3.9, S1): login-pin entra por enlace. Hasta la 0.3.8
+    //    era `pin.<PIN>.<id>`, y con la llave pública se podía probar PIN
+    //    directo contra Auth.
     const esElevado = flagConFallback(await capacidadesDe(rol), 'elevado', rol);
     let authPassword: string;
     let email: string;
@@ -173,8 +187,7 @@ Deno.serve(async (req) => {
         );
       email = emailReal;
     } else {
-      // Derivado del PIN: determinístico y >=6 chars (mínimo de Supabase).
-      authPassword = `pin.${pin}.${staffId}`;
+      authPassword = contrasenaAleatoria();
       email = `emp.${staffId}@staff.invventa.app`;
     }
 
@@ -206,23 +219,57 @@ Deno.serve(async (req) => {
     const authId = creado.user.id;
 
     // 7. UPSERT ATÓMICO de la fila staff con auth_id ya seteado.
-    //    Forzamos restaurante_id = tenant del caller, espejamos puesto≡rol y
-    //    pin_acceso≡pin, persistimos el email efectivo y NUNCA el password.
+    //    Forzamos restaurante_id = tenant del caller, espejamos puesto≡rol,
+    //    persistimos el email efectivo y NUNCA el password ni el PIN: el PIN
+    //    va a `pines`, con hash (0.3.9).
     const filaStaff: Record<string, unknown> = {
       ...staff,
       email,
       restaurante_id: tenantCaller,
       puesto: rol,
-      pin_acceso: pin,
       auth_id: authId,
       activo: staff.activo !== false,
     };
     delete filaStaff.password;
+    delete filaStaff.pin;
+    delete filaStaff.pin_acceso;
+    delete filaStaff.pin_operativo;
+
+    const { data: yaExistia } = await admin
+      .from('staff')
+      .select('id')
+      .eq('id', staffId)
+      .maybeSingle();
 
     const { error: errUpsert } = await admin.from('staff').upsert(filaStaff);
-    if (errUpsert) {
+    // El PIN, con su hash. Si choca con el de alguien del local, se deshace
+    // todo: la cuenta y, si la fila era nueva, la fila.
+    const { error: errPin } = errUpsert
+      ? { error: null }
+      : await admin.rpc('guardar_pin_interno', {
+          p_restaurante: tenantCaller,
+          p_staff: staffId,
+          p_usuario: null,
+          p_tipo: 'acceso',
+          p_pin: pin,
+        });
+    if (errUpsert || errPin) {
       // ROLLBACK: borrar la cuenta recién creada para no dejar huérfano de Auth.
       await admin.auth.admin.deleteUser(authId).catch(() => {});
+      if (errPin && !yaExistia) {
+        await admin.from('staff').delete().eq('id', staffId).then(() => {}, () => {});
+      }
+      if (errPin) {
+        return json(
+          {
+            error:
+              errPin.code === '23505'
+                ? 'Ese PIN ya lo usa alguien del local. Elige otro.'
+                : `No se pudo guardar el PIN: ${errPin.message}`,
+          },
+          400,
+        );
+      }
       // El PIN es único por local (`uq_staff_restaurante_pin`). Hasta la
       // 0.3.8 también lo era entre todos los locales (`staff_pin_unique`), y
       // este mensaje le decía a un dueño que el PIN «ya estaba en uso» aunque

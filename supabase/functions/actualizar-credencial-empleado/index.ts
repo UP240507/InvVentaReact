@@ -94,7 +94,7 @@ Deno.serve(async (req) => {
     // 4. Datos. rol opcional (si no llega, se usa el de la fila staff).
     //    v2: email opcional — SOLO aplica a elevados (los operativos conservan
     //    su correo sintetico estable, es su ancla de login por PIN).
-    const { staffId, rol, pin, password, email } = await req.json();
+    const { staffId, rol, password, email } = await req.json();
     if (!staffId) return json({ error: 'Falta staffId.' }, 400);
 
     // 5. Localizar al empleado EN EL TENANT del caller y traer su auth_id.
@@ -156,10 +156,14 @@ Deno.serve(async (req) => {
           400,
         );
     } else {
-      if (!pin)
-        return json({ error: 'Falta el PIN para derivar la credencial.' }, 400);
-      // DEBE coincidir con login-pin: usa el id REAL de la fila (emp.id).
-      cambios.password = `pin.${pin}.${emp.id}`;
+      // Operativo (0.3.9, S1): la contraseña ya no sale del PIN. Se sortea una
+      // que no guarda nadie, y login-pin entra por enlace. Así, un elevado
+      // que pasa a operativo deja de poder entrar con la contraseña que tenía.
+      // El PIN se cambia con `poner_pin`, no aquí; la 0.3.8 todavía lo manda
+      // y se ignora.
+      const b = new Uint8Array(32);
+      crypto.getRandomValues(b);
+      cambios.password = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
     }
 
     // 7. Actualizar la cuenta de Auth.

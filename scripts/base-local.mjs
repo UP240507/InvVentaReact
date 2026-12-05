@@ -43,6 +43,7 @@
  * local cada vez (`supabase stop --no-backup`): es desechable a propósito.
  * Nunca habla con la base de AZUL.
  */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -316,7 +317,9 @@ exigir(
 
 // ── 6 · Las cuentas de Auth ────────────────────────────────────────────────
 // Con las mismas reglas que `crear-empleado-auth` y `login-pin`: correo
-// sintético `emp.<id>@staff.invventa.app` y contraseña `pin.<pin>.<id>`.
+// sintético `emp.<id>@staff.invventa.app` y, desde la 0.3.9, una contraseña
+// al azar que no guarda nadie (login-pin entra por enlace). Hasta la 0.3.8
+// era `pin.<pin>.<id>`, y se podía probar PIN directo contra Auth.
 async function crearCuenta(email, password, metadatos) {
   const r = await fetch(`${API.replace(/\/$/, '')}/auth/v1/admin/users`, {
     method: 'POST',
@@ -359,7 +362,7 @@ const asignaciones = [];
 for (const e of empleados) {
   const uid = await crearCuenta(
     `emp.${e.id}@staff.invventa.app`,
-    `pin.${e.pin}.${e.id}`,
+    crypto.randomBytes(32).toString('hex'),
     {
       nombre: e.nombre,
       rol: e.rol,
