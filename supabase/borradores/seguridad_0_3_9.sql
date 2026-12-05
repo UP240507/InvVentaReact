@@ -266,8 +266,11 @@ $$;
 -- El camino del aparato sin caja: «de quien es este PIN». Devuelve la
 -- persona solo si sigue de alta. No decide si puede autorizar: eso lo hace
 -- la app con las capacidades.
+-- Devuelve tambien el tipo: el reloj abre en modo operativo con el PIN
+-- operativo, y las autorizaciones solo valen con el de acceso, como en 0.3.8.
+drop function if exists public.verificar_pin(text);
 create or replace function public.verificar_pin(p_pin text)
-returns table (tabla text, id bigint)
+returns table (tabla text, id bigint, tipo text)
 language plpgsql security definer set search_path = '' as $$
 declare
   v_rid uuid := public.get_restaurante_id();
@@ -277,6 +280,7 @@ declare
   v_hash text;
   v_tabla text;
   v_id bigint;
+  v_tipo text;
 begin
   if v_rid is null then
     raise exception 'Sin sesion.' using errcode = '42501';
@@ -296,8 +300,8 @@ begin
 
   v_hash := public.hash_pin(v_rid, btrim(coalesce(p_pin, '')));
   select case when p.staff_id is not null then 'staff' else 'usuarios' end,
-         coalesce(p.staff_id, p.usuario_id)
-    into v_tabla, v_id
+         coalesce(p.staff_id, p.usuario_id), p.tipo
+    into v_tabla, v_id, v_tipo
     from public.pines p
     left join public.staff s on s.id = p.staff_id
    where p.restaurante_id = v_rid and p.hash = v_hash
@@ -308,7 +312,7 @@ begin
   insert into public.pin_intentos (auth_id, exito) values (auth.uid(), v_id is not null);
 
   if v_id is not null then
-    return query select v_tabla, v_id;
+    return query select v_tabla, v_id, v_tipo;
   end if;
 end;
 $$;
@@ -325,6 +329,16 @@ language sql security definer set search_path = '' as $$
    limit 1;
 $$;
 
+-- Mi perfil: que PIN tiene puestos quien llama (para decir «PIN operativo
+-- puesto» sin leer `pines`, que sin `gestion` no se ve).
+create or replace function public.mis_pines() returns text[]
+language sql stable security definer set search_path = '' as $$
+  select coalesce(array_agg(p.tipo order by p.tipo), '{}')
+    from public.pines p
+   where p.staff_id in (select s.id from public.staff s where s.auth_id = auth.uid())
+      or p.usuario_id in (select u.id from public.usuarios u where u.auth_id = auth.uid());
+$$;
+
 -- Mi perfil: cada quien cambia su telefono. Antes subia la fila entera de
 -- staff, y con la RLS por rol solo `gestion` escribe staff.
 create or replace function public.mi_telefono(p_telefono text) returns void
@@ -337,6 +351,8 @@ revoke all on function public.poner_pin(text, bigint, text, text) from public, a
 revoke all on function public.verificar_pin(text) from public, anon;
 revoke all on function public.buscar_pin_servidor(uuid, text) from public, anon, authenticated;
 revoke all on function public.mi_telefono(text) from public, anon;
+revoke all on function public.mis_pines() from public, anon;
+grant execute on function public.mis_pines() to authenticated;
 grant execute on function public.poner_pin(text, bigint, text, text) to authenticated;
 grant execute on function public.verificar_pin(text) to authenticated;
 grant execute on function public.buscar_pin_servidor(uuid, text) to service_role;
