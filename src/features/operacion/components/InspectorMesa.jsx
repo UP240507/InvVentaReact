@@ -33,6 +33,7 @@ import {
   ArrowRightLeft,
   Link2,
   Edit2,
+  MessageSquare,
   MousePointerClick,
 } from 'lucide-react';
 import { formatoDinero } from '../../../lib/Dinero';
@@ -66,15 +67,17 @@ function Accion({ tecla, icono: Icono, children, onClick, disabled, tono }) {
       <Icono className="w-4 h-4 shrink-0" />
       <span className="flex-1 text-left">{children}</span>
       {/* La tecla sólo con ratón: con el dedo no hay teclado (ver OpsButton). */}
-      <kbd
-        className={`solo-raton text-[10px] font-black px-1.5 py-0.5 rounded-ui border ${
-          tono === 'primario'
-            ? 'border-white/40'
-            : 'border-ops-border text-ops-muted'
-        }`}
-      >
-        {tecla}
-      </kbd>
+      {tecla && (
+        <kbd
+          className={`solo-raton text-[10px] font-black px-1.5 py-0.5 rounded-ui border ${
+            tono === 'primario'
+              ? 'border-white/40'
+              : 'border-ops-border text-ops-muted'
+          }`}
+        >
+          {tecla}
+        </kbd>
+      )}
     </button>
   );
 }
@@ -91,6 +94,8 @@ export default function InspectorMesa({
   onTraspasar,
   onJuntar,
   onEditar,
+  // Sólo llega si la mesa tiene otro mesero: a él va el recado (0.3.8).
+  onRecado,
 }) {
   // Sólo se ve en la figura acoplada: la hoja no se abre sin mesa. Es el estado
   // que justifica que la columna esté ahí antes de que haya nada que enseñar.
@@ -255,6 +260,11 @@ export default function InspectorMesa({
         >
           Traspasar cuenta
         </Accion>
+        {onRecado && (
+          <Accion icono={MessageSquare} onClick={onRecado}>
+            Pasar recado
+          </Accion>
+        )}
         <div className="grid grid-cols-2 gap-2">
           <Accion tecla="J" icono={Link2} onClick={onJuntar}>
             Juntar

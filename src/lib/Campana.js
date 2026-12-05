@@ -74,32 +74,54 @@ export async function desbloquear() {
  *   comanda; el aviso «hay varias» se distingue de oído sin mirar la pantalla.
  */
 export function sonar(veces = 1) {
+  return tocar(NOTAS, { veces, duracion: DURACION, tipo: 'triangle' });
+}
+
+// ── EL RECADO (0.3.8) ───────────────────────────────────────────────────────
+// Un sonido nuevo, el mismo para el recado y para el escalado, distinto de la
+// campana del KDS (Chris, 04-dic, §11.5 del diseño). La del KDS sube en tres
+// notas; ésta baja en dos, más larga y senoidal: «ding-dong», de timbre de
+// puerta. Un mesero con la cocina sonando al lado la distingue sin mirar.
+const NOTAS_RECADO = [1175, 880]; // Re – La, descendente
+const DURACION_RECADO = 0.32;
+
+/** El aviso del recado. Dos tandas: una se pierde en el ruido del salón. */
+export function sonarRecado() {
+  return tocar(NOTAS_RECADO, {
+    veces: 2,
+    duracion: DURACION_RECADO,
+    tipo: 'sine',
+  });
+}
+
+function tocar(notas, { veces, duracion, tipo }) {
   const c = ctx;
   if (!c || c.state !== 'running') return false;
 
   const repeticiones = Math.max(1, Math.min(3, Number(veces) || 1));
-  const largoTanda = NOTAS.length * DURACION + 0.12;
+  const largoTanda = notas.length * duracion + 0.12;
 
   for (let r = 0; r < repeticiones; r++) {
-    NOTAS.forEach((hz, i) => {
-      const inicio = c.currentTime + r * largoTanda + i * DURACION;
+    notas.forEach((hz, i) => {
+      const inicio = c.currentTime + r * largoTanda + i * duracion;
       const osc = c.createOscillator();
       const gan = c.createGain();
 
-      // Triangular: más armónicos que una senoidal, así que se abre paso sobre
-      // una campana extractora, pero sin el filo de una cuadrada.
-      osc.type = 'triangle';
+      // Triangular en la cocina: más armónicos que una senoidal, así que se
+      // abre paso sobre una campana extractora, pero sin el filo de una
+      // cuadrada.
+      osc.type = tipo;
       osc.frequency.setValueAtTime(hz, inicio);
 
       // La envolvente no es adorno: un oscilador que arranca y para en seco
       // produce un chasquido audible en bocinas baratas.
       gan.gain.setValueAtTime(0, inicio);
       gan.gain.linearRampToValueAtTime(VOLUMEN, inicio + 0.012);
-      gan.gain.exponentialRampToValueAtTime(0.0001, inicio + DURACION);
+      gan.gain.exponentialRampToValueAtTime(0.0001, inicio + duracion);
 
       osc.connect(gan).connect(c.destination);
       osc.start(inicio);
-      osc.stop(inicio + DURACION + 0.02);
+      osc.stop(inicio + duracion + 0.02);
     });
   }
   return true;

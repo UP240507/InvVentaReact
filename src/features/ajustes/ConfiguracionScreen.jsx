@@ -250,6 +250,12 @@ export default function ConfiguracionScreen() {
     Number(conf.horas_jornada) || 0,
   );
 
+  // Cuánto espera un recado antes de escalarse (0.3.8). En la base va en
+  // segundos; aquí en minutos, que es como lo dijo Chris («1:30 o 2»).
+  const [minutosRecado, setMinutosRecado] = useState(
+    (Number(conf.recado_escala_seg) || 120) / 60,
+  );
+
   // Programa de puntos del CRM: cuántos pesos gastados otorgan 1 punto
   // (ej. 10 = 1 pto por cada $10). 0 = programa apagado. La regla la define
   // el DUEÑO (misma restricción que horas_jornada: solo Admin edita); los
@@ -507,6 +513,12 @@ export default function ConfiguracionScreen() {
       horas_jornada: esAdminSesion
         ? Number(horasJornada) || 0
         : Number(conf.horas_jornada) || 0,
+      recado_escala_seg: esAdminSesion
+        ? Math.min(
+            1800,
+            Math.max(30, Math.round(Number(minutosRecado) * 60) || 120),
+          )
+        : Number(conf.recado_escala_seg) || 120,
       pesos_por_punto: esAdminSesion
         ? Math.max(0, Number(pesosPorPunto) || 0)
         : Number(conf.pesos_por_punto) || 0,
@@ -1333,6 +1345,38 @@ export default function ConfiguracionScreen() {
                     />
                     <span className="text-xs font-black uppercase tracking-widest text-adm-muted">
                       horas
+                    </span>
+                    {!esAdminSesion && (
+                      <span className="text-[10px] font-bold text-adm-warn">
+                        Solo el Admin puede modificarla
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* El recado sin atender (0.3.8) */}
+                <div className="bg-adm-bg border-2 border-adm-border rounded-ui p-5">
+                  <p className="text-sm font-black text-adm-ink">
+                    Recado sin atender
+                  </p>
+                  <p className="text-xs font-bold text-adm-muted mb-3">
+                    Si el mesero no atiende un recado en este tiempo, les llega
+                    también a los roles que reciben recados escalados.
+                  </p>
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="number"
+                      min="0.5"
+                      max="30"
+                      step="0.5"
+                      aria-label="Minutos antes de escalar un recado"
+                      disabled={!esAdminSesion}
+                      value={minutosRecado}
+                      onChange={(e) => setMinutosRecado(e.target.value)}
+                      className="w-24 bg-adm-bg border-2 border-adm-field rounded-ui px-4 py-2.5 font-black text-center text-adm-ink outline-none focus:border-adm-info disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                    />
+                    <span className="text-xs font-black uppercase tracking-widest text-adm-muted">
+                      minutos
                     </span>
                     {!esAdminSesion && (
                       <span className="text-[10px] font-bold text-adm-warn">

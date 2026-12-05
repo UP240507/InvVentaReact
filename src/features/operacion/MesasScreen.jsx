@@ -28,6 +28,7 @@ import { useAcoplado } from '../../hooks/useAcoplado';
 import { useCierreConEscape } from '../../hooks/useCierreConEscape';
 import PanelAcoplable from '../../components/PanelAcoplable';
 import InspectorMesa from './components/InspectorMesa';
+import { ModalRecado } from './Recados';
 import { OpsHeader, OpsTabs, OpsButton, OpsEmpty } from '../../components/ui';
 import {
   Users,
@@ -155,11 +156,23 @@ export default function MesasScreen() {
   const esDeMiZona = (mesa) =>
     !!persona &&
     String(asignacionesZona[zonaDe(mesa)] ?? '') === String(persona.id);
+  // La mesa ajena no se abre, pero se le puede pasar recado a su mesero
+  // (D7 y D8): el toque abre el cuadro del recado, con el aviso de quién es.
+  const [recado, setRecado] = useState(null); // { mesa, aviso }
   const avisarAjena = (mesa) => {
     const dueno = meseroDeZona(zonaDe(mesa));
-    showToast(
-      `${mesa.nombre} es de ${dueno ? dueno.nombre.split(' ')[0] : 'otra zona'} (${zonaDe(mesa)}).`,
-      'info',
+    setRecado({
+      mesa,
+      aviso: `${mesa.nombre} es de ${dueno ? dueno.nombre.split(' ')[0] : 'otra zona'} (${zonaDe(mesa)}).`,
+    });
+  };
+  // «Pasar recado» en el inspector: sólo si la mesa tiene un mesero que no
+  // es quien opera.
+  const tieneOtroMesero = (mesa) => {
+    const dueno = mesa ? meseroDeZona(zonaDe(mesa)) : null;
+    return (
+      !!dueno &&
+      !(persona?.esEmpleado === true && String(dueno.id) === String(persona.id))
     );
   };
   const meseroDeZona = (zona) => {
@@ -1380,7 +1393,7 @@ export default function MesasScreen() {
       >
         <InspectorMesa
           mesa={mesaDelPanel}
-          mesero={mesaDelPanel ? meseroDeZona(mesaDelPanel.zona) : null}
+          mesero={mesaDelPanel ? meseroDeZona(zonaDe(mesaDelPanel)) : null}
           capacidad={mesaDelPanel ? capacidadCombinada(mesaDelPanel) : 0}
           minutosAbierta={infoMesaSel.minutosAbierta}
           rondasEnProduccion={infoMesaSel.rondas}
@@ -1400,8 +1413,21 @@ export default function MesasScreen() {
             setSeleccionJuntar([]);
           }}
           onEditar={desdeInspector(abrirModalMesa)}
+          onRecado={
+            tieneOtroMesero(mesaDelPanel)
+              ? desdeInspector((m) => setRecado({ mesa: m }))
+              : undefined
+          }
         />
       </PanelAcoplable>
+
+      {recado && (
+        <ModalRecado
+          mesa={recado.mesa}
+          aviso={recado.aviso}
+          onCerrar={() => setRecado(null)}
+        />
+      )}
 
       {/* ─── MODAL: JUNTAR MESAS ─── */}
       {modalJuntar && (

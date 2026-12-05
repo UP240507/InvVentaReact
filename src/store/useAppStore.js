@@ -82,6 +82,8 @@ export const useAppStore = create((set, get) => ({
   clientes: [],
   auditoria: [],
   asistencias: [],
+  // Los recados entre meseros (0.3.8). Ver `lib/Recados.js`.
+  recados: [],
   comandas_activas: [],
   _kdsChannel: null, // ref del canal realtime (para no duplicar suscripción)
   _kdsIniciando: false, // guard síncrono: evita doble montaje mientras resuelve el token
@@ -163,6 +165,7 @@ export const useAppStore = create((set, get) => ({
           clientes: await localDB.clientes.toArray(),
           auditoria: await localDB.auditoria.toArray(),
           asistencias: await localDB.asistencias.toArray(),
+          recados: await localDB.recados.toArray(),
           // Defensivo: nunca arrastrar terminadas a la fila activa.
           comandas_activas: (comandasLocal || []).filter(
             (c) => !ESTADOS_TERMINADOS.includes(c.estado),
@@ -226,6 +229,7 @@ export const useAppStore = create((set, get) => ({
         { data: categoriasGastoData },
         { data: recurrentesData },
         { data: empaquesData },
+        { data: recadosData },
       ] = await conTimeout(
         Promise.all([
           supabase
@@ -340,6 +344,14 @@ export const useAppStore = create((set, get) => ({
             .from('proveedor_producto')
             .select('*')
             .eq('restaurante_id', restauranteId),
+          // Los recados de las últimas 24 horas: basta para el turno abierto,
+          // y el historial completo se consulta aparte.
+          supabase
+            .from('recados')
+            .select('*')
+            .eq('restaurante_id', restauranteId)
+            .gte('created_at', new Date(Date.now() - 864e5).toISOString())
+            .order('created_at', { ascending: true }),
         ]),
       );
 
@@ -384,6 +396,7 @@ export const useAppStore = create((set, get) => ({
         clientes: clientesData || [],
         auditoria: auditoriaData || [],
         asistencias: asistenciasData || [],
+        recados: recadosData || [],
         comandas_activas: comandasData || [],
         _ultimoFetchOk: Date.now(), // arma el TTL anti-estampida
       };
@@ -419,6 +432,7 @@ export const useAppStore = create((set, get) => ({
           localDB.clientes,
           localDB.auditoria,
           localDB.asistencias,
+          localDB.recados,
           localDB.comandas,
           async () => {
             if (confData) await localDB.configuracion.put(confData);
@@ -443,6 +457,7 @@ export const useAppStore = create((set, get) => ({
             await localDB.clientes.bulkPut(safe(clientesData));
             await localDB.auditoria.bulkPut(safe(auditoriaData));
             await localDB.asistencias.bulkPut(safe(asistenciasData));
+            await localDB.recados.bulkPut(safe(recadosData));
             await localDB.comandas.bulkPut(safe(comandasData));
           },
         );
@@ -605,6 +620,24 @@ export const useAppStore = create((set, get) => ({
               };
             }
             return { turnos: [turno, ...(state.turnos || [])] };
+          });
+        },
+      )
+      // Los recados (0.3.8): le llegan al mesero de la zona en el momento.
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'recados' },
+        (payload) => {
+          const fila = payload.new;
+          if (!fila?.id) return;
+          set((state) => {
+            const lista = state.recados || [];
+            const existe = lista.some((r) => r.id === fila.id);
+            return {
+              recados: existe
+                ? lista.map((r) => (r.id === fila.id ? fila : r))
+                : [...lista, fila],
+            };
           });
         },
       )
@@ -971,6 +1004,37 @@ export const useAppStore = create((set, get) => ({
       nivel: 'info',
       detalles: detalle || 'Se cambió quién lleva cada zona.',
     });
+  },
+
+  // ── LOS RECADOS (0.3.8) ─────────────────────────────────────────────────
+  // Se escriben por la cola, como todo: un recado se pasa aunque no haya red.
+  // La lógica de a quién va y cuándo se escala vive en `lib/Recados.js`; aquí
+  // no se importa a propósito (ver H48: un import nuevo en el almacén puede
+  // dejar la app compilada en blanco).
+  pasarRecado: async (recado) => {
+    const fila = {
+      id: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
+      created_at: new Date().toISOString(),
+      atendido_en: null,
+      atendido_por: null,
+      ...recado,
+    };
+    set((state) => ({ recados: [...(state.recados || []), fila] }));
+    await useSyncStore.getState().enqueueAction('recados', 'upsert', fila);
+    return fila;
+  },
+
+  atenderRecado: async (recado, por) => {
+    if (!recado?.id || recado.atendido_en) return;
+    const fila = {
+      ...recado,
+      atendido_en: new Date().toISOString(),
+      atendido_por: por || 'Sistema',
+    };
+    set((state) => ({
+      recados: (state.recados || []).map((r) => (r.id === fila.id ? fila : r)),
+    }));
+    await useSyncStore.getState().enqueueAction('recados', 'upsert', fila);
   },
 
   abrirTurno: async (datosApertura) => {

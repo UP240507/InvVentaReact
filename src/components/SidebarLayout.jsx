@@ -42,6 +42,7 @@ import CierreTurnoModal from '../features/dashboard/CierreTurnoModal';
 import StatusBar from './StatusBar';
 import Topbar from './Topbar';
 import PilaAvisos from './PilaAvisos';
+import { BandejaRecados } from '../features/operacion/Recados';
 import CommandPalette from './CommandPalette';
 import AyudaAtajos from './AyudaAtajos';
 import { usePlan } from '../hooks/usePlan';
@@ -242,6 +243,8 @@ export default function SidebarLayout() {
 
       {/* AVISOS: una pila, no uno solo que se pisa (0.3.5, H30). */}
       <PilaAvisos />
+      {/* Los recados entre meseros (0.3.8): encima de cualquier pantalla. */}
+      <BandejaRecados />
 
       {/* INDICADOR OFFLINE
           Sube por encima de la barra de pestañas cuando la hay. `bottom-12`
