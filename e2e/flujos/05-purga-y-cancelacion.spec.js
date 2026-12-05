@@ -62,7 +62,9 @@ test('purgar y cancelar sacan de la cuenta lo no entregado', async ({
     // ── 2 · La quesadilla la purga la cocina ──
     await agregar(mesero.page, 'Quesadilla');
     await mandar(mesero.page, 'Mesa 2');
-    expect(await totalDelCarrito(mesero.page)).toBe(85);
+    await expect
+      .poll(() => totalDelCarrito(mesero.page), { timeout: 10_000 })
+      .toBe(85);
 
     await chef.page.goto('/kds');
     await expect(chef.page.getByText('1xQuesadilla')).toBeVisible({
@@ -87,12 +89,16 @@ test('purgar y cancelar sacan de la cuenta lo no entregado', async ({
     await expect(
       mesero.page.getByRole('heading', { level: 4, name: 'Quesadilla' }),
     ).not.toBeVisible({ timeout: 15_000 });
-    expect(await totalDelCarrito(mesero.page)).toBe(30);
+    await expect
+      .poll(() => totalDelCarrito(mesero.page), { timeout: 10_000 })
+      .toBe(30);
 
     // ── 3 · Las enfrijoladas las cancela el mesero, con el PIN del Capitán ──
     await agregar(mesero.page, 'Enfrijoladas');
     await mandar(mesero.page, 'Mesa 2');
-    expect(await totalDelCarrito(mesero.page)).toBe(115);
+    await expect
+      .poll(() => totalDelCarrito(mesero.page), { timeout: 10_000 })
+      .toBe(115);
 
     await mesero.page.getByRole('button', { name: 'Cancelar ronda' }).click();
     await mesero.page
@@ -105,7 +111,9 @@ test('purgar y cancelar sacan de la cuenta lo no entregado', async ({
     await expect(
       mesero.page.getByRole('heading', { level: 4, name: 'Enfrijoladas' }),
     ).not.toBeVisible({ timeout: 10_000 });
-    expect(await totalDelCarrito(mesero.page)).toBe(30);
+    await expect
+      .poll(() => totalDelCarrito(mesero.page), { timeout: 10_000 })
+      .toBe(30);
 
     // ── La caja cobra sólo lo entregado ──
     // Se sueltan antes los otros aparatos: la cancelación del mesero tiene
@@ -114,7 +122,9 @@ test('purgar y cancelar sacan de la cuenta lo no entregado', async ({
     [mesero, barista, chef].forEach((a) => sueltos.add(a));
 
     await abrirMesa(caja.page, 'Mesa 2');
-    expect(await totalDelCarrito(caja.page)).toBe(30);
+    await expect
+      .poll(() => totalDelCarrito(caja.page), { timeout: 10_000 })
+      .toBe(30);
     await caja.page
       .getByRole('button', { name: /Cerrar Mesa y Cobrar/ })
       .click();

@@ -165,7 +165,12 @@ export async function agregar(page, producto, veces = 1) {
   for (let i = 0; i < veces; i++) await boton.click();
 }
 
-/** El total del carrito, leído del renglón «Total $…» del panel de la cuenta. */
+/**
+ * El total del carrito, leído del renglón «Total $…» del panel de la cuenta.
+ * Se lee en un instante: quien lo compare tras mandar o cancelar lo envuelve
+ * en `expect.poll`, porque la cuenta se repinta un momento después (el 05
+ * falló así dos veces seguidas el 04-dic, leyendo $30 donde ya había $85).
+ */
 export async function totalDelCarrito(page) {
   const texto = await page.getByRole('complementary').last().innerText();
   const m = texto.match(/(?:^|\n)\s*Total\s*\$([\d,.]+)/);
