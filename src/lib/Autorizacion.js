@@ -19,8 +19,11 @@
  *   2. Que el empleado siga ACTIVO. Es la que más fácil se olvida, y la que
  *      importa: un encargado despedido no debería seguir autorizando descuentos
  *      con el PIN que se sabe de memoria.
- *   3. Que el PIN puede vivir en `pin` o en `pin_acceso`. El segundo es legado
- *      y sigue habiendo empleados con él.
+ *   3. Que el PIN sea de esa persona. Desde la 0.3.9 eso no se decide aquí:
+ *      el aparato ya no tiene los PIN, le pregunta a la caja o a la base de
+ *      quién es (`api/verificarPin.js`) y aquí llega la persona. Sólo el PIN
+ *      de acceso de un empleado autoriza, como hasta la 0.3.8: el operativo
+ *      es para entrar a trabajar, no para firmar.
  *
  * Con tres copias, la que diverge es siempre la 2 — porque es la única cuyo
  * fallo no se nota probando: todo funciona, sólo que autoriza alguien que ya no
@@ -40,39 +43,36 @@ export function empleadoActivo(s) {
   return s?.activo !== false && s?.activo !== 'false' && s?.activo !== 0;
 }
 
+/** La ficha de `staff` de esa persona, si su PIN de acceso la trajo aquí. */
+function fichaDe(persona, staff) {
+  if (!persona || persona.tabla !== 'staff') return null;
+  if ((persona.tipo || 'acceso') !== 'acceso') return null;
+  return (
+    (staff || []).find((s) => String(s?.id) === String(persona.id)) || null
+  );
+}
+
 /**
- * El empleado cuyo PIN es éste y que además tiene la capacidad pedida.
+ * El empleado del PIN, si además tiene la capacidad pedida y sigue de alta.
  *
  * @param {object}  opciones
  * @param {Array}   opciones.staff
  * @param {Array}   opciones.roles_permisos
- * @param {string}  opciones.pin
+ * @param {object}  opciones.persona  `{ tabla, id, tipo }`, de `verificarPin`
  * @param {string}  opciones.flag  capacidad exigida, p. ej. `autoriza_descuentos`
  * @returns {object|null} el empleado, o `null` si nadie encaja
  */
 export function buscarAutorizador({
   staff = [],
   roles_permisos = [],
-  pin = '',
+  persona = null,
   flag = '',
 } = {}) {
-  const p = String(pin ?? '').trim();
-  // Un PIN de menos de 4 dígitos ni se compara (decisión del 23-nov, para
-  // todas las autorizaciones y no sólo los descuentos): evita que un campo
-  // corto o a medio teclear autorice por accidente.
-  if (p.length < PIN_MINIMO || !flag) return null;
-
-  return (
-    (staff || []).find((s) => {
-      const rol = s?.rol || s?.puesto || '';
-      if (!tieneFlag(getCapacidades(rol, roles_permisos), flag)) return false;
-      if (!empleadoActivo(s)) return false;
-
-      const p1 = String(s?.pin ?? '').trim();
-      const p2 = String(s?.pin_acceso ?? '').trim();
-      return (p1 !== '' && p1 === p) || (p2 !== '' && p2 === p);
-    }) || null
-  );
+  if (!flag) return null;
+  const s = fichaDe(persona, staff);
+  if (!s || !empleadoActivo(s)) return null;
+  const rol = s?.rol || s?.puesto || '';
+  return tieneFlag(getCapacidades(rol, roles_permisos), flag) ? s : null;
 }
 
 /**
@@ -86,22 +86,14 @@ export function buscarAutorizador({
 export function buscarAutorizadorDePurga({
   staff = [],
   roles_permisos = [],
-  pin = '',
+  persona = null,
   rondas = [],
 } = {}) {
-  const p = String(pin ?? '').trim();
-  if (p.length < PIN_MINIMO || !(rondas || []).length) return null;
-  return (
-    (staff || []).find((s) => {
-      const rol = s?.rol || s?.puesto || '';
-      if (!puedePurgar(getCapacidades(rol, roles_permisos), rondas))
-        return false;
-      if (!empleadoActivo(s)) return false;
-      const p1 = String(s?.pin ?? '').trim();
-      const p2 = String(s?.pin_acceso ?? '').trim();
-      return (p1 !== '' && p1 === p) || (p2 !== '' && p2 === p);
-    }) || null
-  );
+  if (!(rondas || []).length) return null;
+  const s = fichaDe(persona, staff);
+  if (!s || !empleadoActivo(s)) return null;
+  const rol = s?.rol || s?.puesto || '';
+  return puedePurgar(getCapacidades(rol, roles_permisos), rondas) ? s : null;
 }
 
 /**

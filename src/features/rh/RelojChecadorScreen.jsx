@@ -34,6 +34,7 @@ import {
 } from '../../lib/Asistencias';
 import { siguienteIdUnico, SERIE_ASISTENCIA } from '../../lib/IdVenta';
 import { autorizar } from '../../api/autorizar';
+import { verificarPin, PinFrenado } from '../../api/verificarPin';
 
 export default function RelojChecadorScreen() {
   // PIN: las altas nuevas son de 6 dígitos; PINs legados de 4-5 se toleran
@@ -479,22 +480,35 @@ export default function RelojChecadorScreen() {
         return;
       }
 
-      // El PIN operativo (0.3.8) también abre: el gerente o el Admin que va
-      // a meserear pone el suyo y trabaja en modo operativo. La base no deja
-      // que coincida con el PIN de nadie, así que no hay ambigüedad.
-      const coincide = (v) => {
-        const t = String(v).trim();
-        return t === pinIngresadoStr && t !== 'null' && t !== 'undefined';
-      };
-      const empleado = staff.find((s) => {
-        const tieneElPin =
-          coincide(s.pin) ||
-          coincide(s.pin_acceso) ||
-          coincide(s.pin_operativo);
-        const estaActivo =
-          s.activo !== false && s.activo !== 'false' && s.activo !== 0;
-        return tieneElPin && estaActivo;
-      });
+      // ¿De quién es? Desde la 0.3.9 el aparato no tiene los PIN: le pregunta
+      // a la caja o a la base (`api/verificarPin.js`). El PIN operativo
+      // (0.3.8) también abre: el gerente o el Admin que va a meserear pone el
+      // suyo y trabaja en modo operativo. El reloj es de empleados, así que
+      // sólo cuenta una ficha de `staff`.
+      let persona = null;
+      try {
+        const rolAparato = user?.rol || user?.puesto || '';
+        persona = await verificarPin(pinIngresadoStr, {
+          elevado: tieneFlag(capDeRol(rolAparato), 'elevado'),
+        });
+      } catch (e) {
+        mostrarFeedback(
+          'error',
+          e instanceof PinFrenado
+            ? e.message
+            : 'No se pudo comprobar el PIN. Revisa la red o la caja.',
+        );
+        setPin('');
+        return;
+      }
+      const empleado =
+        persona?.tabla === 'staff'
+          ? staff.find((s) => {
+              const estaActivo =
+                s.activo !== false && s.activo !== 'false' && s.activo !== 0;
+              return String(s.id) === String(persona.id) && estaActivo;
+            })
+          : null;
 
       if (!empleado) {
         mostrarFeedback('error', 'PIN incorrecto o empleado inactivo.');
@@ -554,10 +568,7 @@ export default function RelojChecadorScreen() {
       if (tipoMovimiento === 'Entrada') {
         // Entró con su PIN operativo (0.3.8): trabaja como mesero, con las
         // capacidades de su puesto. Ver `capacidadesOperativas`.
-        const porPinOperativo =
-          coincide(empleado.pin_operativo) &&
-          !coincide(empleado.pin) &&
-          !coincide(empleado.pin_acceso);
+        const porPinOperativo = persona?.tipo === 'operativo';
         const rolSistema = getRolEfectivo(empleado);
         const capRol = capDeRol(rolSistema);
         const capEntrada = porPinOperativo

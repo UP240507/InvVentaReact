@@ -16,15 +16,26 @@ vi.mock('../features/auth/useAuthStore', () => ({
 vi.mock('./supabase', () => ({
   supabase: { auth: { signInWithPassword: h.signIn } },
 }));
+// Desde la 0.3.9 el aparato no tiene los PIN: la prueba hace de caja y dice
+// de quién es cada uno (inventados).
+const DUENOS = { 666666: 1, 111111: 2, 999999: 3 };
+vi.mock('./verificarPin', async () => {
+  const real = await vi.importActual('./verificarPin');
+  return {
+    ...real,
+    verificarPin: async (pin) =>
+      DUENOS[pin] ? { tabla: 'staff', id: DUENOS[pin], tipo: 'acceso' } : null,
+  };
+});
 
 import { comprobarDesbloqueo } from './desbloquearCaja';
 
 beforeEach(() => {
   h.app = {
     staff: [
-      { id: 1, nombre: 'Sairi', rol: 'Gerente', pin: '666666', activo: true },
-      { id: 2, nombre: 'Lalo', rol: 'Cajero', pin: '111111', activo: true },
-      { id: 3, nombre: 'Ex', rol: 'Gerente', pin: '999999', activo: false },
+      { id: 1, nombre: 'Sairi', rol: 'Gerente', activo: true },
+      { id: 2, nombre: 'Lalo', rol: 'Cajero', activo: true },
+      { id: 3, nombre: 'Ex', rol: 'Gerente', activo: false },
     ],
     roles_permisos: [
       { rol: 'Gerente', capacidades: { gestion: true } },

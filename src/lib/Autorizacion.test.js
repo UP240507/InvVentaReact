@@ -16,91 +16,66 @@ const roles = [
   { rol: 'Mesero', capacidades: { autoriza_descuentos: false } },
 ];
 
-// Los PIN de estas pruebas son INVENTADOS, y tiene que seguir siendo así.
-// Hasta el 22-ago este fixture usaba un PIN real de AZUL —el mismo que
-// autoriza reabrir cuentas y aplicar descuentos—, copiado seguramente para
-// «probar con algo de verdad». Un dato de prueba que coincide con una
-// credencial viva es una credencial viva escrita en el repositorio, aunque
-// esté rodeada de `expect`.
-const jefa = { id: 1, nombre: 'Sairi', rol: 'Admin', pin: '112233' };
-const mesero = { id: 2, nombre: 'Diego', rol: 'Mesero', pin: '445566' };
+// Desde la 0.3.9 aquí ya no llega un PIN sino la persona que la caja o la
+// base dijeron que es su dueña (`api/verificarPin.js`). Lo que se prueba es
+// lo que sigue siendo de este módulo: la capacidad, el alta y que sólo el PIN
+// de acceso de un empleado firma.
+const jefa = { id: 1, nombre: 'Sairi', rol: 'Admin' };
+const mesero = { id: 2, nombre: 'Diego', rol: 'Mesero' };
+const de = (id, tipo = 'acceso', tabla = 'staff') => ({ tabla, id, tipo });
 
-const buscar = (pin, staff = [jefa, mesero]) =>
+const buscar = (persona, staff = [jefa, mesero]) =>
   buscarAutorizador({
     staff,
     roles_permisos: roles,
-    pin,
+    persona,
     flag: 'autoriza_descuentos',
   });
 
 describe('buscarAutorizador', () => {
-  it('encuentra a quien tiene la capacidad y el PIN', () => {
-    expect(buscar('112233')?.nombre).toBe('Sairi');
+  it('encuentra a quien tiene la capacidad', () => {
+    expect(buscar(de(1))?.nombre).toBe('Sairi');
   });
 
   it('el PIN correcto de alguien SIN la capacidad no autoriza', () => {
     // Es lo que separa «sé un PIN» de «puedo autorizar».
-    expect(buscar('445566')).toBeNull();
+    expect(buscar(de(2))).toBeNull();
   });
 
   it('UN EMPLEADO DADO DE BAJA NO AUTORIZA', () => {
-    // La comprobación que más fácil se pierde al copiar el bloque, y la única
-    // cuyo olvido no se nota probando: sigue funcionando todo, sólo que
-    // autoriza alguien que ya no trabaja aquí.
-    expect(buscar('112233', [{ ...jefa, activo: false }])).toBeNull();
+    // La comprobación que más fácil se pierde, y la única cuyo olvido no se
+    // nota probando: sigue funcionando todo, sólo que autoriza alguien que ya
+    // no trabaja aquí. La caja tampoco debería mandarlo, pero no se confía.
+    expect(buscar(de(1), [{ ...jefa, activo: false }])).toBeNull();
   });
 
   it('tolera los `false` que llegan como texto o como cero', () => {
-    // Vienen así de formularios y de bases antiguas.
     for (const falso of [false, 'false', 0]) {
-      expect(buscar('112233', [{ ...jefa, activo: falso }])).toBeNull();
+      expect(buscar(de(1), [{ ...jefa, activo: falso }])).toBeNull();
     }
     expect(empleadoActivo({ activo: undefined })).toBe(true);
   });
 
-  it('acepta el PIN legado en `pin_acceso`', () => {
-    const legado = {
-      id: 3,
-      nombre: 'Beto',
-      rol: 'Admin',
-      pin_acceso: '999888',
-    };
-    expect(buscar('999888', [legado])?.nombre).toBe('Beto');
+  it('el PIN operativo entra a trabajar, pero no firma', () => {
+    // Como hasta la 0.3.8: sólo `pin` y `pin_acceso` autorizaban.
+    expect(buscar(de(1, 'operativo'))).toBeNull();
   });
 
-  it('un PIN vacío no encuentra a quien tiene el campo vacío', () => {
-    // Sin esta guarda, un empleado sin PIN autorizaría con la cadena vacía.
-    const sinPin = { id: 4, nombre: 'Ana', rol: 'Admin', pin: '' };
-    expect(buscar('', [sinPin])).toBeNull();
+  it('una cuenta de `usuarios` no es la ficha de staff con el mismo id', () => {
+    // Los id de las dos tablas se pisan: el 1 de una no es el 1 de la otra.
+    expect(buscar(de(1, 'operativo', 'usuarios'))).toBeNull();
+    expect(buscar(de(1, 'acceso', 'usuarios'))).toBeNull();
+  });
+
+  it('sin persona o sin flag no autoriza a nadie', () => {
+    expect(buscar(null)).toBeNull();
     expect(
-      buscarAutorizador({
-        staff: [sinPin],
-        roles_permisos: roles,
-        pin: '   ',
-        flag: 'autoriza_descuentos',
-      }),
+      buscarAutorizador({ staff: [jefa], roles_permisos: roles, persona: de(1) }),
     ).toBeNull();
-  });
-
-  it('sin flag no autoriza a nadie, ni con el PIN bueno', () => {
-    expect(
-      buscarAutorizador({
-        staff: [jefa],
-        roles_permisos: roles,
-        pin: '112233',
-      }),
-    ).toBeNull();
-  });
-
-  it('un PIN de menos de 4 dígitos ni se compara, aunque coincida', () => {
-    // Antes del 23-nov sólo los descuentos tenían este mínimo; las otras
-    // seis autorizaciones aceptaban cualquier PIN no vacío.
-    const corto = { id: 5, nombre: 'Lu', rol: 'Admin', pin: '123' };
-    expect(buscar('123', [corto])).toBe(null);
   });
 
   it('sin staff no revienta', () => {
-    expect(buscar('112233', [])).toBeNull();
+    expect(buscar(de(1), [])).toBeNull();
     expect(buscarAutorizador({})).toBeNull();
   });
 });

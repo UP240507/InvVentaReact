@@ -671,6 +671,36 @@ export async function abrirCajon({ origen = null } = {}) {
   return pedir('/cajon', { metodo: 'POST', origen });
 }
 
+// ─── DE QUIÉN ES UN PIN (0.3.9) ──────────────────────────────────────────────
+// El teléfono ya no compara el PIN: se lo pregunta a la caja, que guarda la
+// llave y los hashes (`src-tauri/src/hub/pines.rs`). Bifurca Tauri/HTTP como
+// todo el módulo: la caja también autoriza, y lo hace por IPC.
+
+/**
+ * @returns {Promise<{ok:boolean, status?:number, persona?:object|null,
+ *   frenado?:boolean, segundos?:number, error?:string}>}
+ */
+export async function verificarPinEnHub({ pin, elevado = false, origen = null } = {}) {
+  if (enTauri()) {
+    try {
+      return await invocar('hub_verificar_pin', { pin, elevado });
+    } catch (e) {
+      return { ok: false, error: String(e) };
+    }
+  }
+  return pedir('/pin', { metodo: 'POST', cuerpo: { pin, elevado }, origen });
+}
+
+/** Sólo la caja: le pasa al hub la plantilla de PIN completa. */
+export async function cargarPinesEnHub(carga) {
+  if (!enTauri()) return { ok: false, error: 'sólo en la caja' };
+  try {
+    return { ok: true, cuantos: await invocar('hub_cargar_pines', { carga }) };
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
+}
+
 // ─── RESPALDO DE VENTAS (3.4 / 3.5) ─────────────────────────────────────────
 // Segunda copia de lo que este dispositivo encoló para Supabase, guardada en el
 // disco de la caja. El hub NUNCA sube nada: sólo guarda bytes y los devuelve.

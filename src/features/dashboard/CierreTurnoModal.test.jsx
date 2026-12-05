@@ -31,7 +31,9 @@ vi.mock('../../store/useSessionStore', () => ({
   useSessionStore: () => ({ empleadoActivo: { nombre: 'Sairi' } }),
 }));
 vi.mock('../../features/auth/useAuthStore', () => ({
-  useAuthStore: () => ({ user: { nombre: 'Chris' } }),
+  useAuthStore: Object.assign(() => ({ user: { nombre: 'Chris' } }), {
+    getState: () => ({ user: { nombre: 'Chris' } }),
+  }),
 }));
 // El pulso del cajón se controla desde la prueba.
 vi.mock('../../lib/Hub', () => ({
