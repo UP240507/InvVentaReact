@@ -11,6 +11,7 @@ import { useAppStore } from './store/useAppStore';
 import { useAuthStore } from './features/auth/useAuthStore';
 import { useSessionStore } from './store/useSessionStore';
 import { useNetworkListener } from './hooks/useNetworkListener';
+import { usePlantillaDePines } from './hooks/usePlantillaDePines';
 import { usePermisos } from './hooks/usePermisos';
 import { derivarPlan } from './hooks/usePlan';
 import { capturarTokenDeUrl, avisarAppLista, enTauri } from './lib/Hub';
@@ -139,6 +140,8 @@ function RootRedirect() {
 
 export default function App() {
   useNetworkListener();
+  // La caja le pasa al hub la plantilla de PIN (0.3.9). En un teléfono, nada.
+  usePlantillaDePines();
 
   const checkSession = useAuthStore((s) => s.checkSession);
   const authLoading = useAuthStore((s) => s.isLoading);
