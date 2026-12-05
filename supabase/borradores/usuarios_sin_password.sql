@@ -1,0 +1,33 @@
+-- `usuarios` deja de guardar la columna `password` (H24, 0.3.8).
+--
+-- BORRADOR: ver pin_operativo.sql. Se aplica en AZUL con el si de Chris,
+-- antes de compilar.
+--
+-- QUE PASABA (medido en AZUL el 23-nov y otra vez el 05-dic)
+--
+-- `usuarios.password` es un resto de antes de Supabase Auth: 1 de las 5
+-- filas la tiene llena, con forma de bcrypt (no se leyeron valores). El
+-- acceso con correo va por Auth (`auth_id`). Pero la app pide la fila con
+-- `select('*')` y la guarda en el aparato (`invventa-auth-ctx`), y la RLS de
+-- tenant deja leerla a cualquier sesion del local: el hash viajaba a cada
+-- aparato donde entraba ese usuario. No tiene por que estar ahi.
+--
+-- POR QUE SE PUEDE BORRAR (medido el 05-dic, diseno 04-dic §8)
+--
+-- - Nadie la lee ni la escribe: ni la app (0.3.8 ni la 0.3.7 instalada, que
+--   solo pide `select('*')`), ni las funciones del repo, ni las desplegadas
+--   que tocan `usuarios` (registrar-restaurante v6, actualizar-credencial-
+--   empleado v7, crear-empleado-auth v15, login-pin v13).
+-- - En la base no la usa ninguna vista, funcion, politica, disparador ni
+--   indice.
+-- - `select('*')` no se rompe al quitar una columna: deja de traerla. El
+--   cache de cada aparato se rehace sin ella en la siguiente entrada.
+--
+-- `username` se queda: useAuthStore la usa para filas viejas sin `auth_id`.
+--
+-- No se puede deshacer: el hash se pierde. No hace falta, porque la
+-- contrasena de esa cuenta vive en Auth.
+--
+-- Aguanta la segunda pasada: `if exists`.
+
+alter table public.usuarios drop column if exists password;
