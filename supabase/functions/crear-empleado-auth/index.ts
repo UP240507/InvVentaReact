@@ -28,8 +28,10 @@ Deno.serve(async (req) => {
     const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const ANON = Deno.env.get('SUPABASE_ANON_KEY')!;
 
-    // 1. Validar que QUIEN llama está autenticado (su propio JWT). Esta función
-    //    conserva verify-jwt POR DEFECTO (no es pública): solo gestión.
+    // 1. Validar que QUIEN llama está autenticado (su propio JWT). La función
+    //    va con verify_jwt = false (config.toml) y valida ella misma: el JWT
+    //    se comprueba aquí con getUser, y el permiso de gestión en el paso 3.
+    //    Sin sesión válida no pasa de esta línea (H7).
     const authHeader = req.headers.get('Authorization') ?? '';
     const caller = createClient(URL, ANON, {
       global: { headers: { Authorization: authHeader } },
