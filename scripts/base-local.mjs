@@ -20,6 +20,8 @@
  *
  *   1. `supabase/local/esquema_base.sql`, el volcado de la base viva (sólo
  *      esquema, sacado con `supabase db dump`), que ya trae las 47 aplicadas.
+ *      Las que AZUL recibió después (`VOLCADO_HASTA`) se aplican encima, y
+ *      luego los borradores de la versión en curso.
  *   2. El registro de las 47 en `supabase_migrations`, para que
  *      `supabase migration list` vea repo y base alineados.
  *   3. El restaurante, `supabase/seed/plantilla_local.sql` y
@@ -228,12 +230,39 @@ exigir(
   'El esquema base no entró.',
 );
 
-// ── 3b · Los borradores ────────────────────────────────────────────────────
+// ── 3b · Lo que el volcado todavía no trae ─────────────────────────────────
+// El volcado es una foto de AZUL del día en que se sacó (`VOLCADO_HASTA`, la
+// última migración que ya trae). Lo que se aplicó en AZUL después vive en
+// `migrations/` con su sello, y sin esto la base local no lo tendría: la 0.3.8
+// pasó seis borradores a migraciones el 05-dic, y la base local se habría
+// quedado sin recados ni PIN operativo mientras las E2E los piden. Entran aquí,
+// en orden, sobre el esquema base. Al sacar un volcado nuevo, se sube
+// `VOLCADO_HASTA` a la última migración que trae.
+const VOLCADO_HASTA = '20261011011135';
+const MIGRACIONES = path.join(SUPA, 'migrations');
+const migraciones = fs
+  .readdirSync(MIGRACIONES)
+  .filter((f) => /^\d{14}_.+\.sql$/.test(f))
+  .sort();
+const posteriores = migraciones.filter((f) => f.slice(0, 14) > VOLCADO_HASTA);
+if (posteriores.length) {
+  paso(
+    `Aplicando ${posteriores.length} migración(es) posterior(es) al volcado: ${posteriores.join(', ')}`,
+  );
+  for (const f of posteriores) {
+    exigir(
+      psql(leer(MIGRACIONES, f), { unaTransaccion: true }),
+      `La migración ${f} no entró.`,
+    );
+  }
+}
+
+// ── 3c · Los borradores ────────────────────────────────────────────────────
 // Lo que la versión en curso necesita y todavía no está en AZUL: no puede ir en
 // `migrations/`, porque el nombre de una migración lleva el sello con que quedó
 // aplicada y ése no se inventa. Viven en `supabase/borradores/` y entran aquí,
 // sobre el esquema base, en orden alfabético. Al aplicarse en AZUL pasan a
-// `migrations/` con su sello y el volcado nuevo ya los trae.
+// `migrations/` con su sello, y entran por el paso 3b.
 const BORRADORES = path.join(SUPA, 'borradores');
 const borradores = fs.existsSync(BORRADORES)
   ? fs
@@ -252,11 +281,6 @@ if (borradores.length) {
 }
 
 // ── 4 · El registro de las migraciones ─────────────────────────────────────
-const MIGRACIONES = path.join(SUPA, 'migrations');
-const migraciones = fs
-  .readdirSync(MIGRACIONES)
-  .filter((f) => /^\d{14}_.+\.sql$/.test(f))
-  .sort();
 paso(`Registrando las ${migraciones.length} migraciones como aplicadas`);
 const filas = migraciones
   .map((f) => `('${f.slice(0, 14)}', '${f.slice(15, -4).replace(/'/g, "''")}')`)
