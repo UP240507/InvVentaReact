@@ -126,6 +126,8 @@ import { formatoDinero } from '../../lib/Dinero';
 import { autorizar } from '../../api/autorizar';
 import { useAcoplado } from '../../hooks/useAcoplado';
 import AvisoSincronizado from '../../components/AvisoSincronizado';
+import { usePermisos } from '../../hooks/usePermisos';
+import { asignacionesVigentes, puedeTocarMesa, zonaDe } from '../../lib/Zonas';
 
 const CARTA_POS = cartaDeRuta('/pos');
 
@@ -167,6 +169,8 @@ export default function PosScreen() {
     roles_permisos,
     modificadores,
     comandas_activas,
+    asistencias,
+    staff,
   } = useAppStore();
 
   const {
@@ -2228,6 +2232,54 @@ export default function PosScreen() {
     },
     { titulo: 'Cuadro abierto', activo: hayModalAbierto },
   );
+
+  // ── LA MESA DE OTRA ZONA (0.3.8, D7) ──────────────────────────────────────
+  // El mapa ya no deja abrirla, pero `/pos?mesa=` se puede teclear o venir de
+  // un enlace viejo, y aquí se corta. Se decide AL ENTRAR a la mesa y no en
+  // cada pintada: si el gerente le pasa la zona a otro mientras el mesero
+  // captura, lo capturado no se tira; que lo mande y salga. Por eso el «sí»
+  // se recuerda hasta cambiar de mesa (estado derivado, el patrón de React
+  // para ajustar estado cuando cambia una entrada).
+  const { persona: quienOperaPos, cap: capPos } = usePermisos();
+  const turnoAbiertoPos = (turnos || []).find((t) => t.estado === 'abierto');
+  const asignacionesPos = asignacionesVigentes({
+    turnoAbierto: turnoAbiertoPos,
+    configuracion,
+  });
+  const tocableAhora =
+    !isMesa ||
+    puedeTocarMesa({
+      mesa: mesaActual,
+      persona: quienOperaPos,
+      cap: capPos,
+      asignaciones: asignacionesPos,
+      asistencias,
+    });
+  const [mesaAdmitida, setMesaAdmitida] = useState(null);
+  if (isMesa && tocableAhora && mesaAdmitida !== mesaId) {
+    setMesaAdmitida(mesaId);
+  }
+  const mesaAjena = isMesa && !tocableAhora && mesaAdmitida !== mesaId;
+  if (mesaAjena) {
+    const idDueno = asignacionesPos[zonaDe(mesaActual)];
+    const dueno = (staff || []).find((s) => String(s.id) === String(idDueno));
+    return (
+      <div className="h-screen flex items-center justify-center bg-ops-panel-2 p-6 text-ops-ink">
+        <div className="max-w-sm w-full bg-ops-panel border border-ops-border rounded-ui p-6 text-center space-y-4">
+          <p className="text-lg font-black">
+            {mesaActual.nombre} no es de tu zona
+          </p>
+          <p className="text-sm text-ops-muted">
+            Es de {dueno ? dueno.nombre.split(' ')[0] : 'otro mesero'} (
+            {zonaDe(mesaActual)}).
+          </p>
+          <OpsButton onClick={() => navigate('/mesas')}>
+            Volver a mesas
+          </OpsButton>
+        </div>
+      </div>
+    );
+  }
 
   // El rótulo de la hoja del carrito en el teléfono. «Mesa 11» y no «11» a
   // secas; si la mesa ya se llama «Mesa algo», no se repite la palabra.

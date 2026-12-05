@@ -22,6 +22,8 @@ const exigir = (nombre) => {
 export const PIN = {
   cajero: exigir('E2E_PIN_CAJERO'),
   mesero: exigir('E2E_PIN_MESERO'),
+  // El segundo mesero, para «cada mesero, su área» (0.3.8).
+  meseroDos: exigir('E2E_PIN_MESERO_DOS'),
   chef: exigir('E2E_PIN_CHEF'),
   barista: exigir('E2E_PIN_BARISTA'),
   // El Capitán autoriza descuentos y cancelaciones; el Gerente firma el

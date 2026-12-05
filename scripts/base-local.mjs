@@ -403,6 +403,8 @@ fs.writeFileSync(
     `E2E_CODIGO=${CODIGO}`,
     `E2E_PIN_CAJERO=${pin('Cajero')}`,
     `E2E_PIN_MESERO=${pin('Mesero')}`,
+    // El segundo mesero, para «cada mesero, su área» (0.3.8).
+    `E2E_PIN_MESERO_DOS=${empleados.find((e) => e.nombre === 'Mesero Dos')?.pin}`,
     `E2E_PIN_CHEF=${pin('Chef')}`,
     `E2E_PIN_BARISTA=${pin('Barista')}`,
     `E2E_PIN_CAPITAN=${pin('Capitán de Meseros')}`,

@@ -7,6 +7,15 @@ import { useAuthStore } from '../auth/useAuthStore';
 import { calcularVenta } from '../../lib/Fiscal';
 import { puedeTraspasar } from '../../lib/OrdenMesa';
 import {
+  asignacionesVigentes,
+  puedeTocarMesa,
+  pasarZonas,
+  regresarZonas,
+  ordenarPorZonaPropia,
+  zonaDe,
+} from '../../lib/Zonas';
+import { usePermisos } from '../../hooks/usePermisos';
+import {
   estadoDeLineas,
   rondasVivasDeMesa,
   bloqueoDeTraspaso,
@@ -75,9 +84,12 @@ export default function MesasScreen() {
     clientes,
     configuracion,
     comandas_activas,
+    turnos,
+    asistencias,
     showToast,
-    updateConfiguracion,
+    guardarZonasDelTurno,
   } = useAppStore();
+  const { persona, cap, flag } = usePermisos();
   const { enqueueAction } = useSyncStore();
   const navigate = useNavigate();
 
@@ -120,8 +132,36 @@ export default function MesasScreen() {
       preciosIncluyenIva,
     });
 
-  // Mapa zona → mesero asignado (config.asignaciones_zona).
-  const asignacionesZona = configuracion?.asignaciones_zona || {};
+  // Mapa zona → mesero asignado: la del turno abierto (0.3.8), o la de
+  // arranque de Configuración. Ver `lib/Zonas.js`.
+  const turnoAbierto = (turnos || []).find((t) => t.estado === 'abierto');
+  const asignacionesZona = asignacionesVigentes({
+    turnoAbierto,
+    configuracion,
+  });
+  const zonasPrestadas = turnoAbierto?.zonas_prestadas || {};
+
+  // ¿Puede quien opera abrir y comandar esta mesa? El mesero (con
+  // `limita_a_su_zona`) sólo las de sus zonas, las de zonas sin mesero y las
+  // de un mesero que no está trabajando (D7). Los demás, todas.
+  const esTocable = (mesa) =>
+    puedeTocarMesa({
+      mesa,
+      persona,
+      cap,
+      asignaciones: asignacionesZona,
+      asistencias,
+    });
+  const esDeMiZona = (mesa) =>
+    !!persona &&
+    String(asignacionesZona[zonaDe(mesa)] ?? '') === String(persona.id);
+  const avisarAjena = (mesa) => {
+    const dueno = meseroDeZona(zonaDe(mesa));
+    showToast(
+      `${mesa.nombre} es de ${dueno ? dueno.nombre.split(' ')[0] : 'otra zona'} (${zonaDe(mesa)}).`,
+      'info',
+    );
+  };
   const meseroDeZona = (zona) => {
     const id = asignacionesZona[zona];
     if (!id) return null;
@@ -144,9 +184,11 @@ export default function MesasScreen() {
   const mesasLibres = useMemo(
     () =>
       (mesas || []).filter(
-        (m) => m.estado === 'libre' && m.mesa_principal_id == null,
+        (m) =>
+          m.estado === 'libre' && m.mesa_principal_id == null && esTocable(m),
       ),
-    [mesas],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- esTocable lee lo de abajo
+    [mesas, asignacionesZona, asistencias, persona, cap],
   );
 
   const toggleSeleccionJuntar = (id) =>
@@ -244,17 +286,23 @@ export default function MesasScreen() {
       .filter(
         (m) => filtroZona === 'Todas' || (m.zona || 'Sin Área') === filtroZona,
       );
-    if (ordenamiento === 'consumo') {
-      // Mayor consumo actual primero (total de la cuenta abierta).
-      return [...filtradas].sort(
-        (a, b) => (b.orden_actual?.total || 0) - (a.orden_actual?.total || 0),
-      );
-    }
-    // Alfabético natural (Mesa 2 antes que Mesa 10).
-    return [...filtradas].sort((a, b) =>
-      a.nombre.localeCompare(b.nombre, undefined, { numeric: true }),
-    );
-  }, [mesas, filtroZona, ordenamiento]);
+    const ordenadas =
+      ordenamiento === 'consumo'
+        ? // Mayor consumo actual primero (total de la cuenta abierta).
+          [...filtradas].sort(
+            (a, b) =>
+              (b.orden_actual?.total || 0) - (a.orden_actual?.total || 0),
+          )
+        : // Alfabético natural (Mesa 2 antes que Mesa 10).
+          [...filtradas].sort((a, b) =>
+            a.nombre.localeCompare(b.nombre, undefined, { numeric: true }),
+          );
+    // El mesero ve lo suyo arriba (D7, 0.3.8).
+    return cap?.limita_a_su_zona === true
+      ? ordenarPorZonaPropia(ordenadas, esDeMiZona)
+      : ordenadas;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- esDeMiZona lee lo de abajo
+  }, [mesas, filtroZona, ordenamiento, asignacionesZona, persona, cap]);
 
   const metricas = useMemo(
     () => ({
@@ -325,16 +373,69 @@ export default function MesasScreen() {
   };
 
   // ── ASIGNACIÓN DE MESEROS POR ZONA ──────────────────────────────────────
+  // Desde la 0.3.8 se guarda en el turno abierto (D6): ver
+  // `guardarZonasDelTurno`. Sólo para quien tiene `asigna_zonas`.
+  const nombreDe = (id) =>
+    (staff || []).find((s) => String(s.id) === String(id))?.nombre || '—';
   const asignarMeseroAZona = (zona, meseroId) => {
+    if (!flag('asigna_zonas')) return;
     const nuevasAsignaciones = { ...asignacionesZona };
+    const nuevasPrestadas = { ...zonasPrestadas };
     if (!meseroId) delete nuevasAsignaciones[zona];
     else nuevasAsignaciones[zona] = meseroId;
-    // updateConfiguracion ya persiste (optimista + Supabase/cola).
-    updateConfiguracion({
-      ...configuracion,
-      asignaciones_zona: nuevasAsignaciones,
+    // Asignarla a mano la deja de prestar: el nuevo es su mesero.
+    delete nuevasPrestadas[zona];
+    guardarZonasDelTurno({
+      asignaciones: nuevasAsignaciones,
+      prestadas: nuevasPrestadas,
+      usuario: quienActua(),
+      detalle: `${zona}: ${meseroId ? nombreDe(meseroId) : 'sin asignar'}.`,
     });
   };
+
+  // «Diego se va a comer: sus zonas a Juan» (Chris, 04-dic): un toque, y otro
+  // para regresárselas.
+  const [pasarDe, setPasarDe] = useState(null); // id de quien se va
+  const pasarZonasA = (aId) => {
+    const r = pasarZonas({
+      asignaciones: asignacionesZona,
+      prestadas: zonasPrestadas,
+      deId: pasarDe,
+      aId,
+    });
+    setPasarDe(null);
+    if (!r.pasadas.length) return;
+    guardarZonasDelTurno({
+      asignaciones: r.asignaciones,
+      prestadas: r.prestadas,
+      usuario: quienActua(),
+      detalle: `Las zonas de ${nombreDe(pasarDe)} (${r.pasadas.join(', ')}) pasan a ${nombreDe(aId)}.`,
+    });
+    showToast(`${r.pasadas.join(', ')}: ahora con ${nombreDe(aId)}`, 'success');
+  };
+  const regresarZonasA = (duenoId) => {
+    const r = regresarZonas({
+      asignaciones: asignacionesZona,
+      prestadas: zonasPrestadas,
+      duenoId,
+    });
+    if (!r.regresadas.length) return;
+    guardarZonasDelTurno({
+      asignaciones: r.asignaciones,
+      prestadas: r.prestadas,
+      usuario: quienActua(),
+      detalle: `${nombreDe(duenoId)} vuelve: recupera ${r.regresadas.join(', ')}.`,
+    });
+    showToast(
+      `${nombreDe(duenoId)} recupera ${r.regresadas.join(', ')}`,
+      'success',
+    );
+  };
+  // Quién lleva zonas ahora y a quién se le deben regresar.
+  const conZonas = [...new Set(Object.values(asignacionesZona).map(String))];
+  const conZonasPrestadas = [
+    ...new Set(Object.values(zonasPrestadas).map(String)),
+  ];
 
   // ── TRASPASO DE CUENTAS ─────────────────────────────────────────────────
   const abrirModalTraspaso = (mesa) => {
@@ -599,6 +700,7 @@ export default function MesasScreen() {
   const [modalReserva, setModalReserva] = useState(null); // mesa | null
 
   const handleClickMesa = (mesa) => {
+    if (!esTocable(mesa)) return avisarAjena(mesa);
     if (mesa.estado === 'reservada') {
       setModalReserva(mesa);
       return;
@@ -898,12 +1000,14 @@ export default function MesasScreen() {
                 title="Juntar mesas"
                 className="px-3"
               />
-              <OpsButton
-                icono={UserCheck}
-                onClick={() => setModalMeseros(true)}
-                title="Asignar meseros por zona"
-                className="px-3"
-              />
+              {flag('asigna_zonas') && (
+                <OpsButton
+                  icono={UserCheck}
+                  onClick={() => setModalMeseros(true)}
+                  title="Asignar meseros por zona"
+                  className="px-3"
+                />
+              )}
               <OpsButton
                 variante="primario"
                 icono={Plus}
@@ -1044,6 +1148,7 @@ export default function MesasScreen() {
               {mesasFiltradasYOrdenadas.map((mesa) => {
                 const ui = getEstadoUI(mesa.estado);
                 const mesero = meseroDeZona(mesa.zona);
+                const tocable = esTocable(mesa);
                 const sats = satelitesDe(mesa.id);
                 const estaAgrupada = sats.length > 0;
                 const capMostrar = estaAgrupada
@@ -1075,11 +1180,14 @@ export default function MesasScreen() {
                       // px que el pulgar tapa a medias, los toques errados no
                       // son el caso raro.
                       onClick={() => {
+                        // La mesa ajena ni se abre (D7, 0.3.8).
+                        if (!tocable) return avisarAjena(mesa);
                         setMesaSelId(mesa.id);
                         if (acoplado) handleClickMesa(mesa);
                         else setHojaMesa(true);
                       }}
-                      className={`flex-1 flex flex-col bg-ops-panel border-2 rounded-ui-lg p-3 lg:p-4 text-left transition-all hover:-translate-y-1 shadow-sm ${ui.color} ${estaAgrupada ? 'ring-2 ring-ops-ok/40' : ''} ${rondaLista ? 'ring-2 ring-ops-ok shadow-[0_0_20px_rgba(16,185,129,0.25)]' : ''} ${seleccionada ? 'ring-4 ring-ops-accent ring-offset-2 ring-offset-slate-50 dark:ring-offset-ui-obsidiana -translate-y-1' : ''}`}
+                      aria-disabled={!tocable || undefined}
+                      className={`${tocable ? '' : 'opacity-45 grayscale'} flex-1 flex flex-col bg-ops-panel border-2 rounded-ui-lg p-3 lg:p-4 text-left transition-all hover:-translate-y-1 shadow-sm ${ui.color} ${estaAgrupada ? 'ring-2 ring-ops-ok/40' : ''} ${rondaLista ? 'ring-2 ring-ops-ok shadow-[0_0_20px_rgba(16,185,129,0.25)]' : ''} ${seleccionada ? 'ring-4 ring-ops-accent ring-offset-2 ring-offset-slate-50 dark:ring-offset-ui-obsidiana -translate-y-1' : ''}`}
                     >
                       {rondaLista && (
                         <div className="absolute -top-2.5 left-1/2 -translate-x-1/2 z-10">
@@ -1436,6 +1544,7 @@ export default function MesasScreen() {
                       </span>
                     </div>
                     <select
+                      aria-label={`Mesero de ${zona}`}
                       value={asignacionesZona[zona] || ''}
                       onChange={(e) => asignarMeseroAZona(zona, e.target.value)}
                       className="bg-ops-panel border-2 border-ops-field text-ops-ink font-bold px-3 py-2.5 rounded-ui outline-none focus:border-ops-accent text-sm shrink-0"
@@ -1451,6 +1560,62 @@ export default function MesasScreen() {
                 ))
               )}
             </div>
+
+            {/* ── SE VA A COMER (0.3.8) ─────────────────────────────────
+                Un toque le pasa todas sus zonas a otro; al volver, otro
+                toque se las regresa. Sólo con turno abierto: el préstamo es
+                de este turno y no se hereda. */}
+            {turnoAbierto &&
+              (conZonas.length > 0 || conZonasPrestadas.length > 0) && (
+                <div className="pt-4 mt-4 border-t-2 border-ops-border shrink-0 space-y-2">
+                  <p className="text-xs font-black uppercase tracking-widest text-ops-muted">
+                    Se va a comer
+                  </p>
+                  {conZonasPrestadas.map((id) => (
+                    <button
+                      key={`regresar-${id}`}
+                      onClick={() => regresarZonasA(id)}
+                      className="w-full py-2.5 rounded-ui border-2 border-ops-ok/50 text-ops-ok font-black"
+                    >
+                      {nombreDe(id)} volvió: regresarle sus zonas
+                    </button>
+                  ))}
+                  {conZonas.map((id) =>
+                    pasarDe === id ? (
+                      <div key={`pasar-${id}`} className="flex flex-wrap gap-2">
+                        <span className="text-sm font-bold text-ops-ink w-full">
+                          Las zonas de {nombreDe(id)} pasan a:
+                        </span>
+                        {meserosDisponibles
+                          .filter((m) => String(m.id) !== id)
+                          .map((m) => (
+                            <button
+                              key={m.id}
+                              onClick={() => pasarZonasA(m.id)}
+                              className="px-3 py-2 rounded-ui bg-ops-accent text-ops-accent-fg font-black text-sm"
+                            >
+                              {m.nombre}
+                            </button>
+                          ))}
+                        <button
+                          onClick={() => setPasarDe(null)}
+                          className="px-3 py-2 rounded-ui font-bold text-ops-muted text-sm"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        key={`pasar-${id}`}
+                        onClick={() => setPasarDe(id)}
+                        className="w-full py-2.5 rounded-ui border-2 border-ops-border text-ops-ink font-bold"
+                      >
+                        {nombreDe(id)} se va a comer
+                      </button>
+                    ),
+                  )}
+                </div>
+              )}
 
             <div className="pt-6 border-t-2 border-ops-border shrink-0">
               <button
@@ -1506,7 +1671,9 @@ export default function MesasScreen() {
                   {mesas
                     .filter(
                       (m) =>
-                        String(m.id) !== String(modalTraspaso.mesaOrigen?.id),
+                        String(m.id) !== String(modalTraspaso.mesaOrigen?.id) &&
+                        // Ni el mesero traspasa a una mesa ajena (0.3.8).
+                        esTocable(m),
                     )
                     .map((m) => (
                       <option key={m.id} value={m.id}>

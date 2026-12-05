@@ -105,6 +105,12 @@ export const ACCIONES = {
     audita: true,
     deuda: 'Sin motivo escrito (censo §2.2).',
   },
+  // Quién lleva cada zona del turno (0.3.8, §5).
+  ZONAS_REASIGNADAS: {
+    clase: 'administrativa',
+    autoriza: 'flag:asigna_zonas',
+    audita: true,
+  },
   // La caja vuelve a la administración tras el candado del PIN (0.3.8, §3).
   CAJA_DESBLOQUEADA: {
     clase: 'administrativa',

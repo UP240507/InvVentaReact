@@ -5,6 +5,7 @@ import { localDB } from './localDB';
 import { useSyncStore } from './useSyncStore';
 import { siguienteIdUnico, SERIE_AUDITORIA } from '../lib/IdVenta';
 import { mesasAbiertas } from '../lib/Franjas';
+import { asignacionesParaTurnoNuevo } from '../lib/ZonasDelTurno';
 import {
   agregarAviso,
   quitarAviso,
@@ -607,6 +608,35 @@ export const useAppStore = create((set, get) => ({
           });
         },
       )
+      // Las entradas y salidas del reloj (0.3.8): la zona de un mesero sin
+      // entrada abierta la toca cualquiera, y el teléfono de cada mesero
+      // tiene que enterarse cuando el otro checa. Ver `lib/Zonas.js`.
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'asistencias' },
+        (payload) => {
+          if (payload.eventType === 'DELETE') {
+            set((state) => ({
+              asistencias: (state.asistencias || []).filter(
+                (a) => String(a.id) !== String(payload.old?.id),
+              ),
+            }));
+            return;
+          }
+          const fila = payload.new;
+          set((state) => {
+            const lista = state.asistencias || [];
+            const existe = lista.some((a) => String(a.id) === String(fila?.id));
+            return {
+              asistencias: existe
+                ? lista.map((a) =>
+                    String(a.id) === String(fila.id) ? fila : a,
+                  )
+                : [fila, ...lista],
+            };
+          });
+        },
+      )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'mesas' },
@@ -904,9 +934,55 @@ export const useAppStore = create((set, get) => ({
 
   // ─── 7. GESTIÓN DE TURNOS ─────────────────────────────────────────────────
 
+  // Reasignar las zonas del turno abierto (0.3.8). Lo llama Mesas, sólo para
+  // quien tiene `asigna_zonas`. Sin turno abierto cambia el valor de arranque
+  // de Configuración, como antes. Queda en Auditoría.
+  guardarZonasDelTurno: async ({
+    asignaciones,
+    prestadas,
+    usuario,
+    detalle,
+  }) => {
+    const abierto = (get().turnos || []).find((t) => t.estado === 'abierto');
+    if (!abierto) {
+      await get().updateConfiguracion?.({
+        ...get().configuracion,
+        asignaciones_zona: asignaciones,
+      });
+    } else {
+      const actualizado = {
+        ...abierto,
+        asignaciones_zona: asignaciones,
+        zonas_prestadas: prestadas ?? abierto.zonas_prestadas ?? {},
+      };
+      set((state) => ({
+        turnos: (state.turnos || []).map((t) =>
+          String(t.id) === String(abierto.id) ? actualizado : t,
+        ),
+      }));
+      await useSyncStore
+        .getState()
+        .enqueueAction('turnos', 'upsert', actualizado);
+    }
+    get().registrarAuditoria({
+      usuario: usuario || 'Sistema',
+      accion: 'ZONAS_REASIGNADAS',
+      modulo: 'Mesas',
+      nivel: 'info',
+      detalles: detalle || 'Se cambió quién lleva cada zona.',
+    });
+  },
+
   abrirTurno: async (datosApertura) => {
     const restauranteId = useAuthStore.getState().restauranteId;
     const { enqueueAction } = useSyncStore.getState();
+
+    // Quién lleva cada zona hoy (0.3.8): nace con la del último turno, antes
+    // de que el huérfano de abajo cambie de estado. Ver `lib/Zonas.js`.
+    const asignacionesIniciales = asignacionesParaTurnoNuevo({
+      turnos: get().turnos,
+      configuracion: get().configuracion,
+    });
 
     // Cerrar silenciosamente cualquier turno huérfano que siguiera 'abierto'
     // (solo en RAM; no lo sincronizamos para no ensuciar histórico).
@@ -929,6 +1005,8 @@ export const useAppStore = create((set, get) => ({
       // llama no contó: no se guarda `{}` por defecto, porque `{}` significa
       // «conté y no había nada» y eso sería inventar el dato.
       fondo_desglose: datosApertura.fondoDesglose ?? null,
+      asignaciones_zona: asignacionesIniciales,
+      zonas_prestadas: {},
       estado: 'abierto',
       restaurante_id: restauranteId,
     };

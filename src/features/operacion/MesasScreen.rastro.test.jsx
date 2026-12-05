@@ -30,7 +30,13 @@ vi.mock('../../store/useSyncStore', () => {
   return { useSyncStore };
 });
 vi.mock('../../store/useSessionStore', () => {
-  const estado = () => ({ empleadoActivo: h.empleadoActivo });
+  // Desde la 0.3.8 la pantalla pregunta quién opera (`usePermisos`): la sesión
+  // del PIN cuenta si está vigente, y nadie está en modo operativo.
+  const estado = () => ({
+    empleadoActivo: h.empleadoActivo,
+    sesionVigente: () => !!h.empleadoActivo,
+    enModoOperativo: () => false,
+  });
   const useSessionStore = (sel) =>
     typeof sel === 'function' ? sel(estado()) : estado();
   useSessionStore.getState = estado;
