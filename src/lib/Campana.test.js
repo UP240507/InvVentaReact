@@ -2,12 +2,7 @@
 // diseño 04-dic), y el recado conserva su sonido. Se mide con un AudioContext
 // de mentira: cuánto tarda en apagarse el último oscilador.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import {
-  _reiniciar,
-  desbloquear,
-  sonar,
-  sonarRecado,
-} from './Campana';
+import { _reiniciar, desbloquear, sonar, sonarRecado } from './Campana';
 
 let osciladores;
 
