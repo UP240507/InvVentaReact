@@ -237,6 +237,45 @@ export function quienOpera({ empleadoActivo, empleadoVigente, user }) {
   return user || null;
 }
 
+// ─── EL MODO OPERATIVO (0.3.8, el salvavidas) ────────────────────────────────
+// El dueño, el gerente o cualquier cargo administrativo que pueda operar entra
+// con su PIN operativo «a lo que va: a tomar mesas» (D11), sin la
+// administración, pero con las capacidades de su puesto: cobra, autoriza
+// descuentos, abre el cajón y purga según su rol real (F, 03-dic). Así el
+// gerente que mesea autoriza sin cambiar de sesión.
+//
+// Las pantallas son las de un mesero, más el KDS si purga. `exento_turno` se
+// apaga: como un mesero, espera a que abra la caja (y la abre él si su puesto
+// lo deja, desde la misma espera).
+export function capacidadesOperativas(cap) {
+  const base = cap && typeof cap === 'object' ? cap : {};
+  const purga =
+    base.purga_kds === true ||
+    (Array.isArray(base.purga_estaciones) && base.purga_estaciones.length > 0);
+  return {
+    ...base,
+    rutas: ['mesas', 'pos', 'perfil', ...(purga ? ['kds'] : [])],
+    ruta_inicial: '/mesas',
+    gestion: false,
+    elevado: false,
+    admin_config: false,
+    exento_turno: false,
+  };
+}
+
+// ¿Son la misma persona? Un empleado vive en `staff` y el dueño en
+// `usuarios`, y los `id` de las dos tablas se pisan: el 1 de una no es el 1 de
+// la otra. `esEmpleado` dice de qué tabla viene.
+export function esMismaPersona(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  return (
+    a.id != null &&
+    String(a.id) === String(b.id) &&
+    !!a.esEmpleado === !!b.esEmpleado
+  );
+}
+
 // Capacidades de un rol: fila viva (Dexie/fetch) → base quemada → base Mesero.
 export function getCapacidades(rol, rolesPermisos) {
   const fila = Array.isArray(rolesPermisos)

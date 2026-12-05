@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../api/supabase';
 import { olvidarEntrarComoAdmin } from '../../lib/Puerta';
+import { useSessionStore } from '../../store/useSessionStore';
 import MarcaConmutador from './MarcaConmutador';
 import { Store, Delete, Loader2, ArrowRight, Pencil } from 'lucide-react';
 
@@ -89,6 +90,14 @@ export default function LoginEmpleadoScreen({ onSuccess }) {
         return;
       }
 
+      // El salvavidas (0.3.8): si entró con su PIN operativo, este aparato
+      // trabaja en modo operativo hasta cerrar sesión. Si no, se limpia la
+      // marca que pudiera haber dejado otra persona.
+      const operativo = data.modo === 'operativo';
+      useSessionStore
+        .getState()
+        .fijarCuentaOperativa(operativo ? data.empleado : null);
+
       // Recordar el código en este dispositivo SOLO tras un login válido.
       localStorage.setItem(CODE_KEY, codigo);
       setCodigoGuardado(codigo);
@@ -102,7 +111,10 @@ export default function LoginEmpleadoScreen({ onSuccess }) {
         // checador navega a la ruta por rol, y TurnoRoute rebota a /espera si
         // no hay caja abierta. Antes se recargaba a '/' y el checador quedaba
         // huérfano: nadie registraba entrada a menos que navegara a mano.
-        window.location.assign('/checador');
+        // Quien no checa (el dueño, el Admin: D12) va directo a su pantalla.
+        window.location.assign(
+          data.empleado?.checa === false ? '/' : '/checador',
+        );
       }
     } catch (e) {
       setError(`Error inesperado: ${e?.message || e}`);

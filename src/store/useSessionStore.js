@@ -4,6 +4,8 @@ import { useAppStore } from './useAppStore';
 import {
   getRolEfectivo,
   getCapacidades,
+  capacidadesOperativas,
+  esMismaPersona,
   puedeVerRuta,
   tieneFlag,
 } from '../lib/Permisos';
@@ -12,11 +14,18 @@ import {
 // Ya no hay mapas de rutas por NOMBRE de rol aquí: las capacidades viven en
 // roles_permisos.capacidades (editable por tenant, hidratada a Dexie) con
 // fallback a CAPACIDADES_BASE en lib/Permisos.js para la primera sesión.
-const capDe = (empleado) =>
-  getCapacidades(
+//
+// Con el modo operativo (0.3.8) las capacidades de esa persona pasan por
+// `capacidadesOperativas`: ver `enModoOperativo`.
+const capDe = (empleado) => {
+  const cap = getCapacidades(
     getRolEfectivo(empleado),
     useAppStore.getState().roles_permisos,
   );
+  return useSessionStore.getState().enModoOperativo(empleado)
+    ? capacidadesOperativas(cap)
+    : cap;
+};
 
 // Supabase manda a veces la hora sin zona; es UTC. Es la regla de `parseUTC`
 // (useAppStore), repetida aquí porque este almacén no debe depender de las
@@ -55,13 +64,50 @@ export const useSessionStore = create(
       // Se persiste: recargar la caja no puede ser la forma de quitarlo.
       cajaBloqueada: false,
 
-      abrirSesionEmpleado: (empleado, { aparatoAjeno = false } = {}) => {
+      // ── EL MODO OPERATIVO (0.3.8, el salvavidas) ─────────────────────────
+      // Quien entra con su PIN operativo trabaja con las pantallas de mesero
+      // y las capacidades de su puesto (`capacidadesOperativas`). Se entra de
+      // dos maneras, y cada una tiene su marca:
+      //
+      //  · `modoOperativo`: la sesión del PIN de ESTE momento entró con el PIN
+      //    operativo, en el checador de un aparato (la caja). Se va con ella.
+      //  · `cuentaOperativa`: el aparato entero entró con el PIN operativo de
+      //    su dueño, en la pantalla de acceso (su teléfono). Es la cuenta del
+      //    aparato, así que dura hasta cerrar sesión: aunque en su teléfono
+      //    cheque con su PIN de siempre, sigue en modo operativo.
+      modoOperativo: false,
+      cuentaOperativa: null,
+
+      enModoOperativo: (persona) => {
+        if (!persona) return false;
+        const { modoOperativo, empleadoActivo, cuentaOperativa } = get();
+        return (
+          (modoOperativo && esMismaPersona(persona, empleadoActivo)) ||
+          esMismaPersona(persona, cuentaOperativa)
+        );
+      },
+
+      fijarCuentaOperativa: (cuenta) =>
+        set({
+          cuentaOperativa: cuenta
+            ? { id: cuenta.id, esEmpleado: !!cuenta.esEmpleado }
+            : null,
+        }),
+
+      abrirSesionEmpleado: (
+        empleado,
+        { aparatoAjeno = false, operativo = false } = {},
+      ) => {
         const turnos = useAppStore.getState().turnos || [];
         const abierto = turnos.find((t) => t.estado === 'abierto');
         set({
-          empleadoActivo: empleado,
+          // El checador sólo encuentra gente de `staff`: se marca, para que
+          // `esMismaPersona` no la confunda con la fila de `usuarios` del
+          // mismo número.
+          empleadoActivo: empleado ? { ...empleado, esEmpleado: true } : null,
           horaEntrada: new Date().toISOString(),
           turnoId: abierto?.id ?? null,
+          modoOperativo: !!operativo,
           ...(aparatoAjeno ? { cajaBloqueada: true } : {}),
         });
       },
@@ -69,7 +115,12 @@ export const useSessionStore = create(
       desbloquearCaja: () => set({ cajaBloqueada: false }),
 
       cerrarSesionEmpleado: () => {
-        set({ empleadoActivo: null, horaEntrada: null, turnoId: null });
+        set({
+          empleadoActivo: null,
+          horaEntrada: null,
+          turnoId: null,
+          modoOperativo: false,
+        });
       },
 
       // ── LA SESIÓN CADUCA AL CERRAR EL TURNO ─────────────────────────────
@@ -160,6 +211,8 @@ export const useSessionStore = create(
         // la sesión y volvería a durar para siempre.
         turnoId: state.turnoId,
         cajaBloqueada: state.cajaBloqueada,
+        modoOperativo: state.modoOperativo,
+        cuentaOperativa: state.cuentaOperativa,
       }),
     },
   ),

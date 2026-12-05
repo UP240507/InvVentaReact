@@ -6,7 +6,12 @@ import { useCierreConEscape } from '../../hooks/useCierreConEscape';
 import { useSyncStore } from '../../store/useSyncStore';
 import { useSessionStore } from '../../store/useSessionStore';
 import DesbloqueoCaja from './DesbloqueoCaja';
-import { getRolEfectivo, getCapacidades, tieneFlag } from '../../lib/Permisos';
+import {
+  getRolEfectivo,
+  getCapacidades,
+  capacidadesOperativas,
+  tieneFlag,
+} from '../../lib/Permisos';
 import { useAuthStore } from '../auth/useAuthStore'; // FIX 3: sesión raíz (tenant)
 
 import {
@@ -427,9 +432,8 @@ export default function RelojChecadorScreen() {
     }
 
     if (empleadoActivo) {
-      const ruta =
-        capDeRol(getRolEfectivo(empleadoActivo)).ruta_inicial || '/dashboard';
-      navigate(ruta);
+      // La sesión sabe si es operativa (0.3.8); el rol a secas no.
+      navigate(useSessionStore.getState().getRutaInicial());
       return;
     }
 
@@ -475,12 +479,18 @@ export default function RelojChecadorScreen() {
         return;
       }
 
+      // El PIN operativo (0.3.8) también abre: el gerente o el Admin que va
+      // a meserear pone el suyo y trabaja en modo operativo. La base no deja
+      // que coincida con el PIN de nadie, así que no hay ambigüedad.
+      const coincide = (v) => {
+        const t = String(v).trim();
+        return t === pinIngresadoStr && t !== 'null' && t !== 'undefined';
+      };
       const empleado = staff.find((s) => {
-        const p1 = String(s.pin).trim();
-        const p2 = String(s.pin_acceso).trim();
         const tieneElPin =
-          (p1 === pinIngresadoStr && p1 !== 'null' && p1 !== 'undefined') ||
-          (p2 === pinIngresadoStr && p2 !== 'null' && p2 !== 'undefined');
+          coincide(s.pin) ||
+          coincide(s.pin_acceso) ||
+          coincide(s.pin_operativo);
         const estaActivo =
           s.activo !== false && s.activo !== 'false' && s.activo !== 0;
         return tieneElPin && estaActivo;
@@ -542,25 +552,18 @@ export default function RelojChecadorScreen() {
 
       // ── ENTRADA ──────────────────────────────────────────────────────────────
       if (tipoMovimiento === 'Entrada') {
-        if (turnoActivoEmpleado) {
-          mostrarFeedback(
-            'error',
-            `Ya tienes entrada registrada a las ${new Date(
-              turnoActivoEmpleado.fecha_hora,
-            ).toLocaleTimeString('es-MX', {
-              hour: '2-digit',
-              minute: '2-digit',
-            })}.`,
-          );
-          setPin('');
-          return;
-        }
-
+        // Entró con su PIN operativo (0.3.8): trabaja como mesero, con las
+        // capacidades de su puesto. Ver `capacidadesOperativas`.
+        const porPinOperativo =
+          coincide(empleado.pin_operativo) &&
+          !coincide(empleado.pin) &&
+          !coincide(empleado.pin_acceso);
         const rolSistema = getRolEfectivo(empleado);
-        const rolNecesitaTurno = !tieneFlag(
-          capDeRol(rolSistema),
-          'exento_turno',
-        );
+        const capRol = capDeRol(rolSistema);
+        const capEntrada = porPinOperativo
+          ? capacidadesOperativas(capRol)
+          : capRol;
+        const rolNecesitaTurno = !tieneFlag(capEntrada, 'exento_turno');
 
         if (rolNecesitaTurno && !turnoAbierto) {
           mostrarFeedback(
@@ -573,13 +576,25 @@ export default function RelojChecadorScreen() {
           return;
         }
 
-        escribirMarca({
-          tipo: 'entrada',
-          empleadoId: empleado.id,
-          nombre: empleado.nombre,
-          restauranteId,
-          fechaHora: new Date().toISOString(),
-        });
+        // ── QUIEN YA TENÍA ENTRADA VUELVE A ENTRAR, SIN OTRA MARCA ──────────
+        // Antes esto era un error («Ya tienes entrada registrada») y no abría
+        // sesión. Con «Cambiar de persona» en la caja (0.3.8) el cajero que se
+        // hace a un lado vuelve con su PIN a media jornada: no es otra
+        // entrada, es la misma, y tiene que poder seguir.
+        //
+        // Y quien no checa (el Admin y el dueño, D12: `checa` en false) entra
+        // sin marca. Ausente cuenta como que sí checa: así trabajaba todo el
+        // mundo antes de la 0.3.8, y un local sin el relleno no deja de checar.
+        const checa = capRol?.checa !== false;
+        if (!turnoActivoEmpleado && checa) {
+          escribirMarca({
+            tipo: 'entrada',
+            empleadoId: empleado.id,
+            nombre: empleado.nombre,
+            restauranteId,
+            fechaHora: new Date().toISOString(),
+          });
+        }
 
         // En la caja (la cuenta del aparato es otra persona, el dueño) el PIN
         // deja el candado puesto para cuando esta sesión acabe.
@@ -587,11 +602,24 @@ export default function RelojChecadorScreen() {
         const aparatoAjeno =
           !!cuenta &&
           !(cuenta.esEmpleado && String(cuenta.id) === String(empleado.id));
-        abrirSesionEmpleado(empleado, { aparatoAjeno });
+        abrirSesionEmpleado(empleado, {
+          aparatoAjeno,
+          operativo: porPinOperativo,
+        });
 
+        const horaDeEntrada = turnoActivoEmpleado
+          ? new Date(turnoActivoEmpleado.fecha_hora).toLocaleTimeString(
+              'es-MX',
+              { hour: '2-digit', minute: '2-digit' },
+            )
+          : null;
         mostrarFeedback(
           'success',
-          '¡Entrada registrada! Buen turno.',
+          horaDeEntrada
+            ? `Tu entrada sigue desde las ${horaDeEntrada}. Adelante.`
+            : checa
+              ? '¡Entrada registrada! Buen turno.'
+              : 'Adelante. Tu puesto no checa.',
           empleado.nombre,
           rolSistema,
         );
@@ -601,9 +629,11 @@ export default function RelojChecadorScreen() {
           if (!useAuthStore.getState().user) {
             navigate('/login', { replace: true });
           } else {
-            const ruta =
-              capDeRol(getRolEfectivo(empleado)).ruta_inicial || '/mesas';
-            navigate(ruta, { replace: true });
+            // La ruta la dice la sesión recién abierta, que ya sabe si es
+            // operativa: no el rol a secas.
+            navigate(useSessionStore.getState().getRutaInicial(), {
+              replace: true,
+            });
           }
         }, 2000);
 

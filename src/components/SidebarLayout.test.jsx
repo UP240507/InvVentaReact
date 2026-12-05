@@ -37,6 +37,7 @@ vi.mock('../store/useSessionStore', () => ({
   useSessionStore: almacen({
     empleadoActivo: null,
     sesionVigente: () => false,
+    enModoOperativo: () => false,
   }),
 }));
 vi.mock('../store/useSyncStore', () => ({

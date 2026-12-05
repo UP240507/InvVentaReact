@@ -66,6 +66,14 @@ test('el cajero que checa en la caja del dueño ve sólo lo suyo', async ({
     await caja.page.goto('/dashboard');
     await caja.page.waitForURL(/\/checador/, { timeout: 10_000 });
 
+    // El cajero vuelve con su PIN a media jornada: no es otra entrada, y
+    // entra. Hasta la 0.3.7 el checador decía «Ya tienes entrada registrada»
+    // y no lo dejaba pasar.
+    await checarEntrada(caja.page, PIN.cajero);
+    await caja.page.waitForURL(/\/mesas/, { timeout: 15_000 });
+    await caja.page.getByRole('button', { name: 'Cambiar de persona' }).click();
+    await caja.page.waitForURL(/\/checador/, { timeout: 10_000 });
+
     // «Administración» no se abre con el PIN del cajero, sí con el del
     // gerente.
     const campo = caja.page.getByLabel('PIN o contraseña');

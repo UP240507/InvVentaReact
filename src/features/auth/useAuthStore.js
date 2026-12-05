@@ -85,10 +85,20 @@ const fijarTokenRealtime = (session) => {
 const sincronizarEmpleadoActivo = async (esEmpleado, userObj) => {
   try {
     const { useSessionStore } = await import('../../store/useSessionStore');
-    if (esEmpleado && userObj) {
-      const empleadoCtx = { ...userObj };
+    // El dueño que entró a su teléfono con su PIN operativo (0.3.8) trabaja
+    // como un empleado más: sin esto no habría sesión de empleado que guardar
+    // y las guardas lo mandarían al checador, que el dueño no usa (no checa).
+    const operaComoEmpleado =
+      !!userObj &&
+      useSessionStore
+        .getState()
+        .enModoOperativo({ ...userObj, esEmpleado: !!esEmpleado });
+    if ((esEmpleado || operaComoEmpleado) && userObj) {
+      const empleadoCtx = { ...userObj, esEmpleado: !!esEmpleado };
       delete empleadoCtx.pin;
       delete empleadoCtx.pin_acceso;
+      delete empleadoCtx.pin_operativo;
+      delete empleadoCtx.password;
       useSessionStore.setState({ empleadoActivo: empleadoCtx });
     } else {
       // La cuenta del aparato no es de un empleado: es la caja, con la sesión
@@ -305,6 +315,7 @@ export const useAuthStore = create((set, get) => ({
       const { useSessionStore } = await import('../../store/useSessionStore');
       useSessionStore.getState().cerrarSesionEmpleado();
       useSessionStore.getState().desbloquearCaja();
+      useSessionStore.getState().fijarCuentaOperativa(null);
     } catch {
       /* noop */
     }

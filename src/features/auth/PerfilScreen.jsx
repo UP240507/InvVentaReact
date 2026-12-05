@@ -12,7 +12,13 @@ import { useSessionStore } from '../../store/useSessionStore';
 import { useSyncStore } from '../../store/useSyncStore';
 import { useCierreConEscape } from '../../hooks/useCierreConEscape';
 import { supabase } from '../../api/supabase';
-import { getCapacidades, tieneFlag } from '../../lib/Permisos';
+import {
+  getCapacidades,
+  getRolEfectivo,
+  esMismaPersona,
+  tieneFlag,
+} from '../../lib/Permisos';
+import PinOperativo from './PinOperativo';
 import {
   User,
   Mail,
@@ -82,6 +88,23 @@ export default function PerfilScreen() {
   );
 
   const email = filaStaff?.email || user?.email || '—';
+
+  // El PIN operativo es de la cuenta del aparato (staff o usuarios) y sólo lo
+  // ve ella: con un PIN ajeno puesto, Mi perfil es de esa otra persona.
+  const cuentaElevadaAqui =
+    !!user &&
+    tieneFlag(
+      getCapacidades(getRolEfectivo(user), roles_permisos),
+      'elevado',
+    ) &&
+    (!empleadoActivo || esMismaPersona(empleadoActivo, user));
+  const [pinOperativoActivo, setPinOperativoActivo] = useState(
+    () =>
+      !!(user?.esEmpleado
+        ? (staff || []).find((f) => String(f.id) === String(user.id))
+            ?.pin_operativo
+        : user?.pin_operativo),
+  );
   const [telefono, setTelefono] = useState(filaStaff?.telefono || '');
 
   // ── Código del restaurante (Fase 1.6) — solo sesión de gestión ────────────
@@ -456,6 +479,17 @@ export default function PerfilScreen() {
                   Admin en la pantalla de Staff.
                 </p>
               </div>
+            )}
+
+            {/* El salvavidas (0.3.8): sólo la cuenta del aparato, si entra
+                con contraseña, y sólo si es ella quien está aquí (no el
+                cajero que puso su PIN en la caja). */}
+            {cuentaElevadaAqui && (
+              <PinOperativo
+                persona={user}
+                activo={pinOperativoActivo}
+                onGuardado={setPinOperativoActivo}
+              />
             )}
 
             {/* ── EN ESTE APARATO: las confirmaciones (0.3.5, H30) ──────────
