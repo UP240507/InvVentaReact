@@ -223,13 +223,16 @@ Deno.serve(async (req) => {
     if (errUpsert) {
       // ROLLBACK: borrar la cuenta recién creada para no dejar huérfano de Auth.
       await admin.auth.admin.deleteUser(authId).catch(() => {});
-      const dupPin = /uq_staff_restaurante_pin|duplicate key|23505/i.test(
-        errUpsert.message,
-      );
+      // El PIN es único por local (`uq_staff_restaurante_pin`). Hasta la
+      // 0.3.8 también lo era entre todos los locales (`staff_pin_unique`), y
+      // este mensaje le decía a un dueño que el PIN «ya estaba en uso» aunque
+      // lo usara otro restaurante (H27). Se reconoce sólo el índice del local:
+      // otro duplicado no es un PIN repetido y se dice tal cual.
+      const dupPin = /uq_staff_restaurante_pin/i.test(errUpsert.message);
       return json(
         {
           error: dupPin
-            ? 'Ese PIN ya está en uso por otro empleado.'
+            ? 'Ese PIN ya lo usa otro empleado del local. Elige otro.'
             : `No se pudo guardar el empleado: ${errUpsert.message}`,
         },
         400,
