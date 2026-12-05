@@ -95,7 +95,6 @@ export const CAPACIDADES_BASE = {
       'empleados',
       'asistencias',
       'nominas',
-      'permisos',
       'clientes',
       'reportes',
       'facturas',

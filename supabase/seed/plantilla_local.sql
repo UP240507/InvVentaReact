@@ -35,6 +35,11 @@ begin;
 --
 -- La ultima linea de cada rol son los flags de la 0.3.8 (diseno 04-dic, §2),
 -- con los valores que reparte la migracion `roles_capacidades_0_3_8`.
+--
+-- Desde la 0.3.9 una ruta que guarda algo exige la capacidad que la RLS pide
+-- para su tabla (Permisos: `admin_config`; Empleados, Nominas y Auditoria:
+-- `gestion`). Por eso el Gerente no trae Permisos y el Capitan no trae
+-- Empleados ni Permisos: las verian sin poder guardar.
 
 insert into public.roles_permisos (restaurante_id, rol, capacidades) values
 (:rid, 'Admin', '{
@@ -48,7 +53,7 @@ insert into public.roles_permisos (restaurante_id, rol, capacidades) values
 (:rid, 'Gerente', '{
   "rutas": ["dashboard","mesas","pos","kds","propinas","ingredientes","compras",
             "recepcion","mermas","proveedores","empleados","asistencias",
-            "nominas","permisos","clientes","reportes","facturas",
+            "nominas","clientes","reportes","facturas",
             "zonas-produccion","auditoria","configuracion","perfil","mi-plan"],
   "ruta_inicial": "/dashboard",
   "elevado": true, "gestion": true, "abre_caja": true, "es_sistema": false,
@@ -58,8 +63,8 @@ insert into public.roles_permisos (restaurante_id, rol, capacidades) values
   "recibe_recados_escalados": true, "purga_estaciones": ["Barra"], "checa": true }'::jsonb),
 
 (:rid, 'Capitán de Meseros', '{
-  "rutas": ["dashboard","mesas","pos","propinas","empleados","asistencias",
-            "permisos","configuracion","perfil"],
+  "rutas": ["dashboard","mesas","pos","propinas","asistencias",
+            "configuracion","perfil"],
   "ruta_inicial": "/dashboard",
   "elevado": false, "gestion": false, "abre_caja": true, "es_sistema": false,
   "admin_config": false, "exento_turno": true, "exento_jornada": true,
