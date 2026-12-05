@@ -1,5 +1,10 @@
 import { create } from 'zustand';
 import { supabase } from '../../api/supabase';
+import {
+  COLUMNAS_STAFF,
+  COLUMNAS_USUARIOS,
+  sinPin,
+} from '../../lib/Columnas';
 
 // D1: cache del contexto de sesión para arranque/refresh sin red.
 // Es data del propio dispositivo (no secretos). Permite que un parpadeo de
@@ -14,7 +19,10 @@ const guardarCacheCtx = (ctx) => {
 };
 const leerCacheCtx = () => {
   try {
-    return JSON.parse(localStorage.getItem(AUTH_CACHE_KEY) || 'null');
+    const ctx = JSON.parse(localStorage.getItem(AUTH_CACHE_KEY) || 'null');
+    // La 0.3.8 guardaba aquí la fila entera, con sus PIN (0.3.9: ya no).
+    if (ctx?.user) ctx.user = sinPin(ctx.user);
+    return ctx;
   } catch {
     return null;
   }
@@ -393,7 +401,7 @@ export const useAuthStore = create((set, get) => ({
         let { data: u, error: uErr } = await conTimeout(
           supabase
             .from('usuarios')
-            .select('*')
+            .select(COLUMNAS_USUARIOS)
             .eq('auth_id', authId)
             .maybeSingle(),
         );
@@ -403,7 +411,7 @@ export const useAuthStore = create((set, get) => ({
           const { data: uByName } = await conTimeout(
             supabase
               .from('usuarios')
-              .select('*')
+              .select(COLUMNAS_USUARIOS)
               .ilike('username', emailPrefix)
               .maybeSingle(),
           );
@@ -414,7 +422,7 @@ export const useAuthStore = create((set, get) => ({
           const { data: s, error: sErr } = await conTimeout(
             supabase
               .from('staff')
-              .select('*')
+              .select(COLUMNAS_STAFF)
               .eq('auth_id', authId)
               .maybeSingle(),
           );

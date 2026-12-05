@@ -6,6 +6,7 @@ import { useSyncStore } from './useSyncStore';
 import { siguienteIdUnico, SERIE_AUDITORIA } from '../lib/IdVenta';
 import { mesasAbiertas } from '../lib/Franjas';
 import { asignacionesParaTurnoNuevo } from '../lib/ZonasDelTurno';
+import { COLUMNAS_STAFF, COLUMNAS_USUARIOS, sinPin } from '../lib/Columnas';
 import {
   agregarAviso,
   quitarAviso,
@@ -156,7 +157,9 @@ export const useAppStore = create((set, get) => ({
           ordenesCompra: await localDB.ordenes_compra.toArray(),
           facturas: await localDB.facturas.toArray(),
           modificadores: await localDB.modificadores.toArray(),
-          staff: await localDB.staff.toArray(),
+          // Lo que guardó la 0.3.8 trae los PIN: no pasan a memoria. En la
+          // siguiente carga con red, `bulkPut` reemplaza las filas sin ellos.
+          staff: (await localDB.staff.toArray()).map(sinPin),
           nominas: await localDB.nominas.toArray(),
           gastos: await localDB.gastos.toArray(),
           categorias_gasto: await localDB.categorias_gasto.toArray(),
@@ -264,7 +267,7 @@ export const useAppStore = create((set, get) => ({
             .eq('restaurante_id', restauranteId),
           supabase
             .from('usuarios')
-            .select('*')
+            .select(COLUMNAS_USUARIOS)
             .eq('restaurante_id', restauranteId),
           supabase
             .from('movimientos')
@@ -289,9 +292,10 @@ export const useAppStore = create((set, get) => ({
             .from('modificadores')
             .select('*')
             .eq('restaurante_id', restauranteId),
+          // Sin PIN (0.3.9): ver `lib/Columnas.js`.
           supabase
             .from('staff')
-            .select('*')
+            .select(COLUMNAS_STAFF)
             .eq('restaurante_id', restauranteId),
           supabase
             .from('nominas')
