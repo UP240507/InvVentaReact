@@ -66,6 +66,12 @@ tokio = { version = "1", features = [
 ] }
 tower-http = { version = "0.6", features = ["fs", "cors"] }
 
+# El PIN fuera de los telefonos (0.3.9). La caja dice de quien es un PIN con
+# el mismo HMAC-SHA256 que la base (`hash_pin`). RustCrypto, sin nada del
+# sistema: se prueba en Linux con scripts/pruebas-rust.sh.
+hmac = "0.12"
+sha2 = "0.10"
+
 [target.'cfg(windows)'.dependencies]
 # Impresión RAW por el spooler de Windows. Es la vía correcta para una térmica
 # USB genérica: Windows la instala como impresora, no como puerto serie, así

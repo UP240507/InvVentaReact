@@ -92,6 +92,36 @@ fn hub_abrir_cajon(estado: tauri::State<'_, EstadoApp>) -> Result<(), String> {
         .map_err(|e| format!("no se pudo abrir el cajón: {e}"))
 }
 
+/// La ventana de la caja le pasa al hub la llave y los hashes de PIN (0.3.9).
+/// Sólo ella los puede leer: corre con la sesión del dueño.
+#[tauri::command]
+fn hub_cargar_pines(
+    estado: tauri::State<'_, EstadoApp>,
+    carga: hub::pines::Carga,
+) -> Result<usize, String> {
+    let hub = estado.hub.as_ref().ok_or("el hub no está activo")?;
+    hub.estado.pines.cargar(&carga)
+}
+
+/// La caja también pregunta por IPC, con el mismo freno que un teléfono.
+#[tauri::command]
+fn hub_verificar_pin(
+    estado: tauri::State<'_, EstadoApp>,
+    pin: String,
+    elevado: bool,
+) -> Result<serde_json::Value, String> {
+    let hub = estado.hub.as_ref().ok_or("el hub no está activo")?;
+    let (codigo, cuerpo) = hub::servidor::respuesta_de_pin(hub.estado.pines.verificar(
+        hub::respaldo::CAJA,
+        &pin,
+        elevado,
+        hub::servidor::ahora_ms(),
+    ));
+    let mut v = cuerpo.0;
+    v["status"] = serde_json::json!(codigo.as_u16());
+    Ok(v)
+}
+
 /// Deja en la caja una copia de lo que esta ventana acaba de encolar.
 ///
 /// ── POR QUÉ EXISTEN ESTOS TRES COMANDOS Y NO SÓLO LAS RUTAS HTTP ────────────
@@ -353,6 +383,8 @@ pub fn run() {
             hub_respaldar,
             hub_confirmar_respaldo,
             hub_respaldo_pendientes,
+            hub_cargar_pines,
+            hub_verificar_pin,
             app_lista,
         ])
         .setup(|app| {

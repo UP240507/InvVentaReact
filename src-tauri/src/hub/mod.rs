@@ -13,6 +13,7 @@
 //!   transporte — por dónde salen esos bytes (USB, red, simulador)
 //!   cola        — reintentos y persistencia; el cobro nunca se bloquea
 //!   dispositivos— quién está emparejado y con qué token propio
+//!   pines       — de quién es un PIN, sin que el teléfono lo sepa (0.3.9)
 //!   servidor    — rutas HTTP y servido de la app
 
 pub mod anuncio;
@@ -20,6 +21,7 @@ pub mod cola;
 pub mod dispositivos;
 pub mod documento;
 pub mod escpos;
+pub mod pines;
 pub mod respaldo;
 pub mod servidor;
 pub mod transporte;
@@ -150,6 +152,9 @@ pub fn arrancar(
         respaldo: Respaldo::nuevo(carpeta_datos.join("respaldo-ventas.ndjson")),
         token: servidor::token_de_arranque(),
         dispositivos: Registro::nuevo(carpeta_datos.join("dispositivos.json")),
+        // La plantilla de PIN se guarda junto a lo demás de esta caja: la tiene
+        // que tener aunque arranque sin red (0.3.9).
+        pines: pines::Pines::nuevo(Some(carpeta_datos.join("pines.json"))),
         puerto: puerto_real,
         ip_lan: servidor::ip_lan(),
         // Se rellena abajo, sólo si el anuncio mDNS llega a salir.

@@ -61,7 +61,11 @@ fi
 # vive una garantía que conviene poder comprobar en cada cambio y no sólo en
 # Windows: **la caja no está en ese registro**, así que vaciarlo no puede
 # dejarla sin administrar su propio hub.
-MODULOS=(documento escpos respaldo dispositivos)
+#
+# `pines` entra el 05-dic (0.3.9): dice de quién es un PIN que tecleó alguien
+# en un teléfono, y frena a quien prueba. Su hash tiene que dar lo mismo que
+# `hash_pin` en la base, y eso sólo lo comprueba aquí una prueba.
+MODULOS=(documento escpos respaldo dispositivos pines)
 
 for m in "${MODULOS[@]}"; do
   if [[ ! -f "$ORIGEN/$m.rs" ]]; then
@@ -83,6 +87,8 @@ publish = false
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+hmac = "0.12"
+sha2 = "0.10"
 EOF
 
 {

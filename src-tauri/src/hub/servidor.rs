@@ -50,6 +50,8 @@ pub struct EstadoHub {
     /// acceso permanente.
     pub token: String,
     pub dispositivos: Registro,
+    /// De quién es un PIN (0.3.9). Ver `pines.rs`.
+    pub pines: crate::hub::pines::Pines,
     pub puerto: u16,
     pub ip_lan: Option<IpAddr>,
     /// `http://invventa-caja.local:3000`, y **sólo si el anuncio mDNS salió**.
@@ -375,6 +377,62 @@ async fn abrir_cajon(
 }
 
 #[derive(serde::Deserialize)]
+struct PeticionPin {
+    #[serde(default)]
+    pin: String,
+    /// La sesión del teléfono es de un puesto alto: el freno dura 30 s y no
+    /// 60. Lo dice el teléfono y no se comprueba: mentir sólo le acorta la
+    /// espera a sí mismo, de un minuto a medio.
+    #[serde(default)]
+    elevado: bool,
+}
+
+/// ¿De quién es este PIN? (0.3.9). Sólo para un dispositivo EMPAREJADO: el
+/// token de emparejamiento va en el QR de la pared, y con él cualquiera de la
+/// red podría preguntar. Contesta la persona o nadie; nunca la lista.
+async fn verificar_pin(
+    State(estado): State<Arc<EstadoHub>>,
+    headers: HeaderMap,
+    Json(p): Json<PeticionPin>,
+) -> impl IntoResponse {
+    let t = token_de(&headers);
+    if t.is_empty() || !estado.dispositivos.validar(t) {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "ok": false, "error": "token inválido o ausente" })),
+        );
+    }
+    respuesta_de_pin(estado.pines.verificar(t, &p.pin, p.elevado, ahora_ms()))
+}
+
+pub fn ahora_ms() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0)
+}
+
+/// El veredicto en HTTP. 200 con `persona: null` cuando no es de nadie: un
+/// PIN equivocado es un caso normal, no un error.
+pub fn respuesta_de_pin(
+    v: crate::hub::pines::Veredicto,
+) -> (StatusCode, Json<serde_json::Value>) {
+    use crate::hub::pines::Veredicto;
+    match v {
+        Veredicto::Es(p) => (StatusCode::OK, Json(json!({ "ok": true, "persona": p }))),
+        Veredicto::Nadie => (StatusCode::OK, Json(json!({ "ok": true, "persona": null }))),
+        Veredicto::Frenado(s) => (
+            StatusCode::TOO_MANY_REQUESTS,
+            Json(json!({ "ok": false, "frenado": true, "segundos": s })),
+        ),
+        Veredicto::SinPlantilla => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({ "ok": false, "error": "la caja todavía no tiene la plantilla" })),
+        ),
+    }
+}
+
+#[derive(serde::Deserialize)]
 struct PeticionAncho {
     #[serde(default)]
     ancho: usize,
@@ -618,6 +676,7 @@ pub fn rutas(estado: Arc<EstadoHub>, dir_web: Option<std::path::PathBuf>) -> Rou
         .route("/cola/descartar", post(descartar))
         .route("/impresora/ancho", post(configurar_ancho))
         .route("/cajon", post(abrir_cajon))
+        .route("/pin", post(verificar_pin))
         .route("/respaldo", post(respaldar))
         .route("/respaldo/confirmar", post(confirmar_respaldo))
         .route("/respaldo/pendientes", get(respaldo_pendiente))
@@ -718,6 +777,7 @@ mod tests {
             ),
             token: token.to_string(),
             dispositivos: Registro::nuevo(dir),
+            pines: crate::hub::pines::Pines::nuevo(None),
             puerto: 3000,
             ip_lan: None,
             url_nombre: std::sync::OnceLock::new(),
