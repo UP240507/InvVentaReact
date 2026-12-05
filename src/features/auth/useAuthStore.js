@@ -91,7 +91,19 @@ const sincronizarEmpleadoActivo = async (esEmpleado, userObj) => {
       delete empleadoCtx.pin_acceso;
       useSessionStore.setState({ empleadoActivo: empleadoCtx });
     } else {
-      useSessionStore.getState().cerrarSesionEmpleado();
+      // La cuenta del aparato no es de un empleado: es la caja, con la sesión
+      // del dueño. El PIN que alguien puso ahí se conserva al recargar si es de
+      // este mismo local. Antes se borraba siempre, y daba igual porque la caja
+      // operaba con el menú del dueño; desde la 0.3.8 manda quien puso el PIN
+      // (`quienOpera`), y borrarlo en cada recarga sacaría al cajero a media
+      // venta.
+      const { empleadoActivo } = useSessionStore.getState();
+      const mismoLocal =
+        empleadoActivo &&
+        userObj?.restaurante_id &&
+        String(empleadoActivo.restaurante_id) ===
+          String(userObj.restaurante_id);
+      if (!mismoLocal) useSessionStore.getState().cerrarSesionEmpleado();
     }
   } catch {
     /* noop */
@@ -287,10 +299,12 @@ export const useAuthStore = create((set, get) => ({
     set({ isLoading: true, _expulsando: true }); // silencia el SIGNED_OUT propio
     await supabase.auth.signOut();
     limpiarCacheCtx();
-    // Limpiar también la sesión de empleado (PIN) para no dejar identidad cruzada.
+    // Limpiar también la sesión de empleado (PIN) para no dejar identidad cruzada,
+    // y el candado de la caja: quien vuelva a entrar lo hace con su contraseña.
     try {
       const { useSessionStore } = await import('../../store/useSessionStore');
       useSessionStore.getState().cerrarSesionEmpleado();
+      useSessionStore.getState().desbloquearCaja();
     } catch {
       /* noop */
     }

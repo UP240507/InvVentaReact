@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppStore } from '../../store/useAppStore';
 import { PageShell, PageHeader, Card, Interruptor } from '../../components/ui';
-import { getCapacidades, tieneFlag } from '../../lib/Permisos';
+import { usePermisos } from '../../hooks/usePermisos';
 import { useAuthStore } from '../auth/useAuthStore';
 import { usePlan } from '../../hooks/usePlan';
 import { desdeArchivo, aVistaPrevia } from '../../lib/LogoTermico';
@@ -173,6 +173,7 @@ export default function ConfiguracionScreen() {
     aplicarTemaColor,
   } = useAppStore();
   const { user } = useAuthStore();
+  const { flag: flagOperador } = usePermisos();
 
   const conf = configuracion || {};
   const [tab, setTab] = useState('restaurante');
@@ -243,10 +244,8 @@ export default function ConfiguracionScreen() {
   // Jornada mínima antes de poder checar salida (0 = sin restricción).
   // SOLO la cuenta del dueño (Admin) puede modificarla; Gerente la ve
   // deshabilitada. El candado vive en el checador y en el logout.
-  const esAdminSesion = tieneFlag(
-    getCapacidades(user?.rol || user?.puesto, roles_permisos),
-    'admin_config',
-  );
+  // De quien opera (0.3.8), no del aparato: en la caja la sesión es del dueño.
+  const esAdminSesion = flagOperador('admin_config');
   const [horasJornada, setHorasJornada] = useState(
     Number(conf.horas_jornada) || 0,
   );

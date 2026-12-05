@@ -11,7 +11,7 @@ import { useAppStore } from './store/useAppStore';
 import { useAuthStore } from './features/auth/useAuthStore';
 import { useSessionStore } from './store/useSessionStore';
 import { useNetworkListener } from './hooks/useNetworkListener';
-import { getCapacidades, tieneFlag } from './lib/Permisos';
+import { usePermisos } from './hooks/usePermisos';
 import { derivarPlan } from './hooks/usePlan';
 import { capturarTokenDeUrl, avisarAppLista, enTauri } from './lib/Hub';
 
@@ -86,32 +86,26 @@ function ModuloRoute({ modulo }) {
 }
 
 function EmpleadoRoute() {
-  const { empleadoActivo, sesionVigente, puedeAcceder, getRutaInicial } =
-    useSessionStore();
-  const { user } = useAuthStore();
-  const rolesPermisos = useAppStore((s) => s.roles_permisos);
+  const { getRutaInicial, cajaBloqueada } = useSessionStore();
+  const { persona, porPin, puedeVerRuta, flag } = usePermisos();
   const location = useLocation();
 
-  // Reactividad: al cerrar el turno, los aparatos vuelven al PIN en el momento,
-  // sin esperar a que alguien navegue.
-  useAppStore((s) => s.turnos);
-
-  // (Proyecto L) shell de administración por FLAG, no por nombre de rol
-  const rolAdmin = tieneFlag(
-    getCapacidades(user?.rol, rolesPermisos),
-    'gestion',
-  );
-  if (rolAdmin) return <Outlet />;
-
-  // Sin sesión, o con una que caducó al cerrarse su turno, se vuelve al PIN.
-  // No hace falta limpiar el estado viejo aquí: `/checador` está fuera del
-  // layout —no hay Topbar que enseñe un nombre rancio— y el siguiente PIN lo
-  // pisa entero. Limpiarlo desde el render sería un `setState` en cascada.
-  if (!empleadoActivo || !sesionVigente())
+  // Sin un PIN vigente opera el aparato. Si es de gestión, pasa: es el dueño o
+  // el gerente en su propia sesión. Si no, se vuelve al PIN. No hace falta
+  // limpiar el estado viejo aquí: `/checador` está fuera del layout —no hay
+  // Topbar que enseñe un nombre rancio— y el siguiente PIN lo pisa entero.
+  // Limpiarlo desde el render sería un `setState` en cascada.
+  // Con el candado de la caja puesto (alguien puso su PIN y ya salió), la
+  // gestión del aparato no basta: hay que pedirla en el checador.
+  if (!porPin) {
+    if (persona && flag('gestion') && !cajaBloqueada) return <Outlet />;
     return <Navigate to="/checador" replace />;
+  }
 
-  // Si no tiene permiso, lo mandamos a SU ruta principal, no al perfil general
-  if (!puedeAcceder(location.pathname)) {
+  // Con un PIN vigente manda el rol de quien lo puso, aunque el aparato sea
+  // del dueño (la caja): antes, la gestión del aparato lo dejaba pasar a todo.
+  // Sin permiso, se le manda a SU ruta principal, no al perfil general.
+  if (!puedeVerRuta(location.pathname)) {
     return <Navigate to={getRutaInicial()} replace />;
   }
 
@@ -120,26 +114,23 @@ function EmpleadoRoute() {
 
 function TurnoRoute() {
   const { hayTurnoActivo } = useSessionStore();
-  const { user } = useAuthStore();
-  const rolesPermisos = useAppStore((s) => s.roles_permisos);
+  const { flag } = usePermisos();
 
-  // Reactividad para expulsar meseros en tiempo real si cierran la caja
-  useAppStore((s) => s.turnos);
-
-  if (tieneFlag(getCapacidades(user?.rol, rolesPermisos), 'exento_turno'))
-    return <Outlet />;
+  // Exento o no, lo dice quien opera (ver `quienOpera`): el cajero que puso
+  // su PIN en la caja espera la apertura como en su teléfono, aunque el dueño
+  // del aparato sea exento.
+  if (flag('exento_turno')) return <Outlet />;
   return hayTurnoActivo() ? <Outlet /> : <Navigate to="/espera" replace />;
 }
 
 // Enrutador inteligente para la ruta raíz "/"
 function RootRedirect() {
-  const { user } = useAuthStore();
   const { getRutaInicial } = useSessionStore();
-  const rolesPermisos = useAppStore((s) => s.roles_permisos);
+  const { porPin, cap, flag } = usePermisos();
+  const cajaBloqueada = useSessionStore((st) => st.cajaBloqueada);
 
-  const capUser = getCapacidades(user?.rol, rolesPermisos);
-  if (tieneFlag(capUser, 'gestion')) {
-    return <Navigate to={capUser.ruta_inicial || '/dashboard'} replace />;
+  if (!porPin && flag('gestion') && !cajaBloqueada) {
+    return <Navigate to={cap.ruta_inicial || '/dashboard'} replace />;
   }
   return <Navigate to={getRutaInicial()} replace />;
 }

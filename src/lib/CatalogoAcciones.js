@@ -105,6 +105,12 @@ export const ACCIONES = {
     audita: true,
     deuda: 'Sin motivo escrito (censo §2.2).',
   },
+  // La caja vuelve a la administración tras el candado del PIN (0.3.8, §3).
+  CAJA_DESBLOQUEADA: {
+    clase: 'administrativa',
+    autoriza: 'flag:gestion',
+    audita: true,
+  },
   KDS_DESBLOQUEADO: {
     clase: 'administrativa',
     autoriza: 'flag:gestion',

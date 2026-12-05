@@ -17,9 +17,13 @@ import {
 } from 'lucide-react';
 import { useAppStore } from '../../../store/useAppStore';
 import { useCierreConEscape } from '../../../hooks/useCierreConEscape';
-import { useAuthStore } from '../../auth/useAuthStore';
 import { useSyncStore } from '../../../store/useSyncStore';
-import { getCapacidades, tieneFlag } from '../../../lib/Permisos';
+import {
+  getCapacidades,
+  getRolEfectivo,
+  tieneFlag,
+} from '../../../lib/Permisos';
+import { usePermisos } from '../../../hooks/usePermisos';
 import { importeDeLinea, parteDeCuenta } from '../../../lib/Fiscal';
 import { useAcoplado } from '../../../hooks/useAcoplado';
 import { formatoDinero } from '../../../lib/Dinero';
@@ -112,10 +116,12 @@ export default function ModalCobro({
   const { clientes, upsertCliente, configuracion, roles_permisos } =
     useAppStore();
   const { enqueueAction } = useSyncStore();
-  const { user } = useAuthStore();
+  const { persona: operador } = usePermisos();
   const autorizaDescuento = (rol) =>
     tieneFlag(getCapacidades(rol, roles_permisos), 'autoriza_descuentos');
-  const sesionAutoriza = autorizaDescuento(user?.rol || user?.puesto);
+  // Quien opera, no el aparato (0.3.8): en la caja la sesión es del dueño, y
+  // el cajero que ponía su PIN aplicaba descuentos sin que nadie autorizara.
+  const sesionAutoriza = autorizaDescuento(getRolEfectivo(operador));
 
   const [mostrarDescuento, setMostrarDescuento] = useState(false);
   const [descTipo, setDescTipo] = useState('pct'); // 'pct' | 'monto'
@@ -143,7 +149,7 @@ export default function ModalCobro({
       setDescuentoAplicado({
         tipo: descTipo,
         valor: v,
-        autorizadoPor: user?.nombre || 'Gestión',
+        autorizadoPor: operador?.nombre || 'Gestión',
       });
       setMostrarDescuento(false);
     } else {

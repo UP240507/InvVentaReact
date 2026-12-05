@@ -39,15 +39,34 @@ export const useSessionStore = create(
       // caducidad: ver `sesionVigente`.
       turnoId: null,
 
-      abrirSesionEmpleado: (empleado) => {
+      // ── EL CANDADO DE LA CAJA (0.3.8, diseño 04-dic §3) ──────────────────
+      // En la caja la sesión del aparato es la del dueño. Con las guardas por
+      // quien opera, el cajero que pone su PIN ve lo suyo; pero en cuanto su
+      // sesión termina —«Cambiar de persona», su salida en el checador o el
+      // cierre del turno— operaría otra vez el dueño, con toda la
+      // administración y sin que nadie la pidiera.
+      //
+      // Por eso el primer PIN que se pone en un aparato ajeno lo deja con
+      // candado: al acabar esa sesión la caja se queda en la pantalla del PIN,
+      // y «Administración» pide el PIN o la contraseña de alguien con
+      // `gestion` (Chris, 04-dic). En el teléfono de cada quien no aplica: la
+      // cuenta del aparato es la de la misma persona.
+      //
+      // Se persiste: recargar la caja no puede ser la forma de quitarlo.
+      cajaBloqueada: false,
+
+      abrirSesionEmpleado: (empleado, { aparatoAjeno = false } = {}) => {
         const turnos = useAppStore.getState().turnos || [];
         const abierto = turnos.find((t) => t.estado === 'abierto');
         set({
           empleadoActivo: empleado,
           horaEntrada: new Date().toISOString(),
           turnoId: abierto?.id ?? null,
+          ...(aparatoAjeno ? { cajaBloqueada: true } : {}),
         });
       },
+
+      desbloquearCaja: () => set({ cajaBloqueada: false }),
 
       cerrarSesionEmpleado: () => {
         set({ empleadoActivo: null, horaEntrada: null, turnoId: null });
@@ -140,6 +159,7 @@ export const useSessionStore = create(
         // Sin persistirlo, recargar la pestaña olvidaría a qué turno pertenece
         // la sesión y volvería a durar para siempre.
         turnoId: state.turnoId,
+        cajaBloqueada: state.cajaBloqueada,
       }),
     },
   ),

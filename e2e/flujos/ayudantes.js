@@ -30,6 +30,13 @@ export const PIN = {
   gerente: exigir('E2E_PIN_GERENTE'),
 };
 
+// La cuenta del dueño: la sesión con la que vive la caja (0.3.8, las guardas
+// por quien opera). Entra con correo y contraseña, como en el local.
+export const DUENO = {
+  email: exigir('E2E_DUENO_EMAIL'),
+  password: exigir('E2E_DUENO_PASSWORD'),
+};
+
 export const SESION = {
   cajero: 'e2e/.auth/flujo-cajero.json',
   mesero: 'e2e/.auth/flujo-mesero.json',
@@ -288,3 +295,33 @@ export function capturarConsola(page) {
   page.on('console', (msg) => logs.push(msg.text()));
   return logs;
 }
+
+// ── LA CAJA DEL DUEÑO ───────────────────────────────────────────────────────
+
+/** Un aparato con la sesión del dueño, como la caja del local. */
+export async function abrirCajaDelDueno(browser) {
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  await page.goto('/login');
+  await page.getByPlaceholder('admin@inventa.com').fill(DUENO.email);
+  await page.getByPlaceholder('••••••••').fill(DUENO.password);
+  await page.getByRole('button', { name: /entrar al panel/i }).click();
+  await page.waitForURL(/\/dashboard/, { timeout: 20_000 });
+  return { ctx, page };
+}
+
+/** Teclea un PIN en el checador y registra la entrada o la salida. */
+async function checar(page, pin, movimiento) {
+  await page.goto('/checador');
+  for (const d of pin) {
+    await page.getByRole('button', { name: d, exact: true }).click();
+  }
+  await page
+    .getByRole('button', {
+      name: new RegExp(`registrar\\s*${movimiento}`, 'i'),
+    })
+    .click();
+}
+
+export const checarEntrada = (page, pin) => checar(page, pin, 'entrada');
+export const checarSalida = (page, pin) => checar(page, pin, 'salida');

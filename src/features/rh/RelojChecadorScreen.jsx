@@ -5,6 +5,7 @@ import { useAppStore } from '../../store/useAppStore';
 import { useCierreConEscape } from '../../hooks/useCierreConEscape';
 import { useSyncStore } from '../../store/useSyncStore';
 import { useSessionStore } from '../../store/useSessionStore';
+import DesbloqueoCaja from './DesbloqueoCaja';
 import { getRolEfectivo, getCapacidades, tieneFlag } from '../../lib/Permisos';
 import { useAuthStore } from '../auth/useAuthStore'; // FIX 3: sesión raíz (tenant)
 
@@ -16,6 +17,7 @@ import {
   LogIn,
   LogOut,
   ShieldOff,
+  ShieldCheck,
   ChevronLeft,
   Users,
 } from 'lucide-react';
@@ -409,6 +411,14 @@ export default function RelojChecadorScreen() {
     );
   };
 
+  // El candado de la caja (0.3.8): nadie con PIN vigente y la caja cerrada a
+  // la administración. Ver `cajaBloqueada` en `useSessionStore`.
+  const cajaBloqueada = useSessionStore((st) => st.cajaBloqueada);
+  const pinVigente =
+    !!empleadoActivo && useSessionStore.getState().sesionVigente();
+  const pideAdministracion = !!user && cajaBloqueada && !pinVigente;
+  const [verDesbloqueo, setVerDesbloqueo] = useState(false);
+
   const handleSalir = async () => {
     // FIX 3: bloquear navegación si la tablet no tiene sesión base iniciada
     if (!user) {
@@ -571,7 +581,13 @@ export default function RelojChecadorScreen() {
           fechaHora: new Date().toISOString(),
         });
 
-        abrirSesionEmpleado(empleado);
+        // En la caja (la cuenta del aparato es otra persona, el dueño) el PIN
+        // deja el candado puesto para cuando esta sesión acabe.
+        const cuenta = useAuthStore.getState().user;
+        const aparatoAjeno =
+          !!cuenta &&
+          !(cuenta.esEmpleado && String(cuenta.id) === String(empleado.id));
+        abrirSesionEmpleado(empleado, { aparatoAjeno });
 
         mostrarFeedback(
           'success',
@@ -704,15 +720,38 @@ export default function RelojChecadorScreen() {
 
   return (
     <div className="min-h-screen bg-ops-panel-2 dark:bg-ops-bg flex items-center justify-center p-6 transition-colors duration-lenta relative overflow-hidden">
-      <button
-        onClick={handleSalir}
-        className="absolute top-6 left-6 p-4 bg-white dark:bg-ops-panel border-2 border-ops-border rounded-ui text-ops-muted hover:text-ops-danger dark:hover:text-ops-danger hover:border-ops-danger/30 dark:hover:border-ops-danger/50 transition-all shadow-sm z-50 flex items-center gap-2 group"
-      >
-        <ChevronLeft className="w-6 h-6 group-hover:-translate-x-1 transition-transform" />
-        <span className="text-xs font-black uppercase tracking-widest hidden sm:block">
-          Salir de Terminal
-        </span>
-      </button>
+      {/* Con el candado puesto y nadie dentro, la salida de la terminal es la
+          administración, y la pide (0.3.8): ver `DesbloqueoCaja`. */}
+      {pideAdministracion ? (
+        <button
+          onClick={() => setVerDesbloqueo(true)}
+          className="absolute top-6 left-6 p-4 bg-white dark:bg-ops-panel border-2 border-ops-border rounded-ui text-ops-muted hover:text-ops-accent hover:border-ops-accent/40 transition-all shadow-sm z-50 flex items-center gap-2"
+        >
+          <ShieldCheck className="w-6 h-6" />
+          <span className="text-xs font-black uppercase tracking-widest">
+            Administración
+          </span>
+        </button>
+      ) : (
+        <button
+          onClick={handleSalir}
+          className="absolute top-6 left-6 p-4 bg-white dark:bg-ops-panel border-2 border-ops-border rounded-ui text-ops-muted hover:text-ops-danger dark:hover:text-ops-danger hover:border-ops-danger/30 dark:hover:border-ops-danger/50 transition-all shadow-sm z-50 flex items-center gap-2 group"
+        >
+          <ChevronLeft className="w-6 h-6 group-hover:-translate-x-1 transition-transform" />
+          <span className="text-xs font-black uppercase tracking-widest hidden sm:block">
+            Salir de Terminal
+          </span>
+        </button>
+      )}
+      {verDesbloqueo && (
+        <DesbloqueoCaja
+          onClose={() => setVerDesbloqueo(false)}
+          onAbierta={() => {
+            setVerDesbloqueo(false);
+            navigate('/dashboard');
+          }}
+        />
+      )}
 
       <div
         className="absolute inset-0 opacity-[0.03] dark:opacity-[0.05] pointer-events-none"

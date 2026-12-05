@@ -221,6 +221,22 @@ export function getRolEfectivo(persona) {
   return persona?.rol || persona?.puesto || 'Mesero';
 }
 
+// ─── QUIÉN OPERA (0.3.8, diseño 04-dic §3) ────────────────────────────────────
+// La regla de las rutas, el menú y los botones: **la persona que puso el PIN,
+// si hay una vigente; si no, el usuario del aparato.**
+//
+// Antes, las guardas de ruta y el menú preguntaban sólo por el usuario del
+// aparato. En el teléfono da igual (el aparato es del que puso el PIN), pero
+// en la caja la sesión es la del dueño: el cajero que checaba ahí heredaba el
+// menú entero de la administración, y `EmpleadoRoute` lo dejaba pasar a todo.
+//
+// Una sesión de PIN caducada (su turno cerró) ya no cuenta: opera el aparato,
+// igual que si nadie hubiera puesto el PIN.
+export function quienOpera({ empleadoActivo, empleadoVigente, user }) {
+  if (empleadoActivo && empleadoVigente) return empleadoActivo;
+  return user || null;
+}
+
 // Capacidades de un rol: fila viva (Dexie/fetch) → base quemada → base Mesero.
 export function getCapacidades(rol, rolesPermisos) {
   const fila = Array.isArray(rolesPermisos)

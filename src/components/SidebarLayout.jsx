@@ -3,6 +3,7 @@ import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import {
   Clock,
   LogOut,
+  UserRoundCog,
   CreditCard,
   X,
   Sun,
@@ -33,6 +34,7 @@ import {
   esPantallaCompleta,
 } from '../lib/Navegacion';
 import { useAcoplado } from '../hooks/useAcoplado';
+import { usePermisos } from '../hooks/usePermisos';
 import BarraPestanas from './BarraPestanas';
 
 // 🌟 FIX: Importamos el Modal directamente en lugar del Widget
@@ -59,7 +61,7 @@ export default function SidebarLayout() {
   // useEffect ejecutaba detenerSuscripcionKDS() al desmontar el layout →
   // navegar a /espera MATABA el canal global y el empleado quedaba en una
   // pantalla sorda (el bug de "no redirige al abrir turno sin recargar").
-  const { user, logout } = useAuthStore();
+  const { logout } = useAuthStore();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -111,10 +113,19 @@ export default function SidebarLayout() {
   // exigir salida para cada rol.
   const isFullScreenRoute = esPantallaCompleta(location.pathname);
 
-  // Rol e identidad — capacidades vivas (Proyecto L): flags, no nombres.
-  const rolesPermisos = useAppStore((s) => s.roles_permisos);
-  const rolActual = getRolEfectivo(user);
-  const capActual = getCapacidades(rolActual, rolesPermisos);
+  // Rol e identidad — capacidades vivas (Proyecto L): flags, no nombres. De
+  // quien opera, no del aparato (0.3.8): en la caja la sesión es del dueño, y
+  // el cajero que ponía su PIN veía el menú entero de la administración.
+  const { cap: capActual, persona, porPin } = usePermisos();
+  // En la caja con el PIN de alguien (0.3.8): se cambia de persona, no se
+  // cierra la sesión. Cerrarla tiraría la cuenta del dueño, que es la del
+  // aparato. Ver `cajaBloqueada` en `useSessionStore`.
+  const cajaBloqueada = useSessionStore((st) => st.cajaBloqueada);
+  const cambiaDePersona = porPin && cajaBloqueada;
+  const cambiarDePersona = () => {
+    useSessionStore.getState().cerrarSesionEmpleado();
+    navigate('/checador', { replace: true });
+  };
   const esGestion = tieneFlag(capActual, 'gestion');
   const { tieneModulo } = usePlan(); // Fase 1: gates de módulos premium
   // El popup de "mesa pidiendo la cuenta" solo para quien ve cobros (no meseros).
@@ -427,7 +438,7 @@ export default function SidebarLayout() {
 
             <NavLink
               to="/perfil"
-              title={colapsado ? (user?.nombre ?? 'Mi perfil') : undefined}
+              title={colapsado ? (persona?.nombre ?? 'Mi perfil') : undefined}
               className={({ isActive }) =>
                 `flex items-center gap-3 rounded-ui transition-colors ${
                   colapsado ? 'p-1' : 'flex-1 px-3 py-2 min-w-0'
@@ -435,52 +446,66 @@ export default function SidebarLayout() {
               }
             >
               <div className="w-9 h-9 bg-adm-accent rounded-ui flex items-center justify-center text-adm-accent-fg font-bold font-fraunces text-sm shrink-0">
-                {user?.nombre?.charAt(0).toUpperCase() ?? 'U'}
+                {persona?.nombre?.charAt(0).toUpperCase() ?? 'U'}
               </div>
               {!colapsado && (
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-bold text-adm-sidebar-fg leading-none truncate">
-                    {user?.nombre ?? 'Usuario'}
+                    {persona?.nombre ?? 'Usuario'}
                   </p>
                   <p className="text-[10px] text-adm-sidebar-muted font-bold uppercase tracking-[0.18em] mt-1 truncate">
-                    @{user?.username ?? user?.rol ?? 'sin sesión'}
+                    @{persona?.username ?? persona?.rol ?? 'sin sesión'}
                   </p>
                 </div>
               )}
             </NavLink>
 
-            <button
-              onClick={() => {
-                // CANDADO: un empleado con jornada ABIERTA (su último registro
-                // de asistencia es 'entrada') no puede desloguearse sin checar
-                // salida — y la salida tiene su propio candado de horas en el
-                // checador (con autorización del Admin). Exentos: gestión.
-                const { empleadoActivo } = useSessionStore.getState();
-                const exento = tieneFlag(
-                  getCapacidades(
-                    getRolEfectivo(empleadoActivo),
-                    useAppStore.getState().roles_permisos,
-                  ),
-                  'exento_jornada',
-                );
-                if (empleadoActivo && !exento) {
-                  const regs = (asistencias || [])
-                    .filter((a) => a.empleado_nombre === empleadoActivo.nombre)
-                    .sort(
-                      (a, b) => new Date(b.fecha_hora) - new Date(a.fecha_hora),
-                    );
-                  if (regs[0]?.tipo === 'entrada') {
-                    setBloqueoSalida(true);
-                    return;
+            {cambiaDePersona ? (
+              <button
+                onClick={cambiarDePersona}
+                className="p-2 text-adm-sidebar-muted hover:text-adm-sidebar-fg hover:bg-adm-sidebar-2 rounded-ui transition-colors"
+                title="Cambiar de persona"
+                aria-label="Cambiar de persona"
+              >
+                <UserRoundCog className="w-5 h-5" />
+              </button>
+            ) : (
+              <button
+                onClick={() => {
+                  // CANDADO: un empleado con jornada ABIERTA (su último registro
+                  // de asistencia es 'entrada') no puede desloguearse sin checar
+                  // salida — y la salida tiene su propio candado de horas en el
+                  // checador (con autorización del Admin). Exentos: gestión.
+                  const { empleadoActivo } = useSessionStore.getState();
+                  const exento = tieneFlag(
+                    getCapacidades(
+                      getRolEfectivo(empleadoActivo),
+                      useAppStore.getState().roles_permisos,
+                    ),
+                    'exento_jornada',
+                  );
+                  if (empleadoActivo && !exento) {
+                    const regs = (asistencias || [])
+                      .filter(
+                        (a) => a.empleado_nombre === empleadoActivo.nombre,
+                      )
+                      .sort(
+                        (a, b) =>
+                          new Date(b.fecha_hora) - new Date(a.fecha_hora),
+                      );
+                    if (regs[0]?.tipo === 'entrada') {
+                      setBloqueoSalida(true);
+                      return;
+                    }
                   }
-                }
-                setConfirmLogout(true);
-              }}
-              className="p-2 text-adm-sidebar-muted hover:text-adm-danger hover:bg-adm-sidebar-2 rounded-ui transition-colors"
-              title="Cerrar Sesión"
-            >
-              <LogOut className="w-5 h-5" />
-            </button>
+                  setConfirmLogout(true);
+                }}
+                className="p-2 text-adm-sidebar-muted hover:text-adm-danger hover:bg-adm-sidebar-2 rounded-ui transition-colors"
+                title="Cerrar Sesión"
+              >
+                <LogOut className="w-5 h-5" />
+              </button>
+            )}
           </div>
         </aside>
       )}

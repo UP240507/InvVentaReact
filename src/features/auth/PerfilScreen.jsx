@@ -46,7 +46,13 @@ export default function PerfilScreen() {
     roles_permisos,
   } = useAppStore();
   const { user, logout } = useAuthStore();
-  const { empleadoActivo } = useSessionStore();
+  const { empleadoActivo, cajaBloqueada } = useSessionStore();
+  // En la caja, quien puso su PIN no cierra la sesión del aparato (es la del
+  // dueño): cambia de persona y la caja vuelve al PIN (0.3.8).
+  const cambiaDePersona =
+    !!empleadoActivo &&
+    cajaBloqueada &&
+    useSessionStore.getState().sesionVigente();
   const { enqueueAction } = useSyncStore();
   const navigate = useNavigate();
 
@@ -190,6 +196,11 @@ export default function PerfilScreen() {
   useCierreConEscape(() => setConfirmLogout(false), confirmLogout);
 
   const intentarLogout = () => {
+    if (cambiaDePersona) {
+      useSessionStore.getState().cerrarSesionEmpleado();
+      navigate('/checador', { replace: true });
+      return;
+    }
     const rolEmp = empleadoActivo?.rol || empleadoActivo?.puesto;
     const exento = tieneFlag(
       getCapacidades(rolEmp, roles_permisos),
@@ -472,7 +483,9 @@ export default function PerfilScreen() {
               className="md:col-span-2 bg-adm-danger/10 border-2 border-adm-danger/30 p-6 rounded-ui-lg flex items-center justify-center gap-3 hover:bg-adm-danger/15 dark:hover:bg-adm-danger/20 transition-all"
             >
               <LogOut className="w-5 h-5 text-adm-danger" />
-              <span className="font-black text-adm-danger">Cerrar sesión</span>
+              <span className="font-black text-adm-danger">
+                {cambiaDePersona ? 'Cambiar de persona' : 'Cerrar sesión'}
+              </span>
             </button>
           </div>
         </div>

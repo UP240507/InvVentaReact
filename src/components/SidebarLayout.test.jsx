@@ -34,7 +34,10 @@ vi.mock('../features/auth/useAuthStore', () => ({
   useAuthStore: almacen(estado.auth),
 }));
 vi.mock('../store/useSessionStore', () => ({
-  useSessionStore: almacen({ empleadoActivo: null }),
+  useSessionStore: almacen({
+    empleadoActivo: null,
+    sesionVigente: () => false,
+  }),
 }));
 vi.mock('../store/useSyncStore', () => ({
   useSyncStore: almacen({ isOffline: false, pendingTasks: [] }),

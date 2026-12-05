@@ -377,6 +377,8 @@ fs.writeFileSync(
     `E2E_PIN_BARISTA=${pin('Barista')}`,
     `E2E_PIN_CAPITAN=${pin('Capitán de Meseros')}`,
     `E2E_PIN_GERENTE=${pin('Gerente')}`,
+    `E2E_DUENO_EMAIL=${DUENO.email}`,
+    `E2E_DUENO_PASSWORD=${DUENO.password}`,
     '',
   ].join('\n'),
 );
