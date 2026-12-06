@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useAuthStore } from './useAuthStore';
-import { enTauri } from '../../lib/Hub';
+import { enTauri, nombreDeEsteDispositivo } from '../../lib/Hub';
 import {
   puertaDelDispositivo,
   estaEmparejado,
@@ -67,7 +67,9 @@ export default function LoginScreen() {
   const handleAdminLogin = async (e) => {
     e.preventDefault();
     setAdminLoading(true);
-    const ok = await login(email, password);
+    const ok = await login(email, password, {
+      aparato: `${enTauri() ? 'la caja' : 'un teléfono o navegador'} (${nombreDeEsteDispositivo()})`,
+    });
     setAdminLoading(false);
     if (ok) navigate('/dashboard', { replace: true });
   };

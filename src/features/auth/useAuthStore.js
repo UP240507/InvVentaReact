@@ -128,6 +128,29 @@ const sincronizarEmpleadoActivo = async (esEmpleado, userObj) => {
   }
 };
 
+// La cuenta del dueño no cae al cerrar el turno (H32, D4; Chris, 06-dic),
+// así que cada vez que entra queda en Auditoría con el aparato desde donde
+// entró. El dueño es la fila de `usuarios`; el staff trae `esEmpleado`.
+// useAppStore va por import dinámico porque importa este archivo. El aparato
+// lo describe quien llama y no se importa `lib/Hub` aquí: importarlo de forma
+// dinámica desde este almacén volvió a partir los chunks como en H48 y la app
+// compilada arrancó en blanco (06-dic, lo vieron las E2E).
+export async function registrarEntradaDelDueno(user, aparato = 'un aparato') {
+  if (!user || user.esEmpleado) return;
+  try {
+    const { useAppStore } = await import('../../store/useAppStore');
+    useAppStore.getState().registrarAuditoria?.({
+      usuario: user.nombre || user.username || 'Dueño',
+      accion: 'ENTRADA_DUENO',
+      modulo: 'ACCESO',
+      nivel: 'info',
+      detalles: `Entró con su contraseña desde ${aparato}.`,
+    });
+  } catch {
+    /* el rastro no puede impedir la entrada */
+  }
+}
+
 export const useAuthStore = create((set, get) => ({
   user: null, // Fila de 'usuarios' (admin/tenant) o de 'staff' (empleado, con esEmpleado:true)
   session: null, // Token de Supabase Auth
@@ -224,7 +247,10 @@ export const useAuthStore = create((set, get) => ({
 
   // Expulsión limpia y única: cierra realtime, limpia cache/identidades y deja
   // el estado en null → los guards rebotan a /login en el siguiente render.
-  _expulsarSesionMuerta: async (motivo) => {
+  _expulsarSesionMuerta: async (
+    motivo,
+    mensaje = 'Tu sesión expiró. Vuelve a iniciar sesión.',
+  ) => {
     if (get()._expulsando) return;
     set({ _expulsando: true });
     console.warn(
@@ -254,7 +280,7 @@ export const useAuthStore = create((set, get) => ({
       restauranteId: null,
       suscripcion: null,
       isLoading: false,
-      error: 'Tu sesión expiró. Vuelve a iniciar sesión.',
+      error: mensaje,
       _expulsando: false,
     });
   },
@@ -295,7 +321,7 @@ export const useAuthStore = create((set, get) => ({
   },
 
   // ── 2. Login ─────────────────────────────────────────────────────────────
-  login: async (email, password) => {
+  login: async (email, password, { aparato } = {}) => {
     set({ isLoading: true, error: null });
     try {
       const { data, error } = await supabase.auth.signInWithPassword({
@@ -305,6 +331,7 @@ export const useAuthStore = create((set, get) => ({
       if (error) throw error;
       fijarTokenRealtime(data.session);
       await get()._loadUserContext(data.session);
+      await registrarEntradaDelDueno(get().user, aparato);
       return true;
     } catch (error) {
       set({ error: error.message, isLoading: false });

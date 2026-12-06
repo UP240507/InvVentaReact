@@ -63,6 +63,7 @@ import {
   respaldoPendiente,
 } from '../../lib/Hub';
 import { useSyncStore } from '../../store/useSyncStore';
+import { useAuthStore } from '../auth/useAuthStore';
 import {
   buscarActualizacion,
   instalarActualizacion,
@@ -131,6 +132,7 @@ export default function HubScreen() {
   const [respaldo, setRespaldo] = useState(null);
   const [drenando, setDrenando] = useState(false);
   const drenarRespaldo = useSyncStore((s) => s.drenarRespaldo);
+  const enqueueAction = useSyncStore((s) => s.enqueueAction);
 
   // Actualizaciones. Vive en esta pantalla y no en Configuración porque es la
   // pantalla de la CAJA: el updater sólo existe dentro de Tauri, y ponerlo
@@ -306,7 +308,22 @@ export default function HubScreen() {
   const alRevocar = async (d) => {
     const r = await revocarDispositivo(d.id);
     if (r.ok) {
-      showToast(`«${d.nombre}» ya no puede imprimir`, 'success');
+      // También fuera de la app (H32, D5): la base cierra la sesión que el
+      // teléfono le dijo al hub. Por la cola, para que valga sin red. Sin
+      // sesión conocida (un teléfono con una versión de antes) sólo se le
+      // quita la impresión; al no estar emparejado, ya no entra por PIN.
+      if (r.sesion) {
+        await enqueueAction('revocaciones', 'insert', {
+          id: crypto.randomUUID(),
+          session_id: r.sesion,
+          dispositivo: d.nombre,
+          revocado_por: useAuthStore.getState().user?.nombre || null,
+        }).catch(() => {});
+      }
+      showToast(
+        `«${d.nombre}» ya no puede imprimir ni entrar a la app`,
+        'success',
+      );
       refrescar();
     } else {
       showToast(r.error, 'error');
@@ -574,8 +591,8 @@ export default function HubScreen() {
               Dispositivos emparejados
             </h2>
             <p className="text-sm text-adm-muted mb-4">
-              Revocar uno lo deja sin imprimir de inmediato, sin tocar a los
-              demás ni reiniciar la caja.
+              Revocar uno lo deja sin imprimir y sin entrar a la app, sin tocar
+              a los demás ni reiniciar la caja.
             </p>
 
             {dispositivos.length === 0 ? (

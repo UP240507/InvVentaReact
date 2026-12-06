@@ -543,7 +543,11 @@ export async function revocarDispositivo(id) {
     return { ok: false, error: 'los dispositivos se revocan desde la caja' };
   }
   try {
-    return { ok: true, revocado: await invocar('hub_revocar', { id }) };
+    // Desde la 0.3.10 el hub devuelve también la sesión que dijo ese teléfono,
+    // para cerrarla en la base (H32, D5). Un hub de antes devuelve un booleano.
+    const r = await invocar('hub_revocar', { id });
+    if (typeof r === 'boolean') return { ok: true, revocado: r, sesion: null };
+    return { ok: true, revocado: !!r?.revocado, sesion: r?.sesion ?? null };
   } catch (e) {
     return { ok: false, error: String(e) };
   }
@@ -593,6 +597,52 @@ export async function revocarTodos() {
   } catch (e) {
     return { ok: false, error: String(e) };
   }
+}
+
+// ─── El turno y los teléfonos (H32, 0.3.10) ──────────────────────────────────
+
+/**
+ * Pone o quita la pausa de la impresión de los teléfonos. Sólo la caja: el hub
+ * no sabe nada del turno, y quien lo vigila es su app. Nunca lanza.
+ */
+export async function pausarImpresion(pausada) {
+  if (!enTauri()) return { ok: false, error: 'la pausa se pone desde la caja' };
+  try {
+    return { ok: true, pausada: await invocar('hub_pausar', { pausada: !!pausada }) };
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
+}
+
+/**
+ * El teléfono le dice al hub con qué sesión de Auth entró, para que «Revocar»
+ * pueda cerrarla en la base. Con el token del propio teléfono; sin token no
+ * hay nada que decir. Nunca lanza.
+ */
+export async function decirSesionAlHub(sesion, { origen = null } = {}) {
+  if (enTauri() || !sesion || !leerToken()) return { ok: false };
+  return pedir('/dispositivos/sesion', {
+    metodo: 'POST',
+    cuerpo: { sesion },
+    origen,
+  });
+}
+
+/**
+ * ¿Este teléfono está emparejado con la caja? La pantalla del PIN lo pregunta
+ * antes de dejar entrar (H32, D5): uno revocado, o que nunca escaneó el QR,
+ * sólo entra con la cuenta del dueño.
+ *
+ * `{ emparejado: true }` si el hub reconoce su token; `{ emparejado: false,
+ * alcanzable }` si no, donde `alcanzable` dice si al menos contestó el hub
+ * (para distinguir «revocado» de «la caja está apagada»).
+ */
+export async function soyEmparejado({ origen = null } = {}) {
+  if (enTauri()) return { emparejado: true };
+  if (!leerToken()) return { emparejado: false, alcanzable: null };
+  const r = await pedir('/dispositivos/yo', { origen });
+  if (r.ok) return { emparejado: true, nombre: r.nombre };
+  return { emparejado: false, alcanzable: r.status != null };
 }
 
 /**

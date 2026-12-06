@@ -9,7 +9,7 @@
 //   4. La salida manual no crea un bucle entre las dos pantallas.
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('./Hub', () => ({ leerToken: () => '' }));
+vi.mock('./Hub', () => ({ leerToken: () => '', enTauri: () => false }));
 
 import {
   puertaDelDispositivo,

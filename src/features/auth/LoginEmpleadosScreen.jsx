@@ -2,6 +2,9 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../api/supabase';
 import { olvidarEntrarComoAdmin } from '../../lib/Puerta';
 import { useSessionStore } from '../../store/useSessionStore';
+import { useAuthStore } from './useAuthStore';
+import { soyEmparejado } from '../../lib/Hub';
+import { exigeEmparejado, SIN_EMPAREJAR, SIN_CAJA } from '../../lib/Puerta';
 import MarcaConmutador from './MarcaConmutador';
 import { Store, Delete, Loader2, ArrowRight, Pencil } from 'lucide-react';
 
@@ -18,7 +21,9 @@ export default function LoginEmpleadoScreen({ onSuccess }) {
   const [codigoInput, setCodigoInput] = useState('');
   const [pin, setPin] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  // Si se llegó aquí porque la base cortó la sesión (cierre del turno o
+  // «Revocar»), se dice por qué.
+  const [error, setError] = useState(() => useAuthStore.getState().error || '');
 
   // Llegar a esta pantalla cancela la salida manual: si el dueño se fue al
   // login de correo y vuelve aquí, este dispositivo es de staff otra vez. Sin
@@ -48,6 +53,15 @@ export default function LoginEmpleadoScreen({ onSuccess }) {
     setLoading(true);
     setError('');
     try {
+      if (exigeEmparejado()) {
+        const yo = await soyEmparejado();
+        if (!yo.emparejado) {
+          setError(yo.alcanzable === false ? SIN_CAJA : SIN_EMPAREJAR);
+          setPin('');
+          return;
+        }
+      }
+
       // login-pin es PÚBLICA (--no-verify-jwt). Resuelve el tenant por código,
       // busca staff por (restaurante_id, pin), rechaza rol elevado / inactivo /
       // sin auth_id, y devuelve { empleado, session:{access_token, refresh_token} }.

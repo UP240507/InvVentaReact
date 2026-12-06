@@ -45,7 +45,7 @@
  * enlace de vuelta; equivocarse hacia el PIN deja fuera a quien no tiene código.
  */
 
-import { leerToken } from './Hub';
+import { leerToken, enTauri } from './Hub';
 
 /**
  * Llave de la salida manual. Cuando el dueño pulsa «Soy el administrador» en un
@@ -122,3 +122,22 @@ export function puertaDelDispositivo({
   if (pidioAdmin) return 'correo';
   return emparejado ? 'codigo-pin' : 'correo';
 }
+
+// ── Por PIN, sólo desde un teléfono emparejado (H32, 0.3.10) ───────────────
+// Decidido por Chris el 06-dic (D5): un teléfono revocado, o que nunca escaneó
+// el QR, sólo entra con la cuenta del dueño. La señal de arriba (tener token)
+// no basta: un teléfono revocado conserva su token y es el hub el que ya no
+// lo reconoce, así que la pantalla del PIN le pregunta (`Hub.soyEmparejado`).
+//
+// No en desarrollo: ahí la app la sirve Vite y no hay hub en el origen.
+export function exigeEmparejado({
+  modo = import.meta.env.MODE,
+  tauri = enTauri(),
+} = {}) {
+  return !tauri && modo !== 'development';
+}
+
+export const SIN_EMPAREJAR =
+  'Este teléfono no está emparejado con la caja. Escanea el QR de la caja, o entra con la cuenta del dueño.';
+export const SIN_CAJA =
+  'No se pudo hablar con la caja. Revisa que esté encendida y que el teléfono esté en el wifi del local.';

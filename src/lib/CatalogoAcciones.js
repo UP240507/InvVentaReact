@@ -228,4 +228,11 @@ export const ACCIONES = {
     audita: false,
     deuda: 'Da de baja una botella sin decir quién (censo §3.6).',
   },
+  // ── H32 (0.3.10) ──────────────────────────────────────────────────────────
+  // La cuenta del dueño no cae al cerrar el turno (D4): su entrada queda aquí.
+  // Entrar es entrar, no hay nada que autorizar más que su contraseña.
+  ENTRADA_DUENO: { clase: 'operativa', audita: true },
+  // `CIERRE_SESIONES` no va aquí: la escribe la base (el trigger del cierre,
+  // migración `telefonos_fuera`), no la app, y este catálogo es de lo que la
+  // app escribe.
 };
