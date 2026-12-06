@@ -4,6 +4,7 @@ import { useAuthStore } from '../features/auth/useAuthStore';
 import { localDB } from './localDB';
 import { useSyncStore } from './useSyncStore';
 import { siguienteIdUnico, SERIE_AUDITORIA } from '../lib/IdVenta';
+import { camposQueCambiaron, conCambiosEnCola } from '../lib/Payload';
 import { mesasAbiertas } from '../lib/Franjas';
 import { asignacionesParaTurnoNuevo } from '../lib/ZonasDelTurno';
 import { COLUMNAS_STAFF, COLUMNAS_USUARIOS, sinPin } from '../lib/Columnas';
@@ -377,8 +378,13 @@ export const useAppStore = create((set, get) => ({
         return;
       }
 
+      const enCola = await localDB.sync_queue
+        .where('tabla')
+        .equals('configuracion')
+        .toArray()
+        .catch(() => []);
       const payload = {
-        configuracion: confData || null,
+        configuracion: conCambiosEnCola(confData || null, enCola),
         productos: prodData || [],
         recetas: recData || [],
         mesas: mesasData || [],
@@ -439,7 +445,8 @@ export const useAppStore = create((set, get) => ({
           localDB.recados,
           localDB.comandas,
           async () => {
-            if (confData) await localDB.configuracion.put(confData);
+            if (payload.configuracion)
+              await localDB.configuracion.put(payload.configuracion);
             await localDB.productos.bulkPut(safe(prodData));
             await localDB.recetas.bulkPut(safe(recData));
             await localDB.mesas.bulkPut(safe(mesasData));
@@ -920,20 +927,33 @@ export const useAppStore = create((set, get) => ({
     set({ temaGlobal: nuevoTema });
   },
 
+  // Por la cola (D7, 06-dic). Antes escribía directo y sólo con red: sin red
+  // el cambio se quedaba en el aparato y nunca subía. Sube SÓLO lo que cambió
+  // (`patch`), no la fila entera: un aparato que guardó sin red no pisa, al
+  // reconectarse, lo que otro cambió mientras tanto. Sin fila en la base
+  // todavía (sin `id`), se crea con la fila completa.
   updateConfiguracion: (payload) => {
     const restauranteId = useAuthStore.getState().restauranteId;
+    const antes = get().configuracion || {};
     const data = { ...payload, restaurante_id: restauranteId };
     set({ configuracion: data });
-    localDB.configuracion.put(data);
-    if (navigator.onLine) {
-      supabase
-        .from('configuracion')
-        .upsert(data)
-        .then(({ error }) => {
-          if (error)
-            console.error('⚠️ Error guardando configuración:', error.message);
-        });
+
+    const { enqueueAction } = useSyncStore.getState();
+    const id = data.id ?? antes.id;
+    if (id == null) {
+      return enqueueAction('configuracion', 'upsert', data).catch((e) =>
+        console.error('⚠️ Error guardando configuración:', e?.message),
+      );
     }
+    const campos = camposQueCambiaron(antes, data);
+    localDB.configuracion.put({ ...data, id });
+    if (!Object.keys(campos).length) return Promise.resolve();
+    return enqueueAction('configuracion', 'patch', {
+      filtro: { id },
+      campos,
+    }).catch((e) =>
+      console.error('⚠️ Error guardando configuración:', e?.message),
+    );
   },
 
   upsertStaff: (empleado) => {
