@@ -74,6 +74,17 @@ const NO_AGUANTAN = new Set([
   '20260813190704', // decrementar_stock...: create function sin or replace
 ]);
 
+// Las que dejan de aguantar la segunda pasada cuando la migración B de la
+// 0.3.9 quita los PIN en claro (staff.pin, pin_acceso y los dos
+// pin_operativo): crean índices, disparadores o rellenos sobre esas columnas.
+// No es un defecto suyo que se pueda curar: aguantaban su segunda pasada el
+// día que se aplicaron, y repetirlas sobre una base sin esas columnas ya no
+// tiene sentido. Tampoco se reescriben, porque ya están aplicadas en AZUL.
+const SUPERADAS_POR_B = new Set([
+  '20261205052210', // pin_operativo: disparador y unicidad sobre pin_operativo
+  '20261205052221', // pin_unico_por_local: índice (restaurante_id, pin)
+  '20261205214141', // seguridad_0_3_9 (A): el puente y el relleno leen el PIN en claro
+]);
 
 const morir = (titulo, ...pistas) => {
   console.error(`\n✖ ${titulo}\n`);
@@ -405,14 +416,17 @@ const borradoresQueNo = borradores.filter(
   (f) => !psql(`begin;\n${leer(BORRADORES, f)}\nrollback;\n`).ok,
 );
 const nuevas = [
-  ...noAguantan.filter((f) => !NO_AGUANTAN.has(f.slice(0, 14))),
+  ...noAguantan.filter(
+    (f) =>
+      !NO_AGUANTAN.has(f.slice(0, 14)) && !SUPERADAS_POR_B.has(f.slice(0, 14)),
+  ),
   ...borradoresQueNo.map((f) => `borradores/${f}`),
 ];
 const curadas = [...NO_AGUANTAN].filter(
   (v) => !noAguantan.some((f) => f.startsWith(v)),
 );
 console.log(
-  `   ${migraciones.length - noAguantan.length} aguantan, ${noAguantan.length} no (las ${NO_AGUANTAN.size} conocidas de H25).`,
+  `   ${migraciones.length - noAguantan.length} aguantan, ${noAguantan.length} no (las ${NO_AGUANTAN.size} conocidas de H25 y, sin PIN en claro, las ${SUPERADAS_POR_B.size} superadas por la B).`,
 );
 if (curadas.length) {
   console.warn(
