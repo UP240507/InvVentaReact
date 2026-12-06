@@ -9,6 +9,8 @@
 // uno deja la base como la necesita el siguiente. Sólo los declara
 // `playwright.local.config.ts`, que se niega a correr si la URL no es local.
 import { expect } from '@playwright/test';
+import fs from 'node:fs';
+import { fingirTelefonoEmparejado, loginEmpleado } from '../helpers.js';
 
 // Las credenciales salen de `.env.e2e`, que escribe `npm run base:local` con
 // los PIN inventados del local de prueba. No hay valor por defecto: ver la
@@ -46,11 +48,59 @@ export const SESION = {
   barista: 'e2e/.auth/flujo-barista.json',
 };
 
-/** Una página con la sesión guardada de ese rol, en su propio contexto. */
+/**
+ * Una página con la sesión guardada de ese rol, en su propio contexto.
+ *
+ * Desde H32 cerrar el turno saca a todos los teléfonos: la base borra sus
+ * sesiones. Los flujos que cierran caja (06 en adelante) dejan muertas las
+ * sesiones que guardó `sesiones.setup.js`, y el siguiente que las abra
+ * aterrizaría en el login. Por eso aquí se pregunta a la base si la sesión
+ * guardada sigue viva y, si no, se entra otra vez con el PIN y se guarda.
+ */
 export async function abrirComo(browser, rol) {
+  if (!(await sesionGuardadaViva(SESION[rol]))) {
+    const nuevo = await browser.newContext();
+    const p = await nuevo.newPage();
+    await loginEmpleado(p, PIN[rol]);
+    await nuevo.storageState({ path: SESION[rol] });
+    await nuevo.close();
+  }
   const ctx = await browser.newContext({ storageState: SESION[rol] });
+  await fingirTelefonoEmparejado(ctx);
   const page = await ctx.newPage();
   return { ctx, page };
+}
+
+async function sesionGuardadaViva(ruta) {
+  let estado;
+  try {
+    estado = JSON.parse(fs.readFileSync(ruta, 'utf8'));
+  } catch {
+    return false;
+  }
+  const entrada = (estado.origins || [])
+    .flatMap((o) => o.localStorage || [])
+    .find((e) => /^sb-.*-auth-token$/.test(e.name));
+  if (!entrada) return false;
+  let token;
+  try {
+    token = JSON.parse(entrada.value).access_token;
+  } catch {
+    return false;
+  }
+  const url = globalThis.process.env.VITE_SUPABASE_URL;
+  const llave = globalThis.process.env.VITE_SUPABASE_KEY;
+  const r = await fetch(`${url}/rest/v1/rpc/sesion_viva`, {
+    method: 'POST',
+    headers: {
+      apikey: llave,
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: '{}',
+  });
+  // Un token vencido contesta 401: tampoco sirve.
+  return r.ok && (await r.json()) === true;
 }
 
 // ── LA CAJA ─────────────────────────────────────────────────────────────────
@@ -131,9 +181,14 @@ export async function cerrarCaja(page, { pin = PIN.gerente } = {}) {
 
   await modal.getByLabel('PIN de quien autoriza el arqueo').fill(pin);
   await modal.getByRole('button', { name: /confirmar cierre/i }).click();
-  await expect(page.getByRole('button', { name: /abrir caja/i })).toBeVisible({
-    timeout: 15_000,
-  });
+  // La caja del dueño queda lista para abrir otra vez; el aparato de un
+  // empleado sube lo suyo y sale solo al PIN (H32). Cualquiera de las dos.
+  await expect(
+    page
+      .getByRole('button', { name: /abrir caja/i })
+      .or(page.getByText(/se cerró el turno/i))
+      .first(),
+  ).toBeVisible({ timeout: 15_000 });
   return espera;
 }
 
@@ -252,7 +307,8 @@ export async function marcarLista(page, estacion, texto) {
 // quede vacía, y una tarea muerta es un fallo, no algo que esperar.
 async function contarCola(page) {
   // Un aparato que nunca abrió la app no tiene cola (ni acceso a IndexedDB).
-  if (!/^https?:/.test(page.url())) return { cola: 0, muertas: 0 };
+  if (!/^https?:/.test(page.url()))
+    return { cola: 0, muertas: 0, detalle: [], enCola: [] };
   return page.evaluate(
     () =>
       new Promise((ok, mal) => {
@@ -261,11 +317,32 @@ async function contarCola(page) {
         pet.onsuccess = () => {
           const db = pet.result;
           const tx = db.transaction(['sync_queue', 'sync_dead'], 'readonly');
-          const cola = tx.objectStore('sync_queue').count();
-          const muertas = tx.objectStore('sync_dead').count();
+          const cola = tx.objectStore('sync_queue').getAll();
+          const muertas = tx.objectStore('sync_dead').getAll();
           tx.oncomplete = () => {
             db.close();
-            ok({ cola: cola.result, muertas: muertas.result });
+            ok({
+              cola: cola.result.length,
+              enCola: cola.result.map((m) =>
+                JSON.stringify({
+                  tabla: m.tabla,
+                  metodo: m.metodo,
+                  estado: m.estado,
+                  error: m.error,
+                }),
+              ),
+              muertas: muertas.result.length,
+              // Qué murió y por qué: sin esto el fallo dice «3» y nada más.
+              detalle: muertas.result.map((m) =>
+                JSON.stringify({
+                  tabla: m.tabla,
+                  metodo: m.metodo,
+                  accion: m.data?.accion,
+                  motivo: m.motivo,
+                  error: m.lastError,
+                }),
+              ),
+            });
           };
         };
       }),
@@ -273,16 +350,20 @@ async function contarCola(page) {
 }
 
 export async function esperarSubida(page) {
-  await expect
-    .poll(async () => (await contarCola(page)).cola, {
-      timeout: 15_000,
-      message: 'La cola de subida no se vació',
-    })
-    .toBe(0);
-  expect(
-    (await contarCola(page)).muertas,
-    'Hay tareas muertas en la cola',
-  ).toBe(0);
+  try {
+    await expect
+      .poll(async () => (await contarCola(page)).cola, { timeout: 15_000 })
+      .toBe(0);
+  } catch {
+    const { enCola } = await contarCola(page);
+    throw new Error(
+      `La cola de subida no se vació en ${page.url()}:\n${enCola.join('\n')}`,
+    );
+  }
+  const { muertas, detalle } = await contarCola(page);
+  expect(muertas, `Hay tareas muertas en la cola:\n${detalle.join('\n')}`).toBe(
+    0,
+  );
 }
 
 /** Cierra los aparatos de una prueba, cada uno con su cola ya vacía. */

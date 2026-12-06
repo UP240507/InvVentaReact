@@ -56,7 +56,13 @@ export const STATE_MESERO = 'e2e/.auth/mesero.json';
 //  - numpad: botones con texto exacto del dígito
 //  - submit: botón "Entrar" (deshabilitado hasta PIN completo)
 //  - éxito: window.location.assign('/') → flujo dirigido: /checador primero
-export async function loginEmpleado(page, pin) {
+export async function loginEmpleado(page, pin, { emparejado = true } = {}) {
+  // Desde H32 el PIN sólo entra desde un teléfono emparejado con la caja: la
+  // pantalla pregunta al hub (`/hub/dispositivos/yo`) antes de llamar a
+  // login-pin. En las E2E no hay hub, así que se hace el papel del hub de un
+  // teléfono ya emparejado. Con `emparejado: false` no se finge nada y la
+  // prueba ve lo que ve un aparato sin QR.
+  if (emparejado) await fingirTelefonoEmparejado(page.context());
   await page.goto('/loginempleados');
 
   // Código del restaurante: solo si el dispositivo/contexto no lo tiene guardado.
@@ -101,3 +107,23 @@ export async function loginEmpleado(page, pin) {
 // (04-dic, H33) Aquí vivían `abrirTurnoDesdeEspera`, `cerrarTurnoSiAbierto` y
 // `capturarConsola`, de las pruebas que escriben. Se rehicieron con la caja de
 // hoy (arqueo con desglose y PIN) en `e2e/flujos/ayudantes.js`.
+
+/**
+ * Hace de hub para un contexto: un token guardado y las dos rutas que el
+ * teléfono toca al entrar (`yo` para saber si está emparejado y `sesion` para
+ * decirle a la caja qué sesión trae). Lo demás del hub no se finge: imprimir
+ * no es parte de estas pruebas.
+ */
+export async function fingirTelefonoEmparejado(ctx) {
+  await ctx.route('**/hub/dispositivos/yo', (r) =>
+    r.fulfill({ status: 200, json: { ok: true, id: 'e2e', nombre: 'E2E' } }),
+  );
+  await ctx.route('**/hub/dispositivos/sesion', (r) =>
+    r.fulfill({ status: 200, json: { ok: true } }),
+  );
+  await ctx.addInitScript(() => {
+    if (!window.localStorage.getItem('invventa.hub.token')) {
+      window.localStorage.setItem('invventa.hub.token', 'e2e-telefono');
+    }
+  });
+}
