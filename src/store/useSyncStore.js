@@ -65,6 +65,67 @@ const respaldarEnSegundoPlano = (items) => {
 //    el refresh de token o el D1 pueden revivirlo.
 //  - HTTP 4xx, EXCEPTO 401 (token vencido → refresh lo arregla), 408 (timeout)
 //    y 429 (rate-limit) que son transitorios.
+// ── La sesión cortada (H32, 0.3.10) ─────────────────────────────────────────
+// Lo que lee quien sale: el cierre del turno, o «Revocar» desde la caja.
+export const MENSAJE_FUERA =
+  'Se cerró el turno o la caja quitó este teléfono. Entra otra vez con tu PIN.';
+
+// Qué dice la base de la sesión de este aparato. «no-se» sin red o contra una
+// base sin la función: la cola sigue como siempre. «sin-sesion» es el cliente
+// anónimo, justo después de una expulsión: `sesion_viva` no se le concede a
+// anon y contesta 42501. No se pregunta a `supabase.auth.getSession()`: llamado
+// desde la cola, que a veces corre dentro de un aviso de Auth, se queda
+// esperando el candado de Auth y la cola no vuelve a correr (06-dic, E2E 06).
+export async function estadoDeSesion() {
+  try {
+    const { data, error } = await supabase.rpc('sesion_viva');
+    if (error) return String(error.code) === '42501' ? 'sin-sesion' : 'no-se';
+    if (data === false) return 'cortada';
+    if (data === true) return 'viva';
+    return 'no-se';
+  } catch {
+    return 'no-se';
+  }
+}
+
+// Lo que queda por subir, leído de Dexie y no del contador del almacén, que
+// se actualiza al final de cada pasada.
+export async function tareasPorSubir() {
+  try {
+    return await localDB.sync_queue.count();
+  } catch {
+    return 0;
+  }
+}
+
+export async function sesionCortada() {
+  return (await estadoDeSesion()) === 'cortada';
+}
+
+function expulsarPorSesionCortada() {
+  try {
+    useAuthStore
+      .getState()
+      ._expulsarSesionMuerta?.('sesión cerrada en la base', MENSAJE_FUERA);
+  } catch {
+    /* noop */
+  }
+}
+
+// `patch`: sólo los campos que cambiaron, sobre filas que ya existen. Es lo
+// que necesita la configuración (D7, 06-dic): con `upsert` de la fila entera,
+// un aparato que guardó sin red pisaba al reconectarse lo que otro cambió
+// mientras tanto. Y `update` no sirve: en esta cola hace `upsert`.
+export function aplicarPatch(query, data) {
+  const { filtro = {}, campos = {} } = data || {};
+  const q = query.update(campos);
+  if (Array.isArray(filtro.ids)) return q.in('id', filtro.ids);
+  if (filtro.id != null) return q.eq('id', filtro.id);
+  // Sin filtro no se toca nada: un update sin where cambiaría todas las filas
+  // que la RLS deje ver.
+  throw new Error('patch sin filtro');
+}
+
 // Tablas cuyo `id` lleva CARRIL DE DISPOSITIVO y por tanto no puede colisionar
 // entre aparatos (ver `lib/IdVenta.js` y `siguienteIdComanda`). Sólo en éstas un
 // 23505 al insertar significa «esta fila ya está» y no «alguien te pisó el id».
@@ -255,7 +316,15 @@ export const useSyncStore = create((set, get) => ({
 
     // 2. Mutación local inmediata (Optimistic UI)
     try {
-      if (tabla === 'configuracion' && metodo === 'delete') {
+      if (!localDB[tabla]) {
+        // Tablas que sólo viven en la base (`cajas`, `revocaciones`): no hay
+        // copia local que tocar, sólo la tarea de la cola.
+      } else if (metodo === 'patch') {
+        // Sólo los campos que cambiaron, sobre las filas que ya están.
+        const { filtro = {}, campos = {} } = payload || {};
+        const ids = filtro.ids ?? (filtro.id != null ? [filtro.id] : []);
+        for (const id of ids) await localDB[tabla].update(id, campos);
+      } else if (tabla === 'configuracion' && metodo === 'delete') {
         if (payload?.id) await localDB[tabla].delete(payload.id);
         else await localDB[tabla].clear();
       } else if (
@@ -549,6 +618,17 @@ export const useSyncStore = create((set, get) => ({
 
       pendingItems = await localDB.sync_queue.orderBy('createdAt').toArray();
 
+      // Con la sesión cortada (cierre del turno o «Revocar», H32) la RLS
+      // rechaza todo, y la cola lo tomaría por permanente y lo mandaría a la
+      // muerta. Se queda como está: lo sube quien entre después en este
+      // aparato. Sin sesión (ya expulsado) igual, sin volver a expulsar: lo
+      // que quedó detrás de la expulsión no puede morir como anónimo.
+      if (pendingItems.length) {
+        const estado = await estadoDeSesion();
+        if (estado === 'cortada') expulsarPorSesionCortada();
+        if (estado === 'cortada' || estado === 'sin-sesion') return 0;
+      }
+
       for (const item of pendingItems) {
         if (item.estado === 'done') continue;
 
@@ -602,6 +682,8 @@ export const useSyncStore = create((set, get) => ({
               res = await query.insert(item.data);
             } else if (item.metodo === 'upsert' || item.metodo === 'update') {
               res = await query.upsert(item.data);
+            } else if (item.metodo === 'patch') {
+              res = await aplicarPatch(query, item.data);
             } else if (item.metodo === 'delete') {
               res = await query.delete().eq('id', item.data.id);
             } else {
@@ -682,6 +764,19 @@ export const useSyncStore = create((set, get) => ({
           // PRIMER intento — antes daba 5 vueltas de backoff fingiendo ser red.
           // Lo demás (un 500, un 503) sí gasta intentos: el servidor contestó.
           const esPermanente = esErrorPermanente(error);
+
+          // Un 42501 puede ser «no tienes permiso» o «ya no tienes sesión»: la
+          // RLS no distingue. Si la sesión murió a media pasada, la tarea
+          // vuelve a la cola tal cual, sin gastar intento.
+          const estado = esPermanente ? await estadoDeSesion() : 'viva';
+          if (estado === 'cortada' || estado === 'sin-sesion') {
+            await localDB.sync_queue.update(item.id, {
+              estado: 'pending',
+              error: null,
+            });
+            if (estado === 'cortada') expulsarPorSesionCortada();
+            break;
+          }
 
           if (esPermanente || attempts >= MAX_ATTEMPTS) {
             const motivo = esPermanente
