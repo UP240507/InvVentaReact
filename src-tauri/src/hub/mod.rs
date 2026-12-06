@@ -21,6 +21,7 @@ pub mod cola;
 pub mod dispositivos;
 pub mod documento;
 pub mod escpos;
+pub mod pausa;
 pub mod pines;
 pub mod respaldo;
 pub mod servidor;
@@ -155,6 +156,8 @@ pub fn arrancar(
         // La plantilla de PIN se guarda junto a lo demás de esta caja: la tiene
         // que tener aunque arranque sin red (0.3.9).
         pines: pines::Pines::nuevo(Some(carpeta_datos.join("pines.json"))),
+        // Junto a lo demás de esta caja: un reinicio de noche no la quita.
+        pausa: pausa::Pausa::nueva(Some(carpeta_datos.join("pausa.json"))),
         puerto: puerto_real,
         ip_lan: servidor::ip_lan(),
         // Se rellena abajo, sólo si el anuncio mDNS llega a salir.

@@ -52,6 +52,8 @@ pub struct EstadoHub {
     pub dispositivos: Registro,
     /// De quién es un PIN (0.3.9). Ver `pines.rs`.
     pub pines: crate::hub::pines::Pines,
+    /// Sin turno abierto los teléfonos no imprimen (H32). Ver `pausa.rs`.
+    pub pausa: crate::hub::pausa::Pausa,
     pub puerto: u16,
     pub ip_lan: Option<IpAddr>,
     /// `http://invventa-caja.local:3000`, y **sólo si el anuncio mDNS salió**.
@@ -99,6 +101,9 @@ struct RespuestaSalud {
     /// pantalla del hub ya pide `/salud` cada 5 s: un endpoint más sería una
     /// petición más para un dato que cabe en la que ya se hace.
     ancho_papel: usize,
+    /// Sin turno abierto, los teléfonos no imprimen (H32). Va aquí para que
+    /// la pantalla del hub lo enseñe sin una petición más.
+    pausa: bool,
 }
 
 /// Determina la IP del equipo en la LAN abriendo un socket UDP "hacia" una
@@ -198,6 +203,7 @@ fn cuerpo_de_salud(estado: &EstadoHub, completo: bool) -> serde_json::Value {
         web: estado.web.clone(),
         web_ms: estado.web_ms,
         ancho_papel: estado.cola.ancho(),
+        pausa: estado.pausa.activa(),
     })
     // Un fallo de serialización aquí no puede tumbar el sondeo de salud: se
     // degrada al cuerpo mínimo, que es justo lo que esta ruta promete.
@@ -218,6 +224,9 @@ async fn imprimir(
             StatusCode::UNAUTHORIZED,
             Json(json!({ "ok": false, "error": "token inválido o ausente" })),
         );
+    }
+    if estado.pausa.activa() {
+        return respuesta_de_pausa();
     }
 
     match estado.cola.encolar(doc) {
@@ -363,6 +372,9 @@ async fn abrir_cajon(
             StatusCode::UNAUTHORIZED,
             Json(json!({ "ok": false, "error": "token inválido o ausente" })),
         );
+    }
+    if estado.pausa.activa() {
+        return respuesta_de_pausa();
     }
     match estado.cola.abrir_cajon() {
         Ok(()) => (StatusCode::OK, Json(json!({ "ok": true }))),
@@ -638,11 +650,11 @@ async fn revocar_todos(
     // decir cuántos tenían trabajo, y ése es justo el dato que hay que devolver
     // para que la pantalla sepa si insistir con «Recuperar ahora».
     let antes = resumen_de_revocacion(&estado);
-    let revocados = estado.dispositivos.revocar_todos();
+    let (revocados, sesiones) = estado.dispositivos.revocar_todos_con_sesiones();
 
     (
         StatusCode::OK,
-        Json(json!({ "ok": true, "revocados": revocados, "antes": antes })),
+        Json(json!({ "ok": true, "revocados": revocados, "sesiones": sesiones, "antes": antes })),
     )
 }
 
@@ -654,11 +666,58 @@ async fn revocar(
     if !autorizado_admin(&estado, &headers) {
         return (StatusCode::UNAUTHORIZED, Json(json!({ "ok": false })));
     }
-    let quitado = estado.dispositivos.revocar(&p.id);
+    let quitado = estado.dispositivos.revocar_con_sesion(&p.id);
     (
         StatusCode::OK,
-        Json(json!({ "ok": true, "revocado": quitado })),
+        Json(json!({
+            "ok": true,
+            "revocado": quitado.is_some(),
+            "sesion": quitado.flatten(),
+        })),
     )
+}
+
+/// 423 (Locked) y no 401: el teléfono sigue emparejado y su token vale; lo
+/// que falta es el turno. La app lo distingue para decir por qué no salió el
+/// papel en vez de mandar a escanear el QR otra vez.
+fn respuesta_de_pausa() -> (StatusCode, Json<serde_json::Value>) {
+    (
+        StatusCode::LOCKED,
+        Json(json!({ "ok": false, "pausa": true, "error": crate::hub::pausa::MENSAJE })),
+    )
+}
+
+#[derive(serde::Deserialize)]
+struct PeticionSesion {
+    #[serde(default)]
+    sesion: String,
+}
+
+/// El teléfono dice con qué sesión de Auth entró (H32, D5). Sólo con su
+/// propio token: el del QR no es de ningún teléfono.
+async fn fijar_sesion(
+    State(estado): State<Arc<EstadoHub>>,
+    headers: HeaderMap,
+    Json(p): Json<PeticionSesion>,
+) -> impl IntoResponse {
+    if estado.dispositivos.fijar_sesion(token_de(&headers), &p.sesion) {
+        (StatusCode::OK, Json(json!({ "ok": true })))
+    } else {
+        (StatusCode::UNAUTHORIZED, Json(json!({ "ok": false })))
+    }
+}
+
+/// ¿Soy un teléfono emparejado? La pantalla del PIN lo pregunta antes de
+/// dejar entrar (H32, D5): un teléfono revocado, o que nunca escaneó el QR,
+/// sólo entra con la cuenta del dueño.
+async fn yo(State(estado): State<Arc<EstadoHub>>, headers: HeaderMap) -> impl IntoResponse {
+    match estado.dispositivos.yo(token_de(&headers)) {
+        Some(d) => (
+            StatusCode::OK,
+            Json(json!({ "ok": true, "id": d.id, "nombre": d.nombre })),
+        ),
+        None => (StatusCode::UNAUTHORIZED, Json(json!({ "ok": false }))),
+    }
 }
 
 pub fn rutas(estado: Arc<EstadoHub>, dir_web: Option<std::path::PathBuf>) -> Router {
@@ -669,6 +728,8 @@ pub fn rutas(estado: Arc<EstadoHub>, dir_web: Option<std::path::PathBuf>) -> Rou
         .route("/dispositivos", get(listar_dispositivos))
         .route("/dispositivos/revocar", post(revocar))
         .route("/dispositivos/revocar-todos", post(revocar_todos))
+        .route("/dispositivos/sesion", post(fijar_sesion))
+        .route("/dispositivos/yo", get(yo))
         .route("/imprimir", post(imprimir))
         .route("/previsualizar", post(previsualizar))
         .route("/cola", get(estado_cola))
@@ -778,6 +839,7 @@ mod tests {
             token: token.to_string(),
             dispositivos: Registro::nuevo(dir),
             pines: crate::hub::pines::Pines::nuevo(None),
+            pausa: crate::hub::pausa::Pausa::nueva(None),
             puerto: 3000,
             ip_lan: None,
             url_nombre: std::sync::OnceLock::new(),
@@ -863,5 +925,53 @@ mod tests {
 
         e.dispositivos.revocar(&d.id);
         assert!(!autorizado(&e, &con_token(&d.token)));
+    }
+
+    #[tokio::test]
+    async fn con_pausa_un_telefono_no_imprime_ni_abre_el_cajon() {
+        let e = Arc::new(estado_de_prueba("abc123"));
+        let d = e.dispositivos.emparejar("Tel Ana", "mesero");
+        e.pausa.poner(true);
+
+        let doc: Documento = serde_json::from_value(json!({
+            "id": "pausa-1", "tipo": "comanda", "lineas": []
+        }))
+        .unwrap();
+        let r = imprimir(State(Arc::clone(&e)), con_token(&d.token), Json(doc))
+            .await
+            .into_response();
+        assert_eq!(r.status(), StatusCode::LOCKED);
+
+        let r = abrir_cajon(State(Arc::clone(&e)), con_token(&d.token))
+            .await
+            .into_response();
+        assert_eq!(r.status(), StatusCode::LOCKED);
+
+        // Sin pausa vuelve a imprimir, con el mismo token: no hubo que
+        // emparejar otra vez.
+        e.pausa.poner(false);
+        let doc: Documento = serde_json::from_value(json!({
+            "id": "pausa-2", "tipo": "comanda", "lineas": []
+        }))
+        .unwrap();
+        let r = imprimir(State(Arc::clone(&e)), con_token(&d.token), Json(doc))
+            .await
+            .into_response();
+        assert_ne!(r.status(), StatusCode::LOCKED);
+        assert!(r.status().is_success());
+    }
+
+    #[tokio::test]
+    async fn yo_contesta_solo_a_un_telefono_emparejado() {
+        let e = Arc::new(estado_de_prueba("abc123"));
+        let d = e.dispositivos.emparejar("Tel Ana", "mesero");
+        let r = yo(State(Arc::clone(&e)), con_token(&d.token)).await.into_response();
+        assert_eq!(r.status(), StatusCode::OK);
+        // El token del QR no es de un teléfono.
+        let r = yo(State(Arc::clone(&e)), con_token("abc123")).await.into_response();
+        assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
+        e.dispositivos.revocar(&d.id);
+        let r = yo(State(Arc::clone(&e)), con_token(&d.token)).await.into_response();
+        assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
     }
 }

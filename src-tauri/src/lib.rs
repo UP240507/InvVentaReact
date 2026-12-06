@@ -222,9 +222,24 @@ fn hub_dispositivos(
 /// Revoca un dispositivo. El token deja de valer de inmediato, sin reiniciar
 /// el hub — que es lo que se necesita cuando un teléfono se queda en un taxi.
 #[tauri::command]
-fn hub_revocar(estado: tauri::State<'_, EstadoApp>, id: String) -> Result<bool, String> {
+fn hub_revocar(
+    estado: tauri::State<'_, EstadoApp>,
+    id: String,
+) -> Result<serde_json::Value, String> {
     let hub = estado.hub.as_ref().ok_or("el hub no está activo")?;
-    Ok(hub.estado.dispositivos.revocar(&id))
+    // La sesión va de vuelta a la app para que la base también saque a ese
+    // teléfono de la app (H32, D5), no sólo de la impresora.
+    let quitado = hub.estado.dispositivos.revocar_con_sesion(&id);
+    Ok(serde_json::json!({ "revocado": quitado.is_some(), "sesion": quitado.flatten() }))
+}
+
+/// Pone o quita la pausa de la impresión de los teléfonos (H32). La llama la
+/// app de la caja cuando el turno se cierra o se abre.
+#[tauri::command]
+fn hub_pausar(estado: tauri::State<'_, EstadoApp>, pausada: bool) -> Result<bool, String> {
+    let hub = estado.hub.as_ref().ok_or("el hub no está activo")?;
+    hub.estado.pausa.poner(pausada);
+    Ok(hub.estado.pausa.activa())
 }
 
 /// Lo que se le enseña a quien va a revocar en bloque, antes de hacerlo.
@@ -248,8 +263,8 @@ fn hub_resumen_revocacion(
 fn hub_revocar_todos(estado: tauri::State<'_, EstadoApp>) -> Result<serde_json::Value, String> {
     let hub = estado.hub.as_ref().ok_or("el hub no está activo")?;
     let antes = hub::servidor::resumen_de_revocacion(&hub.estado);
-    let revocados = hub.estado.dispositivos.revocar_todos();
-    Ok(serde_json::json!({ "revocados": revocados, "antes": antes }))
+    let (revocados, sesiones) = hub.estado.dispositivos.revocar_todos_con_sesiones();
+    Ok(serde_json::json!({ "revocados": revocados, "sesiones": sesiones, "antes": antes }))
 }
 
 #[tauri::command]
@@ -376,6 +391,7 @@ pub fn run() {
             hub_revocar,
             hub_resumen_revocacion,
             hub_revocar_todos,
+            hub_pausar,
             hub_reintentar,
             hub_descartar,
             hub_configurar_impresora,

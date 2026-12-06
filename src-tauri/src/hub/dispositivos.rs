@@ -39,6 +39,13 @@ pub struct Dispositivo {
     pub visto_ms: u128,
     /// Nunca sale al listado. Ver `Publico`.
     pub token: String,
+    /// El id de la sesión de Auth con que entró este teléfono (H32, 0.3.10).
+    /// Lo dice el propio teléfono al entrar, para que «Revocar» pueda
+    /// pedirle a la base que cierre ESA sesión. No es una credencial: con él
+    /// no se entra a nada, así que guardarlo no rompe la regla de que el hub
+    /// no guarda credenciales. `default` para leer el archivo de antes.
+    #[serde(default)]
+    pub sesion: Option<String>,
 }
 
 /// Vista sin el token, que es lo único que la pantalla necesita.
@@ -148,6 +155,7 @@ impl Registro {
             creado_ms: ahora_ms(),
             visto_ms: ahora_ms(),
             token: aleatorio(semilla),
+            sesion: None,
         };
 
         mapa.insert(d.token.clone(), d.clone());
@@ -200,20 +208,52 @@ impl Registro {
 
     /// Revoca por id (no por token: la pantalla nunca ve tokens).
     pub fn revocar(&self, id: &str) -> bool {
+        self.revocar_con_sesion(id).is_some()
+    }
+
+    /// Revoca por id y devuelve la sesión que tenía ese teléfono, si la dijo
+    /// (`Some(None)` si se revocó pero nunca dijo su sesión; `None` si no
+    /// existía). La caja se la pasa a la base para que también lo saque de la
+    /// app (H32, D5): revocar sólo el token lo dejaba sin imprimir y con la
+    /// app abierta.
+    pub fn revocar_con_sesion(&self, id: &str) -> Option<Option<String>> {
         let mut mapa = self.interior.lock().unwrap();
         let token = mapa
             .values()
             .find(|d| d.id == id)
-            .map(|d| d.token.clone());
+            .map(|d| d.token.clone())?;
+        let quitado = mapa.remove(&token);
+        self.guardar(&mapa);
+        quitado.map(|d| d.sesion)
+    }
 
-        match token {
-            Some(t) => {
-                mapa.remove(&t);
+    /// El teléfono dice con qué sesión entró. Sólo con SU token: el del QR no
+    /// es de ningún teléfono. Devuelve si lo encontró.
+    pub fn fijar_sesion(&self, token: &str, sesion: &str) -> bool {
+        if token.is_empty() {
+            return false;
+        }
+        let mut mapa = self.interior.lock().unwrap();
+        match mapa.get_mut(token) {
+            Some(d) => {
+                let s = sesion.trim();
+                d.sesion = if s.is_empty() { None } else { Some(s.to_string()) };
                 self.guardar(&mapa);
                 true
             }
             None => false,
         }
+    }
+
+    /// ¿Este token es de un teléfono emparejado? Sin el token, para que la
+    /// pantalla del PIN sepa si puede dejar entrar (H32, D5). No toca
+    /// `visto_ms`: preguntar no es usar el hub.
+    pub fn yo(&self, token: &str) -> Option<Publico> {
+        if token.is_empty() {
+            return None;
+        }
+        let mapa = self.interior.lock().unwrap();
+        mapa.get(token).map(Publico::from)
     }
 
     /// Revoca TODOS los emparejados de golpe. Devuelve cuántos cayeron.
@@ -230,11 +270,18 @@ impl Registro {
     /// alguien podría romper sin querer el día que decida meter la caja en la
     /// lista para que se vea en pantalla.
     pub fn revocar_todos(&self) -> usize {
+        self.revocar_todos_con_sesiones().0
+    }
+
+    /// Igual que `revocar_todos`, y además devuelve las sesiones que dijeron
+    /// los teléfonos, para cerrarlas en la base.
+    pub fn revocar_todos_con_sesiones(&self) -> (usize, Vec<String>) {
         let mut mapa = self.interior.lock().unwrap();
         let cuantos = mapa.len();
+        let sesiones = mapa.values().filter_map(|d| d.sesion.clone()).collect();
         mapa.clear();
         self.guardar(&mapa);
-        cuantos
+        (cuantos, sesiones)
     }
 
     /// Cuántos emparejados tienen su token en este conjunto.
@@ -308,6 +355,57 @@ mod tests {
 
         // El token ajeno no suma: sólo cuentan los emparejados aquí.
         assert_eq!(r.cuantos_con_token_en(&con_trabajo), 2);
+    }
+
+    #[test]
+    fn revocar_devuelve_la_sesion_que_dijo_el_telefono() {
+        let r = Registro::nuevo(temp("sesion"));
+        let a = r.emparejar("Tel Ana", "mesero");
+        let b = r.emparejar("Tel Beto", "mesero");
+        assert!(r.fijar_sesion(&a.token, "11111111-1111-4111-8111-111111111111"));
+
+        assert_eq!(
+            r.revocar_con_sesion(&a.id),
+            Some(Some("11111111-1111-4111-8111-111111111111".to_string()))
+        );
+        // El que nunca dijo su sesión se revoca igual.
+        assert_eq!(r.revocar_con_sesion(&b.id), Some(None));
+        assert_eq!(r.revocar_con_sesion("no-existe"), None);
+    }
+
+    #[test]
+    fn el_token_del_qr_no_fija_sesion_ni_es_un_telefono() {
+        let r = Registro::nuevo(temp("qr"));
+        let a = r.emparejar("Tel Ana", "mesero");
+        assert!(!r.fijar_sesion("token-de-emparejamiento-de-la-caja", "x"));
+        assert!(r.yo("token-de-emparejamiento-de-la-caja").is_none());
+        assert!(r.yo("").is_none());
+        assert_eq!(r.yo(&a.token).map(|p| p.id), Some(a.id.clone()));
+    }
+
+    #[test]
+    fn revocar_todos_devuelve_las_sesiones_conocidas() {
+        let r = Registro::nuevo(temp("todas"));
+        let a = r.emparejar("Tel Ana", "mesero");
+        let _b = r.emparejar("Tel Beto", "mesero");
+        r.fijar_sesion(&a.token, "s-ana");
+        let (n, sesiones) = r.revocar_todos_con_sesiones();
+        assert_eq!(n, 2);
+        assert_eq!(sesiones, vec!["s-ana".to_string()]);
+    }
+
+    #[test]
+    fn el_archivo_de_antes_sin_sesion_se_lee() {
+        let f = temp("antes");
+        std::fs::write(
+            &f,
+            r#"{"dispositivos":[{"id":"dev-1","nombre":"Tel","rol":"mesero","token":"t1"}]}"#,
+        )
+        .unwrap();
+        let r = Registro::nuevo(f.clone());
+        assert!(r.validar("t1"));
+        assert_eq!(r.revocar_con_sesion("dev-1"), Some(None));
+        let _ = std::fs::remove_file(&f);
     }
 
     fn temp(nombre: &str) -> PathBuf {
