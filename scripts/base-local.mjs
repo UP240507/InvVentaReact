@@ -74,6 +74,7 @@ const NO_AGUANTAN = new Set([
   '20260813190704', // decrementar_stock...: create function sin or replace
 ]);
 
+
 const morir = (titulo, ...pistas) => {
   console.error(`\n✖ ${titulo}\n`);
   for (const p of pistas) console.error(`  ${p}`);
@@ -345,7 +346,11 @@ async function crearCuenta(email, password, metadatos) {
 paso('Creando las cuentas de Auth');
 const empleados = exigir(
   psql(
-    `select id, pin, nombre, rol from public.staff where restaurante_id = '${RID}' order by id;`,
+    // Los PIN salen de `prueba.pines` (datos_prueba.sql): desde la 0.3.9
+    // staff ya no los tiene en claro, solo su hash en `pines`.
+    `select s.id, p.pin, s.nombre, s.rol from public.staff s
+       join prueba.pines p on p.nombre = s.nombre
+      where s.restaurante_id = '${RID}' order by s.id;`,
     { columnas: true },
   ),
   'No pude leer los empleados.',

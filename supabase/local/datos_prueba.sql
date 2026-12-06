@@ -55,14 +55,36 @@ update public.configuracion
 -- (04-dic, H33) Dos mas: un Gerente, que firma el arqueo del cierre, y un
 -- segundo mesero, para las pruebas de «cada mesero, su area» de la 0.3.8. El
 -- Gerente es rol elevado: no entra por PIN, pero su PIN si autoriza.
-insert into public.staff (restaurante_id, nombre, puesto, rol, pin, activo) values
-  (:rid, 'Caja Prueba',     'Cajero',             'Cajero',             '111111', true),
-  (:rid, 'Mesero Prueba',   'Mesero',             'Mesero',             '222222', true),
-  (:rid, 'Cocina Prueba',   'Chef',               'Chef',               '333333', true),
-  (:rid, 'Barra Prueba',    'Barista',            'Barista',            '444444', true),
-  (:rid, 'Capitan Prueba',  'Capitán de Meseros', 'Capitán de Meseros', '555555', true),
-  (:rid, 'Gerente Prueba',  'Gerente',            'Gerente',            '666666', true),
-  (:rid, 'Mesero Dos',      'Mesero',             'Mesero',             '777777', true);
+--
+-- (0.3.9) staff ya no tiene columna de PIN (migracion B): el PIN va a
+-- `pines` con su hash, por el mismo nucleo que usa `crear-empleado-auth`
+-- (`guardar_pin_interno`). Los PIN en claro del local de prueba quedan en
+-- `prueba.pines`, un esquema que solo existe aqui, para que
+-- `scripts/base-local.mjs` los escriba en `.env.e2e`.
+create schema if not exists prueba;
+create table if not exists prueba.pines (nombre text primary key, pin text not null);
+insert into prueba.pines (nombre, pin) values
+  ('Caja Prueba',    '111111'),
+  ('Mesero Prueba',  '222222'),
+  ('Cocina Prueba',  '333333'),
+  ('Barra Prueba',   '444444'),
+  ('Capitan Prueba', '555555'),
+  ('Gerente Prueba', '666666'),
+  ('Mesero Dos',     '777777');
+
+insert into public.staff (restaurante_id, nombre, puesto, rol, activo) values
+  (:rid, 'Caja Prueba',     'Cajero',             'Cajero',             true),
+  (:rid, 'Mesero Prueba',   'Mesero',             'Mesero',             true),
+  (:rid, 'Cocina Prueba',   'Chef',               'Chef',               true),
+  (:rid, 'Barra Prueba',    'Barista',            'Barista',            true),
+  (:rid, 'Capitan Prueba',  'Capitán de Meseros', 'Capitán de Meseros', true),
+  (:rid, 'Gerente Prueba',  'Gerente',            'Gerente',            true),
+  (:rid, 'Mesero Dos',      'Mesero',             'Mesero',             true);
+
+select public.guardar_pin_interno(s.restaurante_id, s.id, null, 'acceso', p.pin)
+  from public.staff s
+  join prueba.pines p on p.nombre = s.nombre
+ where s.restaurante_id = :rid;
 
 -- ── 3b · Los permisos del cajon y del arqueo ────────────────────────────────
 --
