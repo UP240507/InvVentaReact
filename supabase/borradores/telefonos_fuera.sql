@@ -175,6 +175,10 @@ begin
                                 and u.auth_id is not null)
        and s.id not in (select c.session_id from public.cajas c
                          where c.restaurante_id = new.restaurante_id)
+       -- Quien cierra no cae aqui: detras del cierre suben su arqueo y su
+       -- auditoria, y sin sesion moririan por RLS. La app lo saca en cuanto
+       -- su cola queda vacia (useTelefonosFuera).
+       and s.id is distinct from public.sesion_actual()
     returning 1
   )
   select count(*) into v_cortadas from cortadas;

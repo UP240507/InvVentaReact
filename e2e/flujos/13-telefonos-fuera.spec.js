@@ -55,7 +55,7 @@ async function entrarComoDueno() {
 
 function sesionDe(token) {
   const cuerpo = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-  return JSON.parse(Buffer.from(cuerpo, 'base64').toString('utf8')).session_id;
+  return JSON.parse(atob(cuerpo)).session_id;
 }
 
 async function viva(c) {
@@ -66,7 +66,10 @@ async function viva(c) {
 }
 
 async function restauranteDe(dueno) {
-  const { data } = await dueno.from('usuarios').select('restaurante_id').single();
+  const { data } = await dueno
+    .from('usuarios')
+    .select('restaurante_id')
+    .single();
   return data.restaurante_id;
 }
 
@@ -117,12 +120,19 @@ test('cerrar el turno saca a los teléfonos; el dueño y la caja siguen', async 
   const caja = await entrarConPin(PIN_OPERATIVO_GERENTE);
   const { error: errCaja } = await caja.c
     .from('cajas')
-    .upsert({ session_id: caja.sesion, restaurante_id: rid, nombre: 'Caja E2E' });
+    .upsert({
+      session_id: caja.sesion,
+      restaurante_id: rid,
+      nombre: 'Caja E2E',
+    });
   expect(errCaja).toBeNull();
   const telefonoGerente = await entrarConPin(PIN_OPERATIVO_GERENTE);
 
   const mesero = await entrarConPin(PIN.mesero);
-  const { data: mesasAntes } = await mesero.c.from('mesas').select('id').limit(1);
+  const { data: mesasAntes } = await mesero.c
+    .from('mesas')
+    .select('id')
+    .limit(1);
   expect(mesasAntes?.length).toBe(1);
 
   await cerrarUnTurno(dueno.c, rid);
@@ -130,7 +140,10 @@ test('cerrar el turno saca a los teléfonos; el dueño y la caja siguen', async 
   // El mesero: sesión muerta, la RLS ya no le enseña nada y no puede
   // renovar el token.
   expect(await viva(mesero.c)).toBe(false);
-  const { data: mesasDespues } = await mesero.c.from('mesas').select('id').limit(1);
+  const { data: mesasDespues } = await mesero.c
+    .from('mesas')
+    .select('id')
+    .limit(1);
   expect(mesasDespues ?? []).toEqual([]);
   const { error: errRefresco } = await mesero.c.auth.refreshSession();
   expect(errRefresco).toBeTruthy();
@@ -151,6 +164,30 @@ test('cerrar el turno saca a los teléfonos; el dueño y la caja siguen', async 
   // Al día siguiente basta el PIN.
   const otraVez = await entrarConPin(PIN.mesero);
   expect(await viva(otraVez.c)).toBe(true);
+});
+
+test('quien cierra el turno no cae: sube su auditoría y sale él', async () => {
+  // Lo encontró la E2E 06 el 06-dic: el cajero cerraba desde su aparato, la
+  // base le borraba la sesión en ese instante y el arqueo y la auditoría del
+  // corte, que van detrás del cierre en su cola, morían por RLS.
+  const dueno = await entrarComoDueno();
+  const rid = await restauranteDe(dueno.c);
+  const cajero = await entrarConPin(PIN.cajero);
+  const mesero = await entrarConPin(PIN.mesero);
+
+  await cerrarUnTurno(cajero.c, rid);
+
+  expect(await viva(cajero.c)).toBe(true);
+  expect(await viva(mesero.c)).toBe(false);
+  const { error } = await cajero.c.from('auditoria').insert({
+    usuario: 'E2E cajero',
+    accion: 'CIERRE_TURNO',
+    modulo: 'CAJA',
+    nivel: 'info',
+    detalles: 'Detrás del cierre',
+    restaurante_id: rid,
+  });
+  expect(error).toBeNull();
 });
 
 test('un turno que llega ya cerrado también corta, y cerrarlo otra vez no', async () => {
