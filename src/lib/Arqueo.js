@@ -210,3 +210,28 @@ export function arqueoDelTurno({ esperado, desglose } = {}) {
     diferencia: conto ? Math.round((contado - esp) * 100) / 100 : null,
   };
 }
+
+/**
+ * Lo que la caja pagó de propinas durante un turno (D8, 06-dic).
+ *
+ * Todo lo que se reparte desde el Propinero sale de la caja: las propinas de
+ * tarjeta y transferencia las adelanta la caja en efectivo, y las de efectivo
+ * ya estaban dentro. Cada reparto dice de qué turno salió (`turno_pago_id`) y
+ * cuánto (`pagado_de_caja`). Sin esto, cada reparto pagado salía como
+ * faltante en el corte.
+ *
+ * Deduplica por id: el mismo reparto puede venir de la copia local y de la
+ * base.
+ */
+export function propinasPagadasDelTurno(repartos = [], turnoId) {
+  if (turnoId == null) return 0;
+  const vistos = new Set();
+  let total = 0;
+  for (const r of repartos || []) {
+    if (!r || vistos.has(String(r.id))) continue;
+    if (String(r.turno_pago_id) !== String(turnoId)) continue;
+    vistos.add(String(r.id));
+    total += Number(r.pagado_de_caja) || 0;
+  }
+  return Math.round(total * 100) / 100;
+}

@@ -1283,3 +1283,22 @@ describe('construirCorteZ · el desglose en el papel', () => {
     );
   });
 });
+
+describe('construirCorteZ — las propinas pagadas de la caja (D8, 06-dic)', () => {
+  it('si la caja pagó propinas, el papel lo dice y el total en caja ya las resta', () => {
+    const doc = construirCorteZ(
+      { ...corteBase, propinasPagadas: 300, enCaja: 4910.5 },
+      { configuracion: config },
+    );
+    const linea = doc.totales.find((t) => t.etiqueta === 'Propinas pagadas');
+    expect(linea.valor).toBe(`-${money(300)}`);
+    expect(doc.totales.find((t) => t.enfasis).valor).toBe(money(4910.5));
+  });
+
+  it('sin propinas pagadas no hay renglón en cero', () => {
+    const doc = construirCorteZ(corteBase, { configuracion: config });
+    expect(doc.totales.some((t) => t.etiqueta === 'Propinas pagadas')).toBe(
+      false,
+    );
+  });
+});

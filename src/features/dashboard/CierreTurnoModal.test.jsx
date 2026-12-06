@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
   avisos: [],
   auditoria: [],
   abrio: { ok: true },
+  repartos: [],
 }));
 
 vi.mock('../../store/useAppStore', () => ({
@@ -38,6 +39,11 @@ vi.mock('../../features/auth/useAuthStore', () => ({
 // El pulso del cajón se controla desde la prueba.
 vi.mock('../../lib/Hub', () => ({
   abrirCajon: async () => h.abrio,
+}));
+
+// Los repartos del Propinero pagados de esta caja (D8). Sin red ni base.
+vi.mock('../../api/repartosDelTurno', () => ({
+  repartosDelTurno: async () => h.repartos,
 }));
 
 import CierreTurnoModal from './CierreTurnoModal';
@@ -102,6 +108,7 @@ beforeEach(() => {
   h.avisos.length = 0;
   h.auditoria.length = 0;
   h.abrio = { ok: true };
+  h.repartos = [];
   for (const k of Object.keys(h.app)) delete h.app[k];
 });
 
@@ -212,5 +219,37 @@ describe('CierreTurnoModal · con mesas abiertas no hay corte (10-oct)', () => {
     expect(boton.disabled).toBe(true);
     await user.click(boton);
     expect(h.cierres).toHaveLength(0);
+  });
+});
+
+describe('CierreTurnoModal · las propinas pagadas salen del cajón (D8, 06-dic)', () => {
+  it('el esperado baja en lo que la caja pagó, y el cierre lo guarda', async () => {
+    // Todo lo repartido sale de la caja: las de tarjeta y transferencia las
+    // adelanta en efectivo. Sin restarlo, cada reparto salía como faltante.
+    const user = userEvent.setup();
+    h.repartos = [
+      { id: 'r1', turno_pago_id: 'T1', pagado_de_caja: 300 },
+      // El mismo reparto, de la copia local y de la base: cuenta una vez.
+      { id: 'r1', turno_pago_id: 'T1', pagado_de_caja: 300 },
+      // Pagado de la caja de otro turno: no es de este corte.
+      { id: 'r2', turno_pago_id: 'T0', pagado_de_caja: 999 },
+    ];
+    montar();
+
+    expect(await screen.findByText('Propinas pagadas')).toBeTruthy();
+
+    await contar(user, '$100', 7); // 700 = 1000 de fondo − 300 pagados
+    await firmar(user, '1111');
+
+    const c = h.cierres[0];
+    expect(c.efectivo_esperado).toBe(700);
+    expect(c.propinas_pagadas).toBe(300);
+    expect(c.diferencia).toBe(0);
+  });
+
+  it('sin repartos pagados no aparece la línea', async () => {
+    montar();
+    await Promise.resolve();
+    expect(screen.queryByText('Propinas pagadas')).toBeNull();
   });
 });

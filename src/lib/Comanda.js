@@ -805,6 +805,17 @@ export function construirCorteZ(corte, { configuracion = {} } = {}) {
     { etiqueta: 'Tarjeta', valor: money(corte.tarjeta), enfasis: false },
     { etiqueta: 'Propinas', valor: money(corte.propinas), enfasis: false },
     { etiqueta: 'Fondo inicial', valor: money(corte.fondo), enfasis: false },
+    // Lo que salió del cajón para pagar propinas (D8). Sólo si hubo: un renglón
+    // en cero en cada corte es ruido en una tira de 58 mm.
+    ...(num(corte.propinasPagadas) > 0
+      ? [
+          {
+            etiqueta: 'Propinas pagadas',
+            valor: `-${money(corte.propinasPagadas)}`,
+            enfasis: false,
+          },
+        ]
+      : []),
     { etiqueta: 'Total ventas', valor: money(corte.total), enfasis: false },
     // Lo único enfatizado es la cifra que se cuenta contra el cajón. Es la que
     // se busca en este papel; las demás son el desglose de cómo se llegó a ella.

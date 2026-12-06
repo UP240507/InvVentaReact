@@ -75,3 +75,16 @@ export function mismoDia(a, b) {
   const y = b instanceof Date ? aISOLocal(b) : aISOLocal(deISOLocal(b));
   return x != null && x === y;
 }
+
+/**
+ * El mes completo que contiene `fechaStr` (AAAA-MM-DD), del día 1 a las 23:59
+ * del último, en hora local. Para el Propinero, que deja pagar por mes
+ * (Chris, 06-dic).
+ */
+export function mesDe(fechaStr) {
+  const d = new Date(fechaStr + 'T00:00:00');
+  return {
+    desdeDt: new Date(d.getFullYear(), d.getMonth(), 1, 0, 0, 0),
+    hastaDt: new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59),
+  };
+}

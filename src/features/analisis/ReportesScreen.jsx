@@ -505,7 +505,10 @@ export default function ReportesScreen() {
           // haber físicamente en el cajón; las tarjetas no pasaron por ahí y
           // las propinas se pagan aparte. Misma cuenta que la versión de papel
           // anterior — cambiarla aquí, callando, descuadraría el arqueo.
-          enCaja: fondo + efectivo,
+          // Menos lo que la caja pagó de propinas en ese turno (D8, 06-dic),
+          // que es lo que el cierre restó del esperado.
+          propinasPagadas: Number(t.propinas_pagadas || 0),
+          enCaja: fondo + efectivo - Number(t.propinas_pagadas || 0),
           impreso: new Date().toISOString(),
         },
         configuracion,

@@ -1166,6 +1166,9 @@ export const useAppStore = create((set, get) => ({
       tarjeta_total: datosCierre.tarjeta_total ?? 0,
       transferencia_total: datosCierre.transferencia_total ?? 0,
       propinas_total: datosCierre.propinas_total ?? 0,
+      // Lo que la caja pagó de propinas en el turno (D8): ya va restado del
+      // esperado; se guarda para que el corte Z que se reimprime lo diga.
+      propinas_pagadas: datosCierre.propinas_pagadas ?? 0,
       restaurante_id:
         turnoActivo.restaurante_id || useAuthStore.getState().restauranteId,
     };

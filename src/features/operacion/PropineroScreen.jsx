@@ -27,7 +27,7 @@ import {
   CalendarDays,
   CheckCircle2,
 } from 'lucide-react';
-import { hoyLocalISO } from '../../lib/Fechas';
+import { hoyLocalISO, mesDe } from '../../lib/Fechas';
 import { formatoImporte } from '../../lib/Dinero';
 
 // ── Helpers numéricos ─────────────────────────────────────────────────────────
@@ -58,6 +58,9 @@ const SCOPES = [
   { id: 'turno', label: 'Turno' },
   { id: 'dia', label: 'Día' },
   { id: 'semana', label: 'Semana' },
+  // Cada local escoge cada cuánto paga (Chris, 06-dic): por turno, por día,
+  // por semana o por mes.
+  { id: 'mes', label: 'Mes' },
   { id: 'rango', label: 'Rango' },
 ];
 
@@ -155,6 +158,9 @@ export default function PropineroScreen() {
     }
     if (modo === 'semana') {
       return semanaDe(fechaSel);
+    }
+    if (modo === 'mes') {
+      return mesDe(fechaSel);
     }
     return {
       desdeDt: new Date(desde + 'T00:00:00'),
@@ -314,8 +320,16 @@ export default function PropineroScreen() {
   const yaRepartidoScope = bote <= 0 && propinasYaRepartidas > 0;
   const sinPropinas = bote <= 0 && propinasYaRepartidas <= 0;
 
+  // De qué caja sale el dinero (D8, 06-dic): del turno abierto al registrar,
+  // sea cual sea el periodo que se reparte. Sin turno abierto se registra
+  // igual, como pagado fuera de la caja, y no toca ningún corte.
+  const turnoDePago = useMemo(
+    () => (turnos || []).find((t) => t.estado === 'abierto') || null,
+    [turnos],
+  );
+
+  // Ya no pide red: el reparto sube por la cola (D7).
   const puedeRegistrar =
-    !isOffline &&
     bote > 0 &&
     incluidosConMonto.some((p) => p.monto > 0) &&
     (metodo !== 'manual' || remanente >= -0.001);
@@ -368,30 +382,23 @@ export default function PropineroScreen() {
         notas: null,
         creado_por: user?.nombre || 'Administrador',
         creado_en: new Date().toISOString(),
+        // Todo lo repartido sale de la caja: las de tarjeta y transferencia
+        // las adelanta la caja en efectivo, y las de efectivo ya estaban
+        // dentro (Chris, 06-dic). El corte de ese turno lo resta.
+        pagado_de_caja: turnoDePago ? totalRepartido : 0,
+        turno_pago_id: turnoDePago?.id ?? null,
       };
 
-      // 1) Insertar el registro del reparto (acumulado para reportes).
-      const { error: insErr } = await supabase
-        .from('propinas_reparto')
-        .insert(payload);
-      if (insErr) throw insErr;
-
-      // 2) Sellar las ventas consumidas → vacían el bote y no se vuelven a repartir.
+      // Por la cola y en este orden (D7): primero el reparto, luego el sello
+      // de las ventas, para que nunca quede una venta sellada con un reparto
+      // que no existe. Sin red se guarda aquí y sube al volver.
+      const { enqueueAction } = useSyncStore.getState();
+      await enqueueAction('propinas_reparto', 'insert', payload);
       if (idsVentas.length) {
-        const { error: upErr } = await supabase
-          .from('ventas')
-          .update({ reparto_id: nuevoId })
-          .in('id', idsVentas);
-        if (upErr) {
-          console.error(
-            '[Propinero] Reparto guardado pero no se sellaron ventas:',
-            upErr,
-          );
-          showToast(
-            'Reparto guardado, pero no se pudo sellar el bote. Revisa antes de repartir de nuevo.',
-            'error',
-          );
-        }
+        await enqueueAction('ventas', 'patch', {
+          filtro: { ids: idsVentas },
+          campos: { reparto_id: nuevoId },
+        });
       }
 
       // Vaciado optimista local (sin esperar refresh global del store).
@@ -402,7 +409,11 @@ export default function PropineroScreen() {
         accion: 'REPARTO_PROPINAS',
         modulo: 'PROPINERO',
         nivel: 'info',
-        detalles: `Bote $${formatoImporte(bote)} repartido (${metodo}) entre ${participantesPayload.length} personas. Remanente $${formatoImporte(remanente)}.`,
+        detalles:
+          `Bote $${formatoImporte(bote)} repartido (${metodo}) entre ${participantesPayload.length} personas. Remanente $${formatoImporte(remanente)}. ` +
+          (turnoDePago
+            ? `Pagado de la caja del turno abierto: $${formatoImporte(totalRepartido)}.`
+            : 'Sin turno abierto: pagado fuera de la caja.'),
       });
 
       showToast('Reparto registrado. Bote vaciado.', 'success');
@@ -481,8 +492,8 @@ export default function PropineroScreen() {
 
       {isOffline && (
         <AvisoOffline className="mb-6">
-          Sin conexión: puedes revisar el cálculo, pero el registro del reparto
-          requiere internet. Regístralo al reconectar.
+          Sin conexión: el reparto se guarda en este aparato y sube al
+          reconectar. El historial de abajo puede no estar al día.
         </AvisoOffline>
       )}
 
@@ -519,10 +530,14 @@ export default function PropineroScreen() {
               </select>
             )}
 
-            {(modo === 'dia' || modo === 'semana') && (
+            {(modo === 'dia' || modo === 'semana' || modo === 'mes') && (
               <div>
                 <label className="text-[10px] font-black text-ops-muted uppercase tracking-widest block mb-1">
-                  {modo === 'dia' ? 'Día' : 'Semana de'}
+                  {modo === 'dia'
+                    ? 'Día'
+                    : modo === 'mes'
+                      ? 'Mes de'
+                      : 'Semana de'}
                 </label>
                 <input
                   type="date"
@@ -530,7 +545,7 @@ export default function PropineroScreen() {
                   onChange={(e) => setFechaSel(e.target.value)}
                   className="w-full px-3 py-2.5 bg-ops-panel-2 border-2 border-ops-field rounded-ui font-bold text-sm text-ops-ink outline-none focus:border-ops-accent dark:focus:border-ops-accent"
                 />
-                {modo === 'semana' && (
+                {(modo === 'semana' || modo === 'mes') && (
                   <p className="text-[11px] font-bold text-ops-muted mt-2 flex items-center gap-1.5">
                     <CalendarDays className="w-3 h-3" />
                     {fmtDia(periodo.desdeDt)} – {fmtDia(periodo.hastaDt)}
@@ -841,13 +856,11 @@ export default function PropineroScreen() {
               disabled={isProcessing || !puedeRegistrar}
               className="w-full py-5"
             >
-              {isOffline
-                ? 'Sin conexión para registrar'
-                : yaRepartidoScope
-                  ? 'Periodo ya repartido'
-                  : sinPropinas
-                    ? 'Sin propinas que repartir'
-                    : 'Registrar y vaciar bote'}
+              {yaRepartidoScope
+                ? 'Periodo ya repartido'
+                : sinPropinas
+                  ? 'Sin propinas que repartir'
+                  : 'Registrar y vaciar bote'}
             </OpsButton>
           ) : (
             <div className="flex flex-col gap-3 p-4 bg-ops-panel-2 rounded-ui border-2 border-ops-border">
@@ -858,6 +871,11 @@ export default function PropineroScreen() {
                 </span>{' '}
                 entre {incluidosConMonto.filter((p) => p.monto > 0).length}{' '}
                 personas. El bote se vacía y queda en auditoría.
+              </p>
+              <p className="text-xs font-bold text-ops-muted text-center">
+                {turnoDePago
+                  ? 'Sale de la caja: se resta del efectivo del corte de este turno.'
+                  : 'No hay turno abierto: queda como pagado fuera de la caja.'}
               </p>
               <div className="flex gap-3">
                 <OpsButton

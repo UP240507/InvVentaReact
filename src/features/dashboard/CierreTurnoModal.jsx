@@ -1,11 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAppStore, parseUTC } from '../../store/useAppStore';
 import { useCierreConEscape } from '../../hooks/useCierreConEscape';
 import {
   calcularTotalesTurno,
   denominacionesDe,
   arqueoDelTurno,
+  propinasPagadasDelTurno,
 } from '../../lib/Arqueo';
+import { repartosDelTurno } from '../../api/repartosDelTurno';
 import DesgloseEfectivo from './DesgloseEfectivo';
 import { mesasAbiertas as mesasQueBloquean } from '../../lib/Franjas';
 import { abrirCajonConRegistro, MOTIVOS } from '../../lib/Cajon';
@@ -75,8 +77,27 @@ export default function CierreTurnoModal({ onClose }) {
     [ventas, turnoActivo],
   );
 
+  // Las propinas que la caja pagó en este turno salen del cajón (D8, 06-dic):
+  // el esperado baja en lo pagado. Se buscan al abrir el cuadro.
+  const [repartos, setRepartos] = useState([]);
+  useEffect(() => {
+    let vivo = true;
+    repartosDelTurno(turnoActivo?.id).then((r) => {
+      if (vivo) setRepartos(r);
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [turnoActivo?.id]);
+  const propinasPagadas = propinasPagadasDelTurno(repartos, turnoActivo?.id);
+
   const esperadoEnCaja =
-    (turnoActivo?.fondo_inicial || 0) + (metricas?.efectivo || 0);
+    Math.round(
+      ((turnoActivo?.fondo_inicial || 0) +
+        (metricas?.efectivo || 0) -
+        propinasPagadas) *
+        100,
+    ) / 100;
 
   // La diferencia sale del DESGLOSE, nunca de un número tecleado. Y mientras no
   // se haya contado es `null`, no cero: un cero diría que la caja cuadra, que
@@ -128,6 +149,7 @@ export default function CierreTurnoModal({ onClose }) {
       tarjeta_total: metricas?.tarjeta || 0,
       transferencia_total: metricas?.transferencia || 0,
       propinas_total: metricas?.propinas || 0,
+      propinas_pagadas: propinasPagadas,
     });
 
     registrarAuditoria?.({
@@ -210,7 +232,11 @@ export default function CierreTurnoModal({ onClose }) {
               Arqueo de Efectivo
             </h3>
             <div className="bg-adm-bg rounded-ui p-5 border border-adm-border space-y-5">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div
+                className={`grid grid-cols-1 gap-3 ${
+                  propinasPagadas > 0 ? 'sm:grid-cols-4' : 'sm:grid-cols-3'
+                }`}
+              >
                 {[
                   {
                     label: 'Fondo inicial',
@@ -222,6 +248,15 @@ export default function CierreTurnoModal({ onClose }) {
                     val: `+ ${formatoDinero(metricas?.efectivo || 0)}`,
                     color: 'text-adm-ok',
                   },
+                  ...(propinasPagadas > 0
+                    ? [
+                        {
+                          label: 'Propinas pagadas',
+                          val: `− ${formatoDinero(propinasPagadas)}`,
+                          color: 'text-adm-danger',
+                        },
+                      ]
+                    : []),
                   {
                     label: 'Sistema espera',
                     val: formatoDinero(esperadoEnCaja),
