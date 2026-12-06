@@ -17,9 +17,10 @@
 --      dos cajas tiene dos (Chris, D2).
 --   4. El trigger del cierre: cuando un turno queda cerrado, se borran las
 --      sesiones de las cuentas de staff del restaurante, menos las de la
---      cuenta del dueno (la fila de `usuarios`, D4) y las de las cajas. No
---      respeta a quien cierra: si cierra un telefono, ese telefono tambien
---      cae. Deja el conteo en Auditoria.
+--      cuenta del dueno (la fila de `usuarios`, D4), las de las cajas y la
+--      de quien cierra: detras del cierre suben su arqueo y su auditoria, y
+--      la app lo saca en cuanto su cola queda vacia. Deja el conteo en
+--      Auditoria.
 --   5. `revocaciones`: «Revocar» en La Antena inserta una fila por la cola y
 --      el trigger cierra esa sesion (D5). La fila es el rastro.
 --
