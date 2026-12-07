@@ -843,8 +843,8 @@ export default function RelojChecadorScreen() {
                 className={`text-sm font-bold ${turnoAbierto ? 'text-ops-ok' : 'text-ops-danger'}`}
               >
                 {turnoAbierto
-                  ? 'Abierto — operaciones habilitadas'
-                  : 'Cerrado — solo Admin/Gerente'}
+                  ? 'Abierto (operaciones habilitadas)'
+                  : 'Cerrado (solo Admin/Gerente)'}
               </p>
             </div>
           </div>
@@ -1007,7 +1007,7 @@ export default function RelojChecadorScreen() {
               onClick={handleSalir}
               className="w-full mt-4 py-3 text-xs font-black uppercase tracking-widest text-ops-muted hover:text-ops-info dark:hover:text-ops-info transition-colors"
             >
-              Ya registré mi entrada — continuar →
+              Ya registré mi entrada, continuar →
             </button>
           )}
 
@@ -1236,8 +1236,8 @@ export default function RelojChecadorScreen() {
             <h3 className="font-black text-ops-ink text-xl font-syne mb-1">
               {cierrePendiente.enPlantilla === false && (
                 <span className="block text-ops-muted text-[11px] font-bold normal-case tracking-normal mb-1">
-                  Ya no está en la plantilla — su registro se quedó abierto al
-                  darle de baja.
+                  Ya no está en la plantilla (su registro se quedó abierto al
+                  darle de baja).
                 </span>
               )}
               {cierrePendiente.olvidado
@@ -1263,11 +1263,11 @@ export default function RelojChecadorScreen() {
                   <span className="text-ops-ink">
                     {cierrePendiente.sugerido.fecha.toLocaleString('es-MX')}
                   </span>{' '}
-                  — la jornada configurada de{' '}
+                  (la jornada configurada de{' '}
                   <span className="text-ops-ink">
                     {cierrePendiente.sugerido.horas} hrs
                   </span>
-                  .
+                  ).
                 </p>
                 <p className="text-ops-warn text-[11px] font-bold">
                   No se paga el tiempo que estuvo el registro abierto. La hora
@@ -1294,7 +1294,7 @@ export default function RelojChecadorScreen() {
                 </p>
                 {cierrePendiente.anticipada && (
                   <p className="text-ops-warn text-[11px] font-black uppercase tracking-widest">
-                    Salida anticipada — queda en auditoría
+                    Salida anticipada (queda en auditoría)
                   </p>
                 )}
               </div>

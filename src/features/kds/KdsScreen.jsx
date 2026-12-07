@@ -767,7 +767,7 @@ export default function KdsScreen() {
         <div className="relative z-10 mb-4 p-3 rounded-ui border border-ops-border bg-ops-panel-2">
           <p className="text-xs font-bold text-ops-muted">
             Este rol está configurado para marcar sólo su estación, pero al
-            empleado no se le ha asignado ninguna — así que ahora mismo puede
+            empleado no se le ha asignado ninguna, así que ahora mismo puede
             marcar todas. Asígnasela en Empleados.
           </p>
         </div>

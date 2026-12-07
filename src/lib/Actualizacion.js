@@ -168,8 +168,8 @@ export function avisoDeActualizacion(version, notas = '') {
     'Al instalarla, la caja se va a cerrar y volver a abrir sola.',
     '',
     'Windows va a mostrar un aviso azul diciendo que no reconoce el programa. ' +
-      'Es normal y pasa en cada actualización: hay que pulsar «Más información» ' +
-      'y luego «Ejecutar de todas formas».',
+      'Es normal y pasa en cada actualización: hay que pulsar "Más información" ' +
+      'y luego "Ejecutar de todas formas".',
     '',
     'Conviene hacerlo con el local cerrado, no en hora de comida.',
   ].join('\n');

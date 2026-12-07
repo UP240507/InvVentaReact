@@ -501,7 +501,7 @@ export default function IngredientesScreen() {
                     >
                       {/* Sin opción elegida de salida: la elige quien captura,
                           no el programa. */}
-                      <option value="">— Elige una —</option>
+                      <option value="">(Elige una)</option>
                       {categoriasCatalogo.map((cat) => (
                         <option key={cat} value={cat}>
                           {cat}
@@ -555,7 +555,7 @@ export default function IngredientesScreen() {
                         }
                         className="w-full bg-white dark:bg-adm-panel border-2 border-adm-field text-adm-ink font-black px-4 py-4 rounded-ui outline-none focus:border-adm-info"
                       >
-                        <option value="">— Elige —</option>
+                        <option value="">(Elige)</option>
                         {unidades.map((u) => (
                           <option key={u} value={u}>
                             {u}

@@ -158,8 +158,8 @@ export default function RegistroScreen() {
                   day: 'numeric',
                   month: 'long',
                 })}
-                . Este es el código de tu restaurante — tu equipo lo usará junto
-                con su PIN:
+                . Este es el código de tu restaurante (tu equipo lo usará junto
+                con su PIN):
               </p>
               <button
                 onClick={copiarCodigo}
@@ -178,7 +178,7 @@ export default function RegistroScreen() {
                 to="/login"
                 className="w-full py-3.5 bg-adm-accent text-adm-accent-fg rounded-ui font-bold flex items-center justify-center gap-2 hover:opacity-90 transition-all"
               >
-                Ya confirmé — iniciar sesión <ArrowRight className="w-4 h-4" />
+                Ya confirmé, iniciar sesión <ArrowRight className="w-4 h-4" />
               </Link>
             </div>
           ) : (

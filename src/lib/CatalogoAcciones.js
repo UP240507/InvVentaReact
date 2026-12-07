@@ -59,7 +59,7 @@ export const ACCIONES = {
     clase: 'administrativa',
     autoriza: 'flag:autoriza_descuentos',
     audita: true,
-    deuda: 'Queda a nombre de «Sistema»; quién autorizó va en el texto (H12).',
+    deuda: 'Queda a nombre de "Sistema"; quién autorizó va en el texto (H12).',
   },
   REAPERTURA_CUENTA: {
     clase: 'administrativa',

@@ -111,9 +111,9 @@ export default function EmpaquesProveedor({ proveedor, onCerrar }) {
     >
       <p className="text-xs font-bold text-adm-muted mb-5">
         Cómo vende este proveedor cada insumo. Con esto, al hacer la orden se
-        teclea <strong>«2 arpillas a $900»</strong> en vez de calcular a mano
-        cuánto sale el kilo — y esa cuenta es la que entra al costo de tus
-        platillos.
+        teclea <strong>"2 arpillas a $900"</strong> en vez de calcular a mano
+        cuánto sale el kilo (y esa cuenta es la que entra al costo de tus
+        platillos).
       </p>
 
       <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end mb-6">
@@ -123,7 +123,7 @@ export default function EmpaquesProveedor({ proveedor, onCerrar }) {
             value={productoId}
             onChange={(ev) => setProductoId(ev.target.value)}
           >
-            <option value="">— Elige uno —</option>
+            <option value="">(Elige uno)</option>
             {insumos.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.nombre} ({p.unidad})

@@ -197,7 +197,7 @@ export default function FacturasScreen() {
 
   const descargarMock = (f) => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<!-- CFDI SIMULADO — NO VÁLIDO ANTE EL SAT -->
+<!-- CFDI SIMULADO: NO VÁLIDO ANTE EL SAT -->
 <!-- Integrar PAC para producción: Diverza, Facturapi o SW Sapien -->
 <cfdi:Comprobante
   xmlns:cfdi="http://www.sat.gob.mx/cfd/4"
@@ -325,8 +325,8 @@ export default function FacturasScreen() {
             Los CFDIs generados no son válidos ante el SAT. Para producción,
             integra un PAC certificado: <strong>Facturapi</strong>,{' '}
             <strong>Diverza</strong> o <strong>SW Sapien</strong>. El flujo y
-            los formularios ya están listos — solo se sustituye el mock por la
-            llamada a la API del PAC.
+            los formularios ya están listos (solo se sustituye el mock por la
+            llamada a la API del PAC).
           </p>
         </div>
       </div>
@@ -373,7 +373,7 @@ export default function FacturasScreen() {
                     Nueva Factura CFDI
                   </h3>
                   <p className="text-xs font-bold text-adm-muted mt-0.5">
-                    Modo simulación — CFDI 4.0
+                    Modo simulación (CFDI 4.0)
                   </p>
                 </div>
                 <button
@@ -387,8 +387,8 @@ export default function FacturasScreen() {
               {/* PASO 1: Selección de venta */}
               <div className="mb-6">
                 <p className="text-[10px] font-black text-adm-muted uppercase tracking-widest mb-3 flex items-center gap-2">
-                  <Hash className="w-3.5 h-3.5" /> Paso 1 — Selecciona la venta
-                  a facturar
+                  <Hash className="w-3.5 h-3.5" /> Paso 1: Selecciona la venta a
+                  facturar
                 </p>
                 <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
                   {ventasFacturables.length === 0 ? (
@@ -432,7 +432,7 @@ export default function FacturasScreen() {
               {/* PASO 2: Datos del receptor */}
               <div className="space-y-4">
                 <p className="text-[10px] font-black text-adm-muted uppercase tracking-widest flex items-center gap-2">
-                  <Building2 className="w-3.5 h-3.5" /> Paso 2 — Datos del
+                  <Building2 className="w-3.5 h-3.5" /> Paso 2: Datos del
                   receptor
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

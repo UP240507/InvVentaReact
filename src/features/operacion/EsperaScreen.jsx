@@ -180,7 +180,7 @@ export default function EsperaScreen() {
           className="flex items-center gap-2 mx-auto px-6 py-3 rounded-ui border-2 border-ops-border text-ops-muted font-bold hover:border-ops-danger/30 dark:hover:border-ops-danger hover:text-ops-danger dark:hover:text-ops-danger transition-all active:scale-95"
         >
           <LogOut className="w-4 h-4" />
-          No soy yo — volver al checador
+          No soy yo, volver al checador
         </button>
       </div>
     </div>

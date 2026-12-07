@@ -241,7 +241,7 @@ function sufijoCopia(copia) {
 
 function avisosDeCopia(copia) {
   const c = Math.max(1, Math.trunc(num(copia)) || 1);
-  return c > 1 ? [`REIMPRESIÓN (copia ${c}) — NO PREPARAR DE NUEVO`] : [];
+  return c > 1 ? [`REIMPRESIÓN (copia ${c}): NO PREPARAR DE NUEVO`] : [];
 }
 
 /**
@@ -657,7 +657,7 @@ export function construirPreCuenta(cuenta, { configuracion = {} } = {}) {
     logo: logoDeConfiguracion(configuracion),
     emisor: datosDelEmisor(configuracion),
     meta,
-    avisos: ['CUENTA — NO ES PAGO'],
+    avisos: ['CUENTA (NO ES PAGO)'],
     cuerpo,
     totales,
     pie,

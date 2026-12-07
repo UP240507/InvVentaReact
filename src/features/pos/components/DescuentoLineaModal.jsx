@@ -244,7 +244,7 @@ export default function DescuentoLineaModal({
             <p className="text-sm text-ops-muted bg-ops-panel-2 border border-ops-border rounded-ui p-4">
               El producto se cobra en <strong>cero</strong>. Sigue apareciendo
               en la comanda y en el ticket, y el insumo ya se descontó del
-              inventario — una cortesía no devuelve mercancía.
+              inventario (una cortesía no devuelve mercancía).
             </p>
           )}
 

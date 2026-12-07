@@ -133,7 +133,7 @@ export default function BillingScreen() {
             {diasRestantes > 0
               ? ` ${diasRestantes} día${diasRestantes === 1 ? '' : 's'} más`
               : ''}{' '}
-            mientras se sincroniza con Stripe. Entra a «Administrar suscripción»
+            mientras se sincroniza con Stripe. Entra a "Administrar suscripción"
             para ver tu periodo real.
           </span>
         </div>

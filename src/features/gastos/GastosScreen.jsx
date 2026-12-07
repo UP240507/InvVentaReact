@@ -620,7 +620,7 @@ export default function GastosScreen() {
             </p>
             <p className="text-xs text-adm-muted">
               Salen en las dos pestañas para que no se pierdan de vista. Ábrelos
-              y elige «del turno» o «fuerte» para que dejen de repetirse.
+              y elige "del turno" o "fuerte" para que dejen de repetirse.
             </p>
           </CardBody>
         </Card>
@@ -743,9 +743,9 @@ export default function GastosScreen() {
               onChange={(v) => setForm({ ...form, escala: v })}
             />
             <p className="text-xs text-adm-muted mt-1.5">
-              «Del turno» es el gasto chico del servicio; «fuerte», el grande y
-              planificado. Es una etiqueta para separar y filtrar —no lleva
-              saldo ni reposiciones.
+              "Del turno" es el gasto chico del servicio; "fuerte", el grande y
+              planificado. Es una etiqueta para separar y filtrar (no lleva
+              saldo ni reposiciones).
             </p>
           </Field>
           <div className="grid grid-cols-2 gap-4">

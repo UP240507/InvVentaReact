@@ -191,8 +191,8 @@ export default function Topbar() {
       {quien && (
         <button
           onClick={() => navigate('/perfil')}
-          aria-label={`${quien} — abrir perfil y cerrar sesión`}
-          title={`${quien} — perfil y cerrar sesión`}
+          aria-label={`${quien}: abrir perfil y cerrar sesión`}
+          title={`${quien}: perfil y cerrar sesión`}
           className="shrink-0 flex items-center gap-2 h-9 pl-1 pr-2 rounded-ui hover:bg-adm-bg transition-colors"
         >
           <span className="w-7 h-7 rounded-full bg-adm-accent/15 text-adm-accent grid place-items-center text-[11px] font-black">

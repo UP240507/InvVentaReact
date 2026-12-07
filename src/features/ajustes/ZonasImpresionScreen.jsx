@@ -149,12 +149,12 @@ export default function ZonasImpresionScreen() {
           {[
             {
               v: 'ticket_final',
-              t: 'Un solo papel — el ticket final',
+              t: 'Un solo papel (el ticket final)',
               d: 'Al pedir la cuenta sale el ticket con folio y es el comprobante. Al cobrar no se imprime nada más; sólo se registra la propina.',
             },
             {
               v: 'precuenta_y_ticket',
-              t: 'Dos papeles — pre-cuenta y ticket',
+              t: 'Dos papeles (pre-cuenta y ticket)',
               d: 'Primero una pre-cuenta para que el cliente revise, y el ticket de pago al cobrar.',
             },
           ].map((o) => (
@@ -201,7 +201,7 @@ export default function ZonasImpresionScreen() {
           (configuracion?.imprimir_comandas || 'siempre') && (
           <div className="flex items-center justify-between gap-3 mb-4 p-3 rounded-ui border-2 border-adm-accent bg-adm-accent/5">
             <p className="text-xs font-black text-adm-ink">
-              Cambiado — falta guardar para que aplique.
+              Cambiado: falta guardar para que aplique.
             </p>
             <Button icono={Save} onClick={guardar}>
               Guardar

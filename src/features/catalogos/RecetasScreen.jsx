@@ -396,7 +396,7 @@ export default function RecetasScreen() {
     const choca = recetaConMismoCodigo(form.codigo_pos, recetas || [], editId);
     if (choca) {
       return showToast(
-        `El código «${(form.codigo_pos || '').trim().toUpperCase()}» ya lo usa «${choca.nombre}»${
+        `El código "${(form.codigo_pos || '').trim().toUpperCase()}" ya lo usa "${choca.nombre}"${
           choca.activo === false ? ' (archivado, pero sigue ocupándolo)' : ''
         }. Ponle otro o déjalo vacío.`,
         'error',
@@ -944,7 +944,7 @@ export default function RecetasScreen() {
                           }
                           className="w-full px-6 py-4 bg-adm-bg border-2 border-adm-field rounded-ui font-black text-adm-ink focus:border-adm-danger outline-none"
                         >
-                          <option value="">— Elige una —</option>
+                          <option value="">(Elige una)</option>
                           {categoriasMenu.map((cat) => (
                             <option key={cat} value={cat}>
                               {cat}
@@ -1392,8 +1392,8 @@ export default function RecetasScreen() {
                                    nada es cómo alguien mete el ingrediente
                                    equivocado sin darse cuenta. */
                                 <p className="px-4 py-3 text-sm font-bold text-adm-muted">
-                                  Ningún insumo activo casa con «
-                                  {busquedaInsumo.trim()}». Revisa el nombre o
+                                  Ningún insumo activo casa con "
+                                  {busquedaInsumo.trim()}". Revisa el nombre o
                                   date de alta el insumo en Almacén.
                                 </p>
                               ) : (

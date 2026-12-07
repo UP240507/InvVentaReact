@@ -322,7 +322,7 @@ export default function HubScreen() {
         }).catch(() => {});
       }
       showToast(
-        `«${d.nombre}» ya no puede imprimir ni entrar a la app`,
+        `"${d.nombre}" ya no puede imprimir ni entrar a la app`,
         'success',
       );
       refrescar();
@@ -472,7 +472,7 @@ export default function HubScreen() {
                       <strong>
                         Pruébala desde un teléfono antes de confiar
                       </strong>
-                      ; si no abre, usa la de arriba —es la que lleva el QR— y
+                      ; si no abre, usa la de arriba (es la que lleva el QR) y
                       pide que se le fije la IP a esta caja en el módem.
                     </p>
                   )}
@@ -662,8 +662,8 @@ export default function HubScreen() {
                 value={anchoPapel}
                 onChange={(e) => setAnchoElegido(Number(e.target.value))}
               >
-                <option value={ANCHO_58}>58 mm — 32 columnas</option>
-                <option value={ANCHO_80}>80 mm — 48 columnas</option>
+                <option value={ANCHO_58}>58 mm (32 columnas)</option>
+                <option value={ANCHO_80}>80 mm (48 columnas)</option>
               </Select>
             </Field>
 
@@ -687,7 +687,7 @@ export default function HubScreen() {
                   value={impresora}
                   onChange={(e) => setImpresora(e.target.value)}
                 >
-                  <option value="">— elegir —</option>
+                  <option value="">(elegir)</option>
                   {(info?.impresoras || []).map((n) => (
                     <option key={n} value={n}>
                       {n}
@@ -742,7 +742,7 @@ export default function HubScreen() {
                 title={motivoSinPapel || undefined}
               >
                 {motivoSinPapel
-                  ? `Imprimir prueba — ${motivoSinPapel}`
+                  ? `Imprimir prueba (${motivoSinPapel})`
                   : 'Imprimir prueba'}
               </Button>
               <Button variante="fantasma" onClick={alPrevisualizar} icono={Eye}>

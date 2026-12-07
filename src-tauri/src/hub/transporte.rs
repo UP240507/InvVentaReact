@@ -130,7 +130,7 @@ pub struct WindowsRaw {
 #[cfg(windows)]
 impl Transporte for WindowsRaw {
     fn nombre(&self) -> String {
-        format!("windows raw «{}»", self.impresora)
+        format!("windows raw \"{}\"", self.impresora)
     }
 
     fn enviar(&self, bytes: &[u8]) -> Result<(), ErrorImpresion> {
@@ -155,7 +155,7 @@ impl Transporte for WindowsRaw {
             let mut handle = HANDLE::default();
             OpenPrinterW(PCWSTR(nombre.as_ptr()), &mut handle, None).map_err(|e| {
                 ErrorImpresion::NoDisponible(format!(
-                    "no se pudo abrir «{}»: {e}. Revisa que el nombre coincida \
+                    "no se pudo abrir \"{}\": {e}. Revisa que el nombre coincida \
                      exactamente con el de Dispositivos e impresoras.",
                     self.impresora
                 ))

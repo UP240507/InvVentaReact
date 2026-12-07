@@ -1105,7 +1105,7 @@ export default function ConfiguracionScreen() {
                   </label>
                   <p className="text-xs font-bold text-adm-muted mb-3">
                     Las que ofrece la pantalla de insumos. Decidirlas ANTES de
-                    capturar es lo que evita acabar con «Frutería» y «Verduras»
+                    capturar es lo que evita acabar con "Frutería" y "Verduras"
                     como si fueran dos cosas.
                   </p>
                   {deFabrica.categoriasInsumo && (
@@ -1763,8 +1763,8 @@ export default function ConfiguracionScreen() {
                           El inventario sigue siendo uno.
                         </strong>{' '}
                         Se puede ver qué consumió cada turno, pero no hay un
-                        almacén de la mañana y otro de la tarde — el
-                        refrigerador es uno solo.
+                        almacén de la mañana y otro de la tarde (el refrigerador
+                        es uno solo).
                       </p>
                       <p>
                         <strong className="text-adm-ink">

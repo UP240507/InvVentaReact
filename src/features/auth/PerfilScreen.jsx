@@ -510,7 +510,7 @@ export default function PerfilScreen() {
               </p>
               <Interruptor
                 etiqueta="Avisos de confirmación"
-                descripcion="Apagados, este aparato deja de enseñar confirmaciones como «Traspaso completado» o «Corte Z enviado a la impresora». Las advertencias y los errores salen siempre."
+                descripcion='Apagados, este aparato deja de enseñar confirmaciones como "Traspaso completado" o "Corte Z enviado a la impresora". Las advertencias y los errores salen siempre.'
                 encendido={confirmaciones}
                 onCambiar={(v) => {
                   guardarConfirmaciones(v);

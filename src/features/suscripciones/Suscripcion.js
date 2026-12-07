@@ -57,5 +57,5 @@ export function accionDeCobro(suscripcion) {
 export const AVISO_YA_TIENE = Object.freeze({
   codigo: 'ya_tiene_suscripcion',
   texto:
-    'Ya tienes una suscripción activa. Para cambiar la tarjeta, el plan o cancelar, entra en «Tarjeta, facturas y cancelación»: contratar otra vez te cobraría dos veces.',
+    'Ya tienes una suscripción activa. Para cambiar la tarjeta, el plan o cancelar, entra en "Tarjeta, facturas y cancelación": contratar otra vez te cobraría dos veces.',
 });

@@ -573,7 +573,7 @@ export default function PermisosScreen() {
                           key={r.slug}
                           onClick={() => toggleRuta(r.slug)}
                           aria-disabled={falta || undefined}
-                          title={falta ? `Necesita «${nombreFalta}»` : undefined}
+                          title={falta ? `Necesita "${nombreFalta}"` : undefined}
                           className={`px-4 py-3 rounded-ui text-xs font-black text-left transition-all border-2 ${
                             falta
                               ? 'bg-adm-bg border-transparent text-adm-muted opacity-50 cursor-not-allowed'
@@ -585,7 +585,7 @@ export default function PermisosScreen() {
                           {r.nombre}
                           {falta && (
                             <span className="block text-[10px] font-bold normal-case">
-                              Necesita «{nombreFalta}»
+                              Necesita "{nombreFalta}"
                             </span>
                           )}
                         </button>

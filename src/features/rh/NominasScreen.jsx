@@ -271,7 +271,7 @@ export default function NominaScreen() {
             }`}
           >
             {propinasStatus === 'offline'
-              ? '⚠️ Sin conexión: no se pudieron leer los repartos del Propinero. Las propinas se muestran en $0 — genera la nómina con red.'
+              ? '⚠️ Sin conexión: no se pudieron leer los repartos del Propinero. Las propinas se muestran en $0. Genera la nómina con red.'
               : propinasStatus === 'cargando'
                 ? 'Cargando repartos del Propinero...'
                 : `Propinas de solo lectura, tomadas de ${repartosPeriodo.length} reparto${repartosPeriodo.length === 1 ? '' : 's'} del Propinero en el periodo. Para ajustarlas, reparte en el Propinero.`}

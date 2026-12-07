@@ -45,7 +45,7 @@ export default function StatusBar() {
           className={`w-1.5 h-1.5 rounded-full ${nube ? 'bg-adm-ok' : 'bg-adm-danger'}`}
         />
         <span className={nube ? '' : 'text-adm-danger'}>
-          {nube ? 'En línea' : 'Sin internet — trabajando local'}
+          {nube ? 'En línea' : 'Sin internet (trabajando local)'}
         </span>
       </span>
 
@@ -54,7 +54,7 @@ export default function StatusBar() {
           <span className="w-px h-3.5 bg-adm-border" />
           <span className="flex items-center gap-1.5 text-adm-warn">
             <Printer className="w-3 h-3 shrink-0" />
-            Sin conexión con la caja — no se puede imprimir
+            Sin conexión con la caja: no se puede imprimir
           </span>
         </>
       )}

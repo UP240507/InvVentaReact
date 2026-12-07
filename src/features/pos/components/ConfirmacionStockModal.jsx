@@ -166,7 +166,7 @@ export default function ConfirmacionStockModal({
                     onChange={(e) => setSustituto(p.productoId, e.target.value)}
                     className="block w-full min-w-0 bg-white dark:bg-ops-bg border-2 border-ops-field rounded-ui px-3 py-2 font-bold text-ops-ink outline-none focus:border-ops-danger"
                   >
-                    <option value="">— mantener {p.nombre} —</option>
+                    <option value="">(mantener {p.nombre})</option>
                     {opciones.map((o) => (
                       <option key={o.id} value={o.id}>
                         {o.nombre} ({formatoCantidad(o.stock, o.unidad)})
