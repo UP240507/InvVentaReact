@@ -1,3 +1,4 @@
+import { nuevoUuid } from '../../lib/Uuid';
 import { useState, useMemo } from 'react';
 import { useAppStore } from '../../store/useAppStore';
 import { PageShell, PageHeader, Button } from '../../components/ui';
@@ -182,10 +183,7 @@ const FLAGS_SISTEMA = [
   },
 ];
 
-const uuid = () =>
-  typeof crypto !== 'undefined' && crypto.randomUUID
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+const uuid = () => nuevoUuid();
 
 export default function PermisosScreen() {
   const { roles_permisos, staff, showToast } = useAppStore();

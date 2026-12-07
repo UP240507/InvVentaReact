@@ -8,6 +8,7 @@
 // errores que no lleva a ningún sitio es peor que no mostrar el número. Aquí
 // cada fallo trae su motivo y sus dos salidas: reintentar o descartar.
 
+import { nuevoUuid } from '../../lib/Uuid';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Printer,
@@ -314,7 +315,7 @@ export default function HubScreen() {
       // quita la impresión; al no estar emparejado, ya no entra por PIN.
       if (r.sesion) {
         await enqueueAction('revocaciones', 'insert', {
-          id: crypto.randomUUID(),
+          id: nuevoUuid(),
           session_id: r.sesion,
           dispositivo: d.nombre,
           revocado_por: useAuthStore.getState().user?.nombre || null,

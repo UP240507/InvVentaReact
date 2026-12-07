@@ -5,6 +5,7 @@ import { localDB } from './localDB';
 import { useSyncStore } from './useSyncStore';
 import { siguienteIdUnico, SERIE_AUDITORIA } from '../lib/IdVenta';
 import { camposQueCambiaron, conCambiosEnCola } from '../lib/Payload';
+import { nuevoUuid } from '../lib/Uuid';
 import { mesasAbiertas } from '../lib/Franjas';
 import { asignacionesParaTurnoNuevo } from '../lib/ZonasDelTurno';
 import { COLUMNAS_STAFF, COLUMNAS_USUARIOS, sinPin } from '../lib/Columnas';
@@ -1037,7 +1038,7 @@ export const useAppStore = create((set, get) => ({
   // dejar la app compilada en blanco).
   pasarRecado: async (recado) => {
     const fila = {
-      id: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
+      id: nuevoUuid(),
       created_at: new Date().toISOString(),
       atendido_en: null,
       atendido_por: null,
@@ -1082,10 +1083,7 @@ export const useAppStore = create((set, get) => ({
 
     // id de cliente: mismo valor online y offline. Sin colisiones de secuencia.
     const nuevoTurno = {
-      id:
-        typeof crypto !== 'undefined' && crypto.randomUUID
-          ? crypto.randomUUID()
-          : `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+      id: nuevoUuid(),
       usuario: datosApertura.usuario,
       fecha_apertura: new Date().toISOString(),
       fondo_inicial: Number(datosApertura.fondoCaja) || 0,

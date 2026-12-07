@@ -1,3 +1,4 @@
+import { nuevoUuid } from '../../lib/Uuid';
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppStore } from '../../store/useAppStore';
@@ -53,10 +54,7 @@ import {
 } from 'lucide-react';
 
 // id de cliente: estable online/offline, sin colisión de secuencia (mesas.id es uuid).
-const nuevoId = () =>
-  typeof crypto !== 'undefined' && crypto.randomUUID
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+const nuevoId = () => nuevoUuid();
 
 // ¿La mesa tiene una comanda TOTALMENTE lista esperando ser entregada?
 // (todos los items listos en KDS, y la comanda aún no entregada/cerrada).

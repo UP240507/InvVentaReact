@@ -1,3 +1,4 @@
+import { nuevoUuid } from '../../lib/Uuid';
 import { useState, useMemo, useEffect } from 'react';
 import { useAppStore, parseUTC } from '../../store/useAppStore';
 import { useAuthStore } from '../auth/useAuthStore';
@@ -339,10 +340,7 @@ export default function PropineroScreen() {
     setConfirmando(false);
     try {
       const restauranteId = useAuthStore.getState().restauranteId;
-      const nuevoId =
-        typeof crypto !== 'undefined' && crypto.randomUUID
-          ? crypto.randomUUID()
-          : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+      const nuevoId = nuevoUuid();
 
       const idsVentas = ventasDisponibles.map((v) => v.id);
 
