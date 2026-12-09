@@ -7,7 +7,7 @@ import { defineConfig } from 'vitest/config';
 // la máquina: en la de Chris coincide con la del local y en la nube (UTC) no.
 // Fijarla aquí hace que la suite diga lo mismo en las dos. Las pruebas de
 // `Reloj.test.js` usan instantes UTC y prueban otras zonas a propósito.
-process.env.TZ = 'America/Mexico_City';
+globalThis.process.env.TZ = 'America/Mexico_City';
 
 // ── DOS ENTORNOS, POR EXTENSIÓN ─────────────────────────────────────────────
 // Hasta el 26-oct todo corría con jsdom, incluidos los ficheros de lógica que

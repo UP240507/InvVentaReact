@@ -34,12 +34,7 @@ import {
   History,
 } from 'lucide-react';
 import { formatoDinero } from '../../lib/Dinero';
-import {
-  formatoLocal,
-  horaBase,
-  horaBaseMs,
-  partesDelLocal,
-} from '../../lib/Reloj';
+import { formatoLocal, horaBaseMs, partesDelLocal } from '../../lib/Reloj';
 
 // ¿El cliente cumple años este mes? (cumpleanos = 'YYYY-MM-DD' del input date)
 const cumpleEsteMes = (cumpleanos) => {

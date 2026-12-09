@@ -18,7 +18,7 @@ import {
   WifiOff,
   AlertCircle,
 } from 'lucide-react';
-import { horaBase, partesDelLocal } from '../../lib/Reloj';
+import { partesDelLocal } from '../../lib/Reloj';
 
 export default function LoginScreen() {
   // ── Admin form
