@@ -165,6 +165,17 @@ const Toggle = ({ label, field, description, form, setForm }) => (
   />
 );
 
+// Las zonas de México (H52). Una que no esté aquí y ya venga de la base se
+// enseña tal cual, para no perderla al guardar.
+const ZONAS_DE_MEXICO = [
+  { id: 'America/Mexico_City', nombre: 'Centro (Ciudad de México)' },
+  { id: 'America/Cancun', nombre: 'Sureste (Quintana Roo)' },
+  { id: 'America/Mazatlan', nombre: 'Pacífico (Sinaloa, Nayarit, BCS)' },
+  { id: 'America/Hermosillo', nombre: 'Sonora' },
+  { id: 'America/Chihuahua', nombre: 'Chihuahua' },
+  { id: 'America/Tijuana', nombre: 'Noroeste (Baja California)' },
+];
+
 export default function ConfiguracionScreen() {
   const {
     configuracion,
@@ -255,6 +266,13 @@ export default function ConfiguracionScreen() {
   // segundos; aquí en minutos, que es como lo dijo Chris («1:30 o 2»).
   const [minutosRecado, setMinutosRecado] = useState(
     (Number(conf.recado_escala_seg) || 120) / 60,
+  );
+
+  // La zona del local (H52): en ella se cuentan el día de trabajo y las horas
+  // que se ven, no en la del teléfono. Sólo la cambia el Admin, igual que la
+  // jornada (la base también lo impone).
+  const [zonaHoraria, setZonaHoraria] = useState(
+    conf.zona_horaria || 'America/Mexico_City',
   );
 
   // Programa de puntos del CRM: cuántos pesos gastados otorgan 1 punto
@@ -514,6 +532,9 @@ export default function ConfiguracionScreen() {
       horas_jornada: esAdminSesion
         ? Number(horasJornada) || 0
         : Number(conf.horas_jornada) || 0,
+      zona_horaria: esAdminSesion
+        ? zonaHoraria
+        : conf.zona_horaria || 'America/Mexico_City',
       recado_escala_seg: esAdminSesion
         ? Math.min(
             1800,
@@ -1383,6 +1404,42 @@ export default function ConfiguracionScreen() {
                     <span className="text-xs font-black uppercase tracking-widest text-adm-muted">
                       minutos
                     </span>
+                    {!esAdminSesion && (
+                      <span className="text-[10px] font-bold text-adm-warn">
+                        Solo el Admin puede modificarla
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* La zona del local (H52) */}
+                <div className="bg-adm-bg border-2 border-adm-border rounded-ui p-5">
+                  <p className="text-sm font-black text-adm-ink">
+                    Zona horaria del local
+                  </p>
+                  <p className="text-xs font-bold text-adm-muted mb-3">
+                    El día de trabajo y las horas de tickets, cortes y nómina se
+                    cuentan en esta zona, aunque un teléfono tenga otra.
+                  </p>
+                  <div className="flex items-center gap-3">
+                    <select
+                      aria-label="Zona horaria del local"
+                      disabled={!esAdminSesion}
+                      value={zonaHoraria}
+                      onChange={(e) => setZonaHoraria(e.target.value)}
+                      className="bg-adm-bg border-2 border-adm-field rounded-ui px-4 py-2.5 font-bold text-adm-ink outline-none focus:border-adm-info disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                    >
+                      {ZONAS_DE_MEXICO.some(
+                        (z) => z.id === zonaHoraria,
+                      ) ? null : (
+                        <option value={zonaHoraria}>{zonaHoraria}</option>
+                      )}
+                      {ZONAS_DE_MEXICO.map((z) => (
+                        <option key={z.id} value={z.id}>
+                          {z.nombre}
+                        </option>
+                      ))}
+                    </select>
                     {!esAdminSesion && (
                       <span className="text-[10px] font-bold text-adm-warn">
                         Solo el Admin puede modificarla
