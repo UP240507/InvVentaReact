@@ -27,6 +27,7 @@
 // por el mismo motivo que `lib/Fechas.js`, que existe porque un gasto de las
 // 23:20 se sellaba con el día siguiente y desaparecía del periodo.
 
+import { horaBase, partesDelLocal, diaDelLocal } from './Reloj';
 export const MATUTINO = 'matutino';
 export const VESPERTINO = 'vespertino';
 
@@ -88,7 +89,9 @@ export function franjaDe(fecha, corte) {
   // defecto, que es el mismo de la columna. Lo segundo se queda sin clasificar.
   const limite = minutosDeCorte(corte ?? CORTE_POR_DEFECTO);
   if (limite === null) return null;
-  const minutos = d.getHours() * 60 + d.getMinutes();
+  // H52: la hora de pared del LOCAL, no la del teléfono.
+  const { hora, minuto } = partesDelLocal(d);
+  const minutos = hora * 60 + minuto;
   return minutos < limite ? MATUTINO : VESPERTINO;
 }
 
@@ -107,7 +110,7 @@ export function franjaDe(fecha, corte) {
  */
 export function franjaAlEscribir(
   configuracion,
-  fecha = new Date(),
+  fecha = horaBase(),
   turnos = null,
 ) {
   if (!configuracion?.franjas_activas) return null;
@@ -132,9 +135,9 @@ export function franjaAlEscribir(
 // nadie se le ocurrió cerrar el turno». Si no hay corte, manda el reloj:
 // `franja_corte` pasa a ser la hora de RESPALDO.
 
-/** 'YYYY-M-D' en la hora del aparato. */
+/** El día de calendario en el local (H52). */
 function diaLocal(d) {
-  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  return diaDelLocal(d);
 }
 
 /** Fecha de la base → Date. Acepta ISO sin zona (Supabase a veces la omite). */
@@ -156,7 +159,7 @@ export function aFecha(v) {
  * ayer, y contarlo pondría todo el día siguiente en la tarde. Tampoco cuentan
  * los `cerrado_forzado` (un turno huérfano que se cerró solo al abrir otro).
  */
-export function primerCorteDelDia(turnos, fecha = new Date()) {
+export function primerCorteDelDia(turnos, fecha = horaBase()) {
   const ahora = aFecha(fecha);
   if (!ahora) return null;
   const hoy = diaLocal(ahora);

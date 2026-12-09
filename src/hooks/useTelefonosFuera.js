@@ -26,6 +26,7 @@ import {
 } from '../lib/Hub';
 import { getCapacidades, tieneFlag } from '../lib/Permisos';
 import { sesionDeToken } from '../lib/Sesion';
+import { horaBaseMs } from '../lib/Reloj';
 
 // Cada cuánto pregunta un teléfono si sigue dentro. Un minuto: el cierre se
 // nota casi enseguida y son 60 consultas por hora y teléfono, sobre una llave.
@@ -39,12 +40,12 @@ export const ESPERA_SUBIDA_MS = 30_000;
 // de que el cierre entre en la cola, y una cola vacía en ese instante lo
 // sacaba sin haber subido nada (06-dic, E2E 06).
 async function esperarColaVacia(limite = ESPERA_SUBIDA_MS) {
-  const fin = Date.now() + limite;
+  const fin = horaBaseMs() + limite;
   for (;;) {
     await new Promise((r) => setTimeout(r, 1000));
     await useSyncStore.getState().processQueue?.();
     if ((await tareasPorSubir()) === 0) return;
-    if (Date.now() >= fin) return;
+    if (horaBaseMs() >= fin) return;
   }
 }
 

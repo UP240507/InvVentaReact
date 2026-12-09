@@ -129,6 +129,7 @@ import AvisoSincronizado from '../../components/AvisoSincronizado';
 import { usePermisos } from '../../hooks/usePermisos';
 import { partirPorEstacion } from '../../lib/Estaciones';
 import { asignacionesVigentes, puedeTocarMesa, zonaDe } from '../../lib/Zonas';
+import { horaBase } from '../../lib/Reloj';
 
 const CARTA_POS = cartaDeRuta('/pos');
 
@@ -375,7 +376,7 @@ export default function PosScreen() {
     }));
 
     registrarAuditoria?.({
-      fecha: new Date().toISOString(),
+      fecha: horaBase().toISOString(),
       usuario: autorizador?.nombre || user?.nombre || 'Gestión',
       accion: 'REAPERTURA_CUENTA',
       modulo: 'POS',
@@ -561,9 +562,9 @@ export default function PosScreen() {
   // mitad del día y con su precio (lib/Cartas.js). El reloj se refresca cada
   // medio minuto para que a las 2:00 cambie sola, sin recargar. El precio que
   // se COBRA no sale de aquí sino del instante del toque (agregarAlCarrito).
-  const [ahoraCarta, setAhoraCarta] = useState(() => new Date());
+  const [ahoraCarta, setAhoraCarta] = useState(() => horaBase());
   useEffect(() => {
-    const t = setInterval(() => setAhoraCarta(new Date()), 30000);
+    const t = setInterval(() => setAhoraCarta(horaBase()), 30000);
     return () => clearInterval(t);
   }, []);
   const franjaCarta = franjaDeCarta(configuracion, ahoraCarta, turnos);
@@ -703,7 +704,7 @@ export default function PosScreen() {
     // desayuno que pide otra agua a las 2:10 la paga con precio de la tarde.
     const producto = conPrecioDeCarta(
       delMenu,
-      franjaDeCarta(configuracion, new Date(), turnos),
+      franjaDeCarta(configuracion, horaBase(), turnos),
     );
     // Una línea de tarde lleva su propio id: si no, la segunda agua se
     // fundiría con la de la mañana y saldría al precio de aquélla.
@@ -1145,7 +1146,7 @@ export default function PosScreen() {
       mesa: mesaActual.nombre,
       mesa_id: mesaActual.id,
       mesero: user?.nombre ?? 'Sistema',
-      fecha_hora: new Date().toISOString(),
+      fecha_hora: horaBase().toISOString(),
       items: itemsParaCocina,
       estado: 'preparando',
     };
@@ -1256,7 +1257,7 @@ export default function PosScreen() {
     // la reimpresión no lo pasa y lee el guardado, que para entonces ya está.
     comensales: safeNumber(comensales ?? mesaActual?.comensales_reales, 0),
     usuario: user?.nombre ?? 'Mesero',
-    fecha: new Date().toISOString(),
+    fecha: horaBase().toISOString(),
   });
 
   /**
@@ -1545,7 +1546,7 @@ export default function PosScreen() {
     // Y la auditoría ya sí sobrevive al aparato: entró en el respaldo hoy.
     if (folioCuenta) {
       registrarAuditoria?.({
-        fecha: new Date().toISOString(),
+        fecha: horaBase().toISOString(),
         usuario: user?.nombre ?? 'Mesero',
         accion: 'CUENTA_IMPRESA',
         modulo: 'POS',
@@ -1642,7 +1643,7 @@ export default function PosScreen() {
       }));
 
       registrarAuditoria?.({
-        fecha: new Date().toISOString(),
+        fecha: horaBase().toISOString(),
         usuario: user?.nombre ?? 'Mesero',
         accion: 'CUENTA_IMPRESA',
         modulo: 'POS',
@@ -1726,7 +1727,7 @@ export default function PosScreen() {
     // separados, una venta cobrada a las 15:59:59.999 podría guardarse con
     // fecha de la mañana y franja de la tarde, y ese desacuerdo no daría error:
     // aparecería como un peso descuadrado entre dos reportes, un día al año.
-    const cobradoEn = new Date();
+    const cobradoEn = horaBase();
 
     const nuevaVentaBD = {
       // Clave primaria con carril de dispositivo, no el reloj pelado. Ver
@@ -1826,7 +1827,7 @@ export default function PosScreen() {
         mesa: 'Mostrador',
         mesa_id: null,
         mesero: user?.nombre ?? 'Sistema',
-        fecha_hora: new Date().toISOString(),
+        fecha_hora: horaBase().toISOString(),
         items: construirItemsComanda(
           itemsTicket,
           recetas,
@@ -1926,7 +1927,7 @@ export default function PosScreen() {
           datosPago.canje.nombre,
         );
         registrarAuditoria({
-          fecha: new Date().toISOString(),
+          fecha: horaBase().toISOString(),
           usuario: user?.nombre || 'Sistema',
           accion: 'CANJE_RECOMPENSA',
           modulo: 'POS',
@@ -1947,7 +1948,7 @@ export default function PosScreen() {
     }
 
     registrarAuditoria({
-      fecha: new Date().toISOString(),
+      fecha: horaBase().toISOString(),
       usuario: user?.nombre || 'Sistema',
       accion: 'COBRO_TICKET',
       modulo: 'POS',
@@ -2129,7 +2130,7 @@ export default function PosScreen() {
       }));
 
       registrarAuditoria?.({
-        fecha: new Date().toISOString(),
+        fecha: horaBase().toISOString(),
         usuario: user?.nombre ?? 'Sistema',
         accion: 'REIMPRESION_TICKET',
         modulo: 'POS',

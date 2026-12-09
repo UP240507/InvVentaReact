@@ -42,6 +42,12 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useCierreConEscape } from '../../hooks/useCierreConEscape';
 import { abrirFuera, motivoLegible } from '../../lib/Abrir';
 import { formatoDinero, formatoImporte } from '../../lib/Dinero';
+import {
+  formatoLocal,
+  horaBase,
+  horaBaseMs,
+  partesDelLocal,
+} from '../../lib/Reloj';
 
 // Las flechitas del `type="number"` roban ancho, y en una casilla estrecha ese
 // ancho es justo el que le falta al numero. Nadie las usa: la cantidad se
@@ -285,11 +291,12 @@ export default function ComprasScreen() {
 
     setIsSubmitting(true);
 
-    const date = new Date();
-    const folio = `OC-${date.getFullYear().toString().slice(-2)}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const date = horaBase();
+    const dia = partesDelLocal(date);
+    const folio = `OC-${String(dia.anio).slice(-2)}${String(dia.mes).padStart(2, '0')}${String(dia.dia).padStart(2, '0')}-${Math.floor(1000 + Math.random() * 9000)}`;
 
     const nuevaOrden = {
-      id: Date.now(),
+      id: horaBaseMs(),
       numero: folio,
       // ── LOS DOS, Y CADA UNO PARA LO SUYO ──────────────────────────────
       // `proveedor_id` es la identidad: es por donde se busca. `proveedor` es
@@ -322,7 +329,7 @@ export default function ComprasScreen() {
       }));
 
       registrarAuditoria({
-        fecha: new Date().toISOString(),
+        fecha: horaBase().toISOString(),
         usuario: user?.nombre || 'Sistema',
         accion: 'EMISIÓN_OC',
         modulo: 'COMPRAS',
@@ -363,7 +370,7 @@ export default function ComprasScreen() {
     }));
 
     registrarAuditoria({
-      fecha: new Date().toISOString(),
+      fecha: horaBase().toISOString(),
       usuario: user?.nombre || 'Sistema',
       accion: 'CANCELACIÓN_OC',
       modulo: 'COMPRAS',
@@ -379,7 +386,7 @@ export default function ComprasScreen() {
     let texto = `*NUEVA ORDEN DE COMPRA*\n`;
     texto += `*${configuracion?.nombre_empresa || 'AZUL Restaurante'}*\n`;
     texto += `*Folio:* ${orden.numero}\n`;
-    texto += `*Fecha:* ${new Date(orden.fecha).toLocaleDateString('es-MX')}\n\n`;
+    texto += `*Fecha:* ${formatoLocal(new Date(orden.fecha), undefined, { tipo: 'fecha' })}\n\n`;
     texto += `*INSUMOS SOLICITADOS:*\n`;
 
     (orden.items || []).forEach((item) => {
@@ -482,7 +489,7 @@ export default function ComprasScreen() {
       ancho: '1%',
       celda: (o) => (
         <span className="text-adm-muted whitespace-nowrap">
-          {new Date(o.fecha).toLocaleDateString('es-MX')}
+          {formatoLocal(new Date(o.fecha), undefined, { tipo: 'fecha' })}
         </span>
       ),
     },

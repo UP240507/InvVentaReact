@@ -26,6 +26,7 @@
 // empaque**, que es un dato físico y estable. El precio cambia cada semana y
 // vive en la línea de la orden.
 
+import { horaBaseMs } from './Reloj';
 /** Redondeo a centavos. Dinero. */
 const aCentavos = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
@@ -187,7 +188,7 @@ export function prepararEmpaque({
     fila: {
       // Reusar el id es lo que convierte «darlo de alta otra vez» en
       // «corregirlo», en vez de en una violación del índice único que nadie ve.
-      id: previo?.id ?? Date.now(),
+      id: previo?.id ?? horaBaseMs(),
       proveedor_id: proveedorId,
       producto_id: productoId,
       nombre: previo ? previo.nombre : limpio,

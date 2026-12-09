@@ -28,6 +28,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { formatoDinero } from '../../lib/Dinero';
+import { horaBase, horaBaseMs, formatoLocal } from '../../lib/Reloj';
 
 export default function RecepcionScreen() {
   const { ordenesCompra, productos, proveedores, configuracion, showToast } =
@@ -81,7 +82,7 @@ export default function RecepcionScreen() {
     const nuevosMovimientos = [];
     // Un solo instante para toda la recepción; ver el comentario del
     // movimiento, unas líneas más abajo.
-    const recibidoEn = new Date();
+    const recibidoEn = horaBase();
 
     (orden.items || []).forEach((item, index) => {
       const prodIndex = productosActualizados.findIndex(
@@ -119,7 +120,7 @@ export default function RecepcionScreen() {
         enqueueAction('productos', 'upsert', productosActualizados[prodIndex]);
 
         const movimiento = {
-          id: Date.now() + index,
+          id: horaBaseMs() + index,
           tipo: 'Entrada',
           producto_id: prod.id,
           cantidad: cantidadRecibida,
@@ -182,7 +183,7 @@ export default function RecepcionScreen() {
       ancho: '1%',
       celda: (o) => (
         <span className="text-adm-muted whitespace-nowrap">
-          {new Date(o.fecha).toLocaleDateString('es-MX')}
+          {formatoLocal(new Date(o.fecha), undefined, { tipo: 'fecha' })}
         </span>
       ),
     },
@@ -274,7 +275,9 @@ export default function RecepcionScreen() {
                         <div className="flex items-center gap-4 mt-2 text-xs text-adm-muted">
                           <span className="flex items-center gap-1">
                             <Calendar className="w-3.5 h-3.5" />
-                            {new Date(orden.fecha).toLocaleDateString('es-MX')}
+                            {formatoLocal(new Date(orden.fecha), undefined, {
+                              tipo: 'fecha',
+                            })}
                           </span>
                           <span className="flex items-center gap-1">
                             <FileText className="w-3.5 h-3.5" />

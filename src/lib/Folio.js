@@ -47,6 +47,7 @@
  * años.
  */
 
+import { horaBase } from './Reloj';
 const LLAVE_PREFIJO = 'folio:prefijo-dispositivo';
 
 /**
@@ -340,7 +341,7 @@ export function reservaDeFolio(folio, datos = {}) {
     // `null` y no 0 si no hay total: un cero diría «la cuenta era de cero»,
     // que es una afirmación, y aquí no se sabe.
     total_impreso: Number.isFinite(total) ? total : null,
-    reservado_en: datos.fecha || new Date().toISOString(),
+    reservado_en: datos.fecha || horaBase().toISOString(),
   };
 }
 

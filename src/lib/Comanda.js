@@ -51,6 +51,7 @@ import { importeEnLetra } from './Letras';
 import { logoDeConfiguracion } from './LogoTermico';
 import { arqueoDelTurno } from './Arqueo';
 import { formatoDinero } from './Dinero';
+import { horaBase, horaBaseMs, partesDelLocal } from './Reloj';
 
 /**
  * Marca que se estampa al pie del ticket de cobro.
@@ -254,7 +255,9 @@ function horaDe(iso) {
   if (!iso) return '';
   const d = iso instanceof Date ? iso : new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  // H52: la hora del LOCAL, aunque la caja esté en otra zona.
+  const { hora, minuto } = partesDelLocal(d);
+  return `${String(hora).padStart(2, '0')}:${String(minuto).padStart(2, '0')}`;
 }
 
 /**
@@ -264,7 +267,7 @@ function horaDe(iso) {
  * ticket sería peor, porque el papel ya se lo llevó el cliente.
  */
 function fechaDe(iso) {
-  return aISOLocal(iso ? new Date(iso) : new Date()) || '';
+  return aISOLocal(iso ? new Date(iso) : horaBase()) || '';
 }
 
 /**
@@ -641,7 +644,7 @@ export function construirPreCuenta(cuenta, { configuracion = {} } = {}) {
     // El instante Y un contador: una pre-cuenta pedida dos veces se imprime dos
     // veces, incluso si las dos pulsaciones caen en el mismo milisegundo. La
     // comanda de cocina hace lo contrario y por buenas razones.
-    id: `precuenta::${cuenta.mesa_id ?? cuenta.mesa_nombre ?? 's-n'}::${Date.now()}-${++secuenciaImpresion}`,
+    id: `precuenta::${cuenta.mesa_id ?? cuenta.mesa_nombre ?? 's-n'}::${horaBaseMs()}-${++secuenciaImpresion}`,
     tipo: 'precuenta',
     zona: null,
     titulo: nombreDelLocal(configuracion),
@@ -677,7 +680,7 @@ export function construirPreCuenta(cuenta, { configuracion = {} } = {}) {
  */
 export function documentoDePrueba({ configuracion = {} } = {}) {
   return {
-    id: `prueba::${Date.now()}`,
+    id: `prueba::${horaBaseMs()}`,
     tipo: 'prueba',
     zona: null,
     titulo: nombreDelLocal(configuracion),
@@ -685,7 +688,7 @@ export function documentoDePrueba({ configuracion = {} } = {}) {
     // Aquí SÍ, y es el motivo de que exista este documento: comprobar cómo
     // sale el logo en papel sin tener que cobrar una venta para verlo.
     logo: logoDeConfiguracion(configuracion),
-    meta: [{ etiqueta: 'Hora', valor: horaDe(new Date().toISOString()) }],
+    meta: [{ etiqueta: 'Hora', valor: horaDe(horaBase().toISOString()) }],
     avisos: [],
     cuerpo: [
       {
@@ -880,7 +883,7 @@ export function construirCorteZ(corte, { configuracion = {} } = {}) {
   }
 
   return {
-    id: `corte::${corte.turno ?? 's-n'}::${Date.now()}-${++secuenciaImpresion}`,
+    id: `corte::${corte.turno ?? 's-n'}::${horaBaseMs()}-${++secuenciaImpresion}`,
     tipo: 'corte',
     zona: null,
     titulo: nombreDelLocal(configuracion),
@@ -911,7 +914,7 @@ export function construirValePropina(vale, { configuracion = {} } = {}) {
   if (!vale) return null;
 
   return {
-    id: `vale::${vale.mesero ?? 's-n'}::${Date.now()}-${++secuenciaImpresion}`,
+    id: `vale::${vale.mesero ?? 's-n'}::${horaBaseMs()}-${++secuenciaImpresion}`,
     tipo: 'vale',
     zona: null,
     titulo: nombreDelLocal(configuracion),

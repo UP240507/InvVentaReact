@@ -23,6 +23,7 @@
 // Módulo puro, como Franjas.js: lo usan el POS y sus pruebas.
 
 import { VESPERTINO, MATUTINO, franjaAlEscribir, aFecha } from './Franjas';
+import { horaBase } from './Reloj';
 
 /** Lo que se agrega al id de una línea cobrada con precio de la tarde. */
 export const SUFIJO_TARDE = '::tarde';
@@ -33,7 +34,7 @@ export const SUFIJO_TARDE = '::tarde';
  */
 export function franjaDeCarta(
   configuracion,
-  ahora = new Date(),
+  ahora = horaBase(),
   turnos = null,
 ) {
   // La caja guarda su reloj cada 30 s. Un corte que llega por tiempo real es

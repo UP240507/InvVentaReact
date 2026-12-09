@@ -28,6 +28,7 @@ import { importeDeLinea, parteDeCuenta } from '../../../lib/Fiscal';
 import { useAcoplado } from '../../../hooks/useAcoplado';
 import { formatoDinero } from '../../../lib/Dinero';
 import { autorizar } from '../../../api/autorizar';
+import { horaBaseMs } from '../../../lib/Reloj';
 
 // HELPERS ORIGINALES (Intactos)
 const safeNumber = (val, fallback = 0) => {
@@ -261,7 +262,7 @@ export default function ModalCobro({
     const nombre = nuevoCliente.nombre.trim();
     if (!nombre) return;
     const payload = {
-      id: Date.now(),
+      id: horaBaseMs(),
       nombre,
       telefono: nuevoCliente.telefono.trim(),
       email: '',
@@ -380,7 +381,7 @@ export default function ModalCobro({
   const registrarPago = (metodo, monto) => {
     setPagos((prev) => [
       ...prev,
-      { id: Date.now().toString(), metodo, monto: round2(monto) },
+      { id: horaBaseMs().toString(), metodo, monto: round2(monto) },
     ]);
   };
 

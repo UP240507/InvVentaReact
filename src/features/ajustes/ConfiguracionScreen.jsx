@@ -33,6 +33,7 @@ import {
   HeartHandshake,
 } from 'lucide-react';
 import { formatoDinero } from '../../lib/Dinero';
+import { horaBaseMs, formatoLocal } from '../../lib/Reloj';
 
 // (Proyecto D) Temas de color por tenant — swatches para el selector.
 const TEMAS_COLOR = [
@@ -295,7 +296,7 @@ export default function ConfiguracionScreen() {
     setRecompensas((prev) => [
       ...prev,
       {
-        id: Date.now(),
+        id: horaBaseMs(),
         nombre,
         costo_puntos: costo,
         tipo,
@@ -563,7 +564,7 @@ export default function ConfiguracionScreen() {
       showToast('Nombre e IP son obligatorios', 'error');
       return;
     }
-    setImpresoras([...impresoras, { ...nuevaImp, id: Date.now() }]);
+    setImpresoras([...impresoras, { ...nuevaImp, id: horaBaseMs() }]);
     setNuevaImp({
       nombre: '',
       tipo: 'termica',
@@ -884,15 +885,19 @@ export default function ConfiguracionScreen() {
                             ? planInfo.suscripcion?.trial_hasta
                             : planInfo.suscripcion?.fecha_vencimiento
                         )
-                          ? new Date(
-                              planInfo.estado === 'trial'
-                                ? planInfo.suscripcion.trial_hasta
-                                : planInfo.suscripcion.fecha_vencimiento,
-                            ).toLocaleDateString('es-MX', {
-                              day: 'numeric',
-                              month: 'long',
-                              year: 'numeric',
-                            })
+                          ? formatoLocal(
+                              new Date(
+                                planInfo.estado === 'trial'
+                                  ? planInfo.suscripcion.trial_hasta
+                                  : planInfo.suscripcion.fecha_vencimiento,
+                              ),
+                              {
+                                day: 'numeric',
+                                month: 'long',
+                                year: 'numeric',
+                              },
+                              { tipo: 'fecha' },
+                            )
                           : '—'}
                       </p>
                     </div>

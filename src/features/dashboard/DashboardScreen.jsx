@@ -46,6 +46,7 @@ import {
   EmptyState,
 } from '../../components/ui';
 import { formatoDinero } from '../../lib/Dinero';
+import { horaBaseMs, formatoLocal } from '../../lib/Reloj';
 
 const TONO_ALERTA = {
   critica: 'peligro',
@@ -145,7 +146,7 @@ export default function DashboardScreen() {
   const [periodo, setPeriodo] = useState('hoy');
   const [showAbrirModal, setShowAbrirModal] = useState(false);
   const [showCierreModal, setShowCierreModal] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => horaBaseMs());
 
   const esGestion = flag('gestion');
   const puedeCaja = flag('abre_caja');
@@ -159,7 +160,7 @@ export default function DashboardScreen() {
   // Reloj de minuto para la duración del turno y para que las alertas por
   // tiempo (mesa estancada) se refresquen solas.
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 60000);
+    const id = setInterval(() => setNow(horaBaseMs()), 60000);
     return () => clearInterval(id);
   }, []);
 
@@ -205,11 +206,15 @@ export default function DashboardScreen() {
   ).length;
 
   const nombreUsuario = empleadoActivo?.nombre || user?.nombre || 'Usuario';
-  const fechaLarga = new Date(now).toLocaleDateString('es-MX', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-  });
+  const fechaLarga = formatoLocal(
+    new Date(now),
+    {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+    },
+    { tipo: 'fecha' },
+  );
 
   let duracionTurno = '—';
   if (turnoActivo?.fecha_apertura) {

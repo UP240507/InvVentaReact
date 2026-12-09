@@ -23,6 +23,7 @@ import {
   X,
   ArchiveRestore,
 } from 'lucide-react';
+import { horaBase, horaBaseMs, formatoLocal } from '../../lib/Reloj';
 
 /** La opción del cuadro y el tipo de movimiento de una botella que se acabó. */
 const USO_EN_BARRA = 'Uso en barra';
@@ -131,10 +132,10 @@ export default function MermasScreen() {
 
     // El mismo reloj para la fecha y para la franja; ver el comentario de
     // `PosScreen` sobre por qué no pueden salir de dos `new Date()` distintos.
-    const movidoEn = new Date();
+    const movidoEn = horaBase();
 
     const nuevoMovimiento = {
-      id: Date.now(),
+      id: horaBaseMs(),
       tipo: tipoMovimiento,
       producto_id: producto.id,
       cantidad: cantidad,
@@ -202,7 +203,7 @@ export default function MermasScreen() {
       celda: (mov) => (
         <>
           <p className="font-bold text-adm-ink whitespace-nowrap">
-            {new Date(mov.fecha).toLocaleString('es-MX', {
+            {formatoLocal(new Date(mov.fecha), {
               day: '2-digit',
               month: 'short',
               hour: '2-digit',

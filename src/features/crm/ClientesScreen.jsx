@@ -34,12 +34,18 @@ import {
   History,
 } from 'lucide-react';
 import { formatoDinero } from '../../lib/Dinero';
+import {
+  formatoLocal,
+  horaBase,
+  horaBaseMs,
+  partesDelLocal,
+} from '../../lib/Reloj';
 
 // ¿El cliente cumple años este mes? (cumpleanos = 'YYYY-MM-DD' del input date)
 const cumpleEsteMes = (cumpleanos) => {
   if (!cumpleanos || typeof cumpleanos !== 'string') return false;
   const mes = cumpleanos.slice(5, 7);
-  const mesActual = String(new Date().getMonth() + 1).padStart(2, '0');
+  const mesActual = String(partesDelLocal().mes).padStart(2, '0');
   return mes === mesActual;
 };
 
@@ -168,7 +174,7 @@ export default function CrmScreen() {
 
     const payload = {
       ...formLimpio,
-      id: editId || Date.now(),
+      id: editId || horaBaseMs(),
       activo: true,
       ...(editId ? {} : { visitas: 0, total_gastado: 0, puntos_lealtad: 0 }),
     };
@@ -669,7 +675,7 @@ acking-widest px-2 flex justify-between"
                           </p>
                           <p className="text-[10px] font-bold text-adm-muted">
                             {v.fecha
-                              ? new Date(v.fecha).toLocaleString('es-MX', {
+                              ? formatoLocal(new Date(v.fecha), {
                                   dateStyle: 'medium',
                                   timeStyle: 'short',
                                 })

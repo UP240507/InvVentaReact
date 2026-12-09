@@ -13,6 +13,7 @@
 // margen y el ticket contando cosas distintas.
 import { importeDeLinea } from './Fiscal';
 import { resumenGastos } from './Gastos';
+import { horaBase, partesDelLocal, instanteDelLocal } from './Reloj';
 
 const num = (v) => {
   const n = Number(v);
@@ -35,27 +36,24 @@ export const PERIODOS = [
  * las 13:00, no contra el día entero de ayer — si no, todas las mañanas
  * parecería que el negocio se hunde. Lo mismo con semana y mes.
  */
-export function rangoDePeriodo(periodo = 'hoy', ahora = new Date()) {
+export function rangoDePeriodo(periodo = 'hoy', ahora = horaBase()) {
   const fin = new Date(ahora);
-  const inicio = new Date(ahora);
+  // H52: las medianoches son las del LOCAL, no las del teléfono.
+  const p = partesDelLocal(fin);
+  let inicio;
   let inicioAnterior;
 
   if (periodo === 'semana') {
-    // Semana que arranca en LUNES (convención de MX; getDay() = 0 el domingo).
-    const dia = (inicio.getDay() + 6) % 7;
-    inicio.setDate(inicio.getDate() - dia);
-    inicio.setHours(0, 0, 0, 0);
-    inicioAnterior = new Date(inicio);
-    inicioAnterior.setDate(inicioAnterior.getDate() - 7);
+    // Semana que arranca en LUNES (convención de MX; diaSemana 0 = domingo).
+    const dia = (p.diaSemana + 6) % 7;
+    inicio = instanteDelLocal(p.anio, p.mes, p.dia - dia);
+    inicioAnterior = instanteDelLocal(p.anio, p.mes, p.dia - dia - 7);
   } else if (periodo === 'mes') {
-    inicio.setDate(1);
-    inicio.setHours(0, 0, 0, 0);
-    inicioAnterior = new Date(inicio);
-    inicioAnterior.setMonth(inicioAnterior.getMonth() - 1);
+    inicio = instanteDelLocal(p.anio, p.mes, 1);
+    inicioAnterior = instanteDelLocal(p.anio, p.mes - 1, 1);
   } else {
-    inicio.setHours(0, 0, 0, 0);
-    inicioAnterior = new Date(inicio);
-    inicioAnterior.setDate(inicioAnterior.getDate() - 1);
+    inicio = instanteDelLocal(p.anio, p.mes, p.dia);
+    inicioAnterior = instanteDelLocal(p.anio, p.mes, p.dia - 1);
   }
 
   // El corte anterior conserva el MISMO desfase desde el inicio del periodo.
@@ -265,33 +263,39 @@ export function variacion(actual, anterior) {
 export function serieDeVentas(
   ventas = [],
   periodo = 'hoy',
-  ahora = new Date(),
+  ahora = horaBase(),
 ) {
   const { desde, hasta } = rangoDePeriodo(periodo, ahora);
   const porHora = periodo === 'hoy';
 
+  // H52: los cubos se cuentan con el reloj de pared del LOCAL.
+  const claveDe = (f) => {
+    const p = partesDelLocal(f);
+    return porHora ? p.hora : p.dia;
+  };
   const cubos = [];
-  const cursor = new Date(desde);
-  while (cursor <= hasta) {
+  const claves = [];
+  const p0 = partesDelLocal(desde);
+  for (let k = 0; ; k++) {
+    const inicio = porHora
+      ? instanteDelLocal(p0.anio, p0.mes, p0.dia, p0.hora + k)
+      : instanteDelLocal(p0.anio, p0.mes, p0.dia + k);
+    if (inicio > hasta) break;
+    const clave = claveDe(inicio);
     cubos.push({
-      etiqueta: porHora
-        ? String(cursor.getHours()).padStart(2, '0')
-        : String(cursor.getDate()),
-      inicio: new Date(cursor),
+      etiqueta: porHora ? String(clave).padStart(2, '0') : String(clave),
+      inicio,
       total: 0,
       tickets: 0,
     });
-    if (porHora) cursor.setHours(cursor.getHours() + 1);
-    else cursor.setDate(cursor.getDate() + 1);
+    claves.push(clave);
   }
   if (cubos.length === 0) return [];
 
   for (const v of ventasEnRango(ventas, desde, hasta)) {
     const d = fechaDeVenta(v);
     if (!d) continue;
-    const idx = porHora
-      ? cubos.findIndex((c) => c.inicio.getHours() === d.getHours())
-      : cubos.findIndex((c) => c.inicio.getDate() === d.getDate());
+    const idx = claves.indexOf(claveDe(d));
     if (idx >= 0) {
       cubos[idx].total = round2(cubos[idx].total + num(v.total));
       cubos[idx].tickets += 1;
@@ -326,7 +330,7 @@ export function resumenDelPeriodo(
   {
     recetas = [],
     foodCostPct = 0.3,
-    ahora = new Date(),
+    ahora = horaBase(),
     // Fase 2.5: sin gastos el motor sigue dando SOLO margen bruto, y el
     // Dashboard debe seguir rotulándolo así. La utilidad neta aparece cuando
     // hay con qué calcularla, no antes.

@@ -27,6 +27,7 @@ import {
   Receipt,
 } from 'lucide-react';
 import { formatoDinero } from '../../lib/Dinero';
+import { horaBase, horaBaseMs, formatoLocal } from '../../lib/Reloj';
 
 // Usos de CFDI válidos en México
 const USOS_CFDI = [
@@ -154,8 +155,8 @@ export default function FacturasScreen() {
       folio_venta: ventaRef.folio,
       folio_fiscal: null, // El PAC devuelve el UUID fiscal real
       serie: 'A',
-      folio: `MOCK-${Date.now().toString().slice(-6)}`,
-      fecha_emision: new Date().toISOString(),
+      folio: `MOCK-${horaBaseMs().toString().slice(-6)}`,
+      fecha_emision: horaBase().toISOString(),
       rfc_emisor: configuracion?.rfc || 'XAXX010101000',
       rfc_receptor: form.rfc.toUpperCase(),
       nombre_receptor: form.nombre,
@@ -414,9 +415,11 @@ export default function FacturasScreen() {
                             {v.folio}
                           </p>
                           <p className="text-xs font-bold text-adm-muted">
-                            {new Date(
-                              v.fecha || v.created_at,
-                            ).toLocaleDateString('es-MX')}{' '}
+                            {formatoLocal(
+                              new Date(v.fecha || v.created_at),
+                              undefined,
+                              { tipo: 'fecha' },
+                            )}{' '}
                             · {v.metodo_pago}
                           </p>
                         </div>

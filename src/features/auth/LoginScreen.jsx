@@ -18,6 +18,7 @@ import {
   WifiOff,
   AlertCircle,
 } from 'lucide-react';
+import { horaBase, partesDelLocal } from '../../lib/Reloj';
 
 export default function LoginScreen() {
   // ── Admin form
@@ -349,8 +350,7 @@ export default function LoginScreen() {
         {/* Footer */}
         <footer className="text-center py-5">
           <p className="text-[10px] font-semibold text-adm-muted/60 uppercase tracking-widest">
-            © {new Date().getFullYear()} InvVenta · Todos los derechos
-            reservados
+            © {partesDelLocal().anio} InvVenta · Todos los derechos reservados
           </p>
         </footer>
       </main>

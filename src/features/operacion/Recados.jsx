@@ -21,6 +21,7 @@ import {
 } from '../../lib/Recados';
 import { asignacionesVigentes, zonaDe } from '../../lib/Zonas';
 import { desbloquear, sonarRecado } from '../../lib/Campana';
+import { horaBaseMs } from '../../lib/Reloj';
 
 const nombreCorto = (p) => String(p?.nombre || '').trim() || 'Sistema';
 
@@ -148,11 +149,11 @@ export function BandejaRecados() {
   const turnos = useAppStore((s) => s.turnos);
   const configuracion = useAppStore((s) => s.configuracion);
   const atenderRecado = useAppStore((s) => s.atenderRecado);
-  const [ahora, setAhora] = useState(() => Date.now());
+  const [ahora, setAhora] = useState(() => horaBaseMs());
   const vistos = useRef(null);
 
   useEffect(() => {
-    const t = setInterval(() => setAhora(Date.now()), 5000);
+    const t = setInterval(() => setAhora(horaBaseMs()), 5000);
     return () => clearInterval(t);
   }, []);
 

@@ -14,6 +14,7 @@
 //                de la ventana [apertura, cierre] del turno
 import { parseUTC } from '../utils/parseUTC';
 import { aISOLocal } from './Fechas';
+import { horaBase } from './Reloj';
 
 export const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
@@ -84,7 +85,7 @@ export function turnosTrabajados(
     const ap = parseUTC(t.fecha_apertura);
     const ci = t.fecha_cierre
       ? parseUTC(t.fecha_cierre)
-      : hastaDt || new Date();
+      : hastaDt || horaBase();
     if (regs.some((r) => r.t >= ap && r.t <= ci)) count += 1;
   }
   return count;

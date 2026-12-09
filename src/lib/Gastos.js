@@ -19,6 +19,7 @@
 //     contaría dos veces y la utilidad mentiría sin que nada lo avise — que es
 //     justo lo que se quiere evitar al lanzar.
 
+import { horaBase, partesDelLocal } from './Reloj';
 const num = (v) => {
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;
@@ -147,16 +148,17 @@ export function agregarGastos(gastos = [], categorias = []) {
  *
  * @returns {Array} gastos nuevos en estado 'pendiente' (falta el monto real)
  */
-export function generarRecurrentes(plantillas = [], ahora = new Date()) {
-  const anio = ahora.getFullYear();
-  const mes = ahora.getMonth();
+export function generarRecurrentes(plantillas = [], ahora = horaBase()) {
+  // H52: el mes y el día son los del LOCAL.
+  const { anio, mes: mes1, dia: diaDeHoy } = partesDelLocal(ahora);
+  const mes = mes1 - 1;
   const clavePeriodo = `${anio}-${String(mes + 1).padStart(2, '0')}`;
 
   return (plantillas || [])
     .filter((p) => p && p.activo !== false)
     .filter((p) => {
       // Aún no llega su día del mes.
-      if (ahora.getDate() < (num(p.dia_del_mes) || 1)) return false;
+      if (diaDeHoy < (num(p.dia_del_mes) || 1)) return false;
       // Ya se generó este mes.
       if (p.ultima_generacion) {
         const u = String(p.ultima_generacion);

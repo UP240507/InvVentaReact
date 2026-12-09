@@ -31,6 +31,7 @@ import {
   CircleDot,
   PackageOpen,
 } from 'lucide-react';
+import { horaBaseMs } from '../../lib/Reloj';
 
 export default function ModificadoresScreen() {
   const { modificadores, productos, recetas, showToast } = useAppStore();
@@ -214,7 +215,7 @@ export default function ModificadoresScreen() {
       showToast('Grupo de modificadores actualizado.', 'success');
     } else {
       // upsert (no insert): idempotente si la cola reintenta offline.
-      const nuevoGrupo = { ...payload, id: Date.now(), activo: true };
+      const nuevoGrupo = { ...payload, id: horaBaseMs(), activo: true };
       enqueueAction('modificadores', 'upsert', nuevoGrupo);
       useAppStore.setState((prev) => ({
         modificadores: [...(prev.modificadores || []), nuevoGrupo],
@@ -255,7 +256,7 @@ export default function ModificadoresScreen() {
       opciones: [
         ...(prev.opciones || []),
         {
-          id_opcion: Date.now() + Math.random(),
+          id_opcion: horaBaseMs() + Math.random(),
           nombre: opcionNombre.trim(),
           precio_extra: Number(opcionPrecio) || 0,
           // El primer insumo se copia a los campos sueltos de siempre: una caja

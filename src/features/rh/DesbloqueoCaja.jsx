@@ -15,6 +15,7 @@ import { OpsModal, OpsButton } from '../../components/ui/Ops';
 import { comprobarDesbloqueo } from '../../api/desbloquearCaja';
 import { useAppStore } from '../../store/useAppStore';
 import { useSessionStore } from '../../store/useSessionStore';
+import { horaBase } from '../../lib/Reloj';
 
 const ES_PIN = /^\d{4,6}$/;
 
@@ -41,7 +42,7 @@ export default function DesbloqueoCaja({ onClose, onAbierta }) {
     }
     useSessionStore.getState().desbloquearCaja();
     useAppStore.getState().registrarAuditoria?.({
-      fecha: new Date().toISOString(),
+      fecha: horaBase().toISOString(),
       usuario: quien,
       accion: 'CAJA_DESBLOQUEADA',
       modulo: 'Caja',

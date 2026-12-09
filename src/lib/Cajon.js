@@ -31,6 +31,7 @@
 // abrió. Una apertura que falló también es información: significa que alguien
 // tuvo que usar la llave.
 
+import { horaBase } from './Reloj';
 /**
  * Las cuatro razones por las que ese cajón se abre. No hay una quinta.
  *
@@ -105,7 +106,7 @@ export async function abrirCajonConRegistro({
   // El registro va DESPUÉS y SIEMPRE, incluso si el pulso falló.
   if (typeof registrar === 'function') {
     registrar({
-      fecha: new Date().toISOString(),
+      fecha: horaBase().toISOString(),
       usuario: usuario || 'Sistema',
       accion: 'CAJON_ABIERTO',
       modulo: 'CAJA',

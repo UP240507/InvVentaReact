@@ -11,6 +11,7 @@ import {
 import { useSessionStore } from '../../store/useSessionStore';
 import { useAppStore } from '../../store/useAppStore';
 import { getCapacidades, tieneFlag } from '../../lib/Permisos';
+import { horaBase, formatoLocal } from '../../lib/Reloj';
 
 // Quién puede ABRIR la caja desde /espera: flag 'abre_caja' (Proyecto L).
 // Gestión hace bypass de TurnoRoute (no llega aquí), pero el flag la cubre por
@@ -168,10 +169,14 @@ export default function EsperaScreen() {
 
         {/* Reloj actual */}
         <p className="text-5xl font-black font-syne text-ops-muted dark:text-ops-border tabular-nums">
-          {new Date().toLocaleTimeString('es-MX', {
-            hour: '2-digit',
-            minute: '2-digit',
-          })}
+          {formatoLocal(
+            horaBase(),
+            {
+              hour: '2-digit',
+              minute: '2-digit',
+            },
+            { tipo: 'hora' },
+          )}
         </p>
 
         {/* Botón salir */}

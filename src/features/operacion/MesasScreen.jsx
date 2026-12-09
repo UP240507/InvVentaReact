@@ -52,6 +52,7 @@ import {
   Clock,
   Search,
 } from 'lucide-react';
+import { horaBase, horaBaseMs } from '../../lib/Reloj';
 
 // id de cliente: estable online/offline, sin colisión de secuencia (mesas.id es uuid).
 const nuevoId = () => nuevoUuid();
@@ -253,7 +254,7 @@ export default function MesasScreen() {
     // Juntar sólo une mesas LIBRES (`mesasLibres`): no mueve cuentas ni dinero.
     // El rastro queda porque cambia en qué mesa cae el consumo que venga.
     useAppStore.getState().registrarAuditoria?.({
-      fecha: new Date().toISOString(),
+      fecha: horaBase().toISOString(),
       usuario: quienActua(),
       accion: 'MESAS_JUNTADAS',
       modulo: 'Mesas',
@@ -614,7 +615,7 @@ export default function MesasScreen() {
       })
       .join(', ');
     useAppStore.getState().registrarAuditoria?.({
-      fecha: new Date().toISOString(),
+      fecha: horaBase().toISOString(),
       usuario: quienActua(),
       accion: 'TRASPASO_MESA',
       modulo: 'Mesas',
@@ -834,9 +835,9 @@ export default function MesasScreen() {
   // Reloj de minuto: sin él, "45 min abierta" se quedaría congelado en lo que
   // valiera al montar la pantalla. Un mapa de piso que miente con el tiempo es
   // peor que uno que no lo muestra.
-  const [ahora, setAhora] = useState(() => Date.now());
+  const [ahora, setAhora] = useState(() => horaBaseMs());
   useEffect(() => {
-    const id = setInterval(() => setAhora(Date.now()), 60000);
+    const id = setInterval(() => setAhora(horaBaseMs()), 60000);
     return () => clearInterval(id);
   }, []);
 

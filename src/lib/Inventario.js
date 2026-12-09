@@ -2,6 +2,7 @@
 // Lógica pura de inventario para ventas: construcción de deltas (con sustituciones)
 // y verificación de stock antes de cobrar.
 
+import { horaBaseMs } from './Reloj';
 /**
  * Construye los deltas de stock de una venta. Expande cada platillo (receta) a
  * sus insumos canónicos { productoId, cantidad } y acumula por producto.
@@ -202,7 +203,7 @@ export function construirItemsComanda(
       continue;
     }
 
-    const id = item.id ? `${item.id}` : `${item.nombre}-${Date.now()}`;
+    const id = item.id ? `${item.id}` : `${item.nombre}-${horaBaseMs()}`;
     out.push({
       id,
       // La línea del carrito de la que sale (0.3.7, `lib/Entregas.js`). Hoy

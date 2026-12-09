@@ -17,6 +17,7 @@ import {
   seMuestraAviso,
   leerConfirmaciones,
 } from '../lib/Avisos';
+import { horaBase, horaBaseMs } from '../lib/Reloj';
 // ── HELPER UTC ────────────────────────────────────────────────────────────────
 // Supabase a veces omite 'Z' en timestamps → browser los interpreta como local.
 // Esta función fuerza interpretación UTC en cualquier formato.
@@ -112,7 +113,7 @@ export const useAppStore = create((set, get) => ({
       );
       return;
     }
-    if (Date.now() - get()._ultimoFetchOk < 30_000) {
+    if (horaBaseMs() - get()._ultimoFetchOk < 30_000) {
       console.log(
         '⏭️ [Store] Datos frescos (<30s) + realtime activo; sin refetch.',
       );
@@ -356,7 +357,7 @@ export const useAppStore = create((set, get) => ({
             .from('recados')
             .select('*')
             .eq('restaurante_id', restauranteId)
-            .gte('created_at', new Date(Date.now() - 864e5).toISOString())
+            .gte('created_at', new Date(horaBaseMs() - 864e5).toISOString())
             .order('created_at', { ascending: true }),
         ]),
       );
@@ -409,7 +410,7 @@ export const useAppStore = create((set, get) => ({
         asistencias: asistenciasData || [],
         recados: recadosData || [],
         comandas_activas: comandasData || [],
-        _ultimoFetchOk: Date.now(), // arma el TTL anti-estampida
+        _ultimoFetchOk: horaBaseMs(), // arma el TTL anti-estampida
       };
       set(payload);
       useSyncStore.getState().setOfflineStatus(false); // red confirmada → apaga indicador
@@ -847,7 +848,7 @@ export const useAppStore = create((set, get) => ({
   registrarAuditoria: async (logInfo) => {
     const fila = {
       id: logInfo.id || siguienteIdUnico({ serie: SERIE_AUDITORIA }),
-      fecha: logInfo.fecha || new Date().toISOString(),
+      fecha: logInfo.fecha || horaBase().toISOString(),
       usuario: logInfo.usuario || 'Sistema',
       accion: logInfo.accion || 'ACCIÓN_DESCONOCIDA',
       modulo: logInfo.modulo || 'GENERAL',
@@ -1039,7 +1040,7 @@ export const useAppStore = create((set, get) => ({
   pasarRecado: async (recado) => {
     const fila = {
       id: nuevoUuid(),
-      created_at: new Date().toISOString(),
+      created_at: horaBase().toISOString(),
       atendido_en: null,
       atendido_por: null,
       ...recado,
@@ -1053,7 +1054,7 @@ export const useAppStore = create((set, get) => ({
     if (!recado?.id || recado.atendido_en) return;
     const fila = {
       ...recado,
-      atendido_en: new Date().toISOString(),
+      atendido_en: horaBase().toISOString(),
       atendido_por: por || 'Sistema',
     };
     set((state) => ({
@@ -1085,7 +1086,7 @@ export const useAppStore = create((set, get) => ({
     const nuevoTurno = {
       id: nuevoUuid(),
       usuario: datosApertura.usuario,
-      fecha_apertura: new Date().toISOString(),
+      fecha_apertura: horaBase().toISOString(),
       fondo_inicial: Number(datosApertura.fondoCaja) || 0,
       // El conteo del que sale ese `fondo_inicial`. `undefined` cuando quien
       // llama no contó: no se guarda `{}` por defecto, porque `{}` significa
@@ -1150,7 +1151,7 @@ export const useAppStore = create((set, get) => ({
     const turnoCerrado = {
       ...turnoActivo,
       estado: 'cerrado',
-      fecha_cierre: new Date().toISOString(),
+      fecha_cierre: horaBase().toISOString(),
       ventas_totales: datosCierre.ventasTotales || 0,
       efectivo_esperado: datosCierre.efectivo_esperado ?? null,
       efectivo_declarado: datosCierre.efectivo_declarado ?? null,

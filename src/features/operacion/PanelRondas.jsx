@@ -15,6 +15,7 @@ import {
   X,
   AlertTriangle,
 } from 'lucide-react';
+import { horaBase, horaBaseMs } from '../../lib/Reloj';
 
 // ── Helpers de estado (compat con el modelo de item del KDS) ────────────────
 const itemEstaListo = (it) => it?.estado === 'listo' || it?.completado === true;
@@ -45,7 +46,7 @@ const RondaTimer = ({ desde }) => {
     const calc = () =>
       setMin(
         Math.floor(
-          (Date.now() - new Date(desde || Date.now()).getTime()) / 60000,
+          (horaBaseMs() - new Date(desde || horaBaseMs()).getTime()) / 60000,
         ),
       );
     calc();
@@ -123,7 +124,7 @@ export default function PanelRondas({
     const actualizada = {
       ...comanda,
       estado: 'entregada',
-      entregada_en: new Date().toISOString(),
+      entregada_en: horaBase().toISOString(),
     };
     enqueueAction('comandas', 'upsert', actualizada);
     useAppStore.setState((prev) => ({

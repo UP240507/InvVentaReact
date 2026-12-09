@@ -61,6 +61,7 @@ import {
 import { hoyLocalISO } from '../../lib/Fechas';
 import { franjaAlEscribir } from '../../lib/Franjas';
 import { formatoDinero } from '../../lib/Dinero';
+import { horaBase, horaBaseMs, formatoLocal } from '../../lib/Reloj';
 
 // Fecha LOCAL, no UTC. Con toISOString() un gasto capturado después de las 18:00
 // en México se sellaba con el día siguiente y desaparecía del periodo: el filtro
@@ -167,13 +168,13 @@ export default function GastosScreen() {
     const restauranteId = useAuthStore.getState().restauranteId;
     if (!restauranteId) return;
     const plantillas = useAppStore.getState().gastos_recurrentes || [];
-    const nuevos = generarRecurrentes(plantillas, new Date());
+    const nuevos = generarRecurrentes(plantillas, horaBase());
     if (nuevos.length === 0) return;
 
     // Base + índice, no Date.now() + azar: dos plantillas generando en el mismo
     // milisegundo podían chocar de id, y con la PK igual el segundo upsert PISA
     // al primero en silencio — un gasto desaparecido, no un error.
-    const baseId = Date.now();
+    const baseId = horaBaseMs();
     for (const [i, g] of nuevos.entries()) {
       const fila = {
         ...g,
@@ -266,12 +267,12 @@ export default function GastosScreen() {
     const anterior = editId
       ? (gastos || []).find((g) => g.id === editId)
       : null;
-    const capturadoEn = new Date();
+    const capturadoEn = horaBase();
     const fila = {
       ...(anterior || {}),
       ...form,
       monto: Math.round(monto * 100) / 100,
-      id: editId || Date.now(),
+      id: editId || horaBaseMs(),
       // Al editar una fila vieja sin escala, si el formulario no la trae se
       // deja en null: no se le inventa una. Que siga «sin clasificar» es
       // información; ponerle «turno» porque sí sería una afirmación falsa.
@@ -337,7 +338,7 @@ export default function GastosScreen() {
         (confirmarMonto?.franja ?? null) ||
         franjaAlEscribir(
           configuracion,
-          new Date(),
+          horaBase(),
           useAppStore.getState().turnos,
         ),
     };
@@ -381,7 +382,7 @@ export default function GastosScreen() {
       concepto: formRec.concepto.trim(),
       monto_estimado: Math.round(monto * 100) / 100,
       dia_del_mes: Number(formRec.dia_del_mes) || 1,
-      id: editRecId || Date.now(),
+      id: editRecId || horaBaseMs(),
       activo: anterior ? anterior.activo !== false : true,
       restaurante_id: restauranteId,
     };
@@ -447,10 +448,14 @@ export default function GastosScreen() {
       ancho: '1%',
       celda: (g) => (
         <span className="text-adm-muted whitespace-nowrap">
-          {fechaDeGasto(g)?.toLocaleDateString('es-MX', {
-            day: '2-digit',
-            month: 'short',
-          }) ?? '—'}
+          {formatoLocal(
+            fechaDeGasto(g),
+            {
+              day: '2-digit',
+              month: 'short',
+            },
+            { tipo: 'fecha' },
+          ) ?? '—'}
         </span>
       ),
     },

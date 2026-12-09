@@ -46,6 +46,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { formatoDinero } from '../../lib/Dinero';
+import { horaBaseMs } from '../../lib/Reloj';
 
 export default function RecetasScreen() {
   const { recetas, productos, modificadores, configuracion, showToast } =
@@ -409,7 +410,7 @@ export default function RecetasScreen() {
     // insumos, componentes). PAQUETE: insumos vacíos — se expanden AL VUELO en
     // el POS desde las recetas componentes vivas (nunca desnormalizados).
     const payload = {
-      id: editId || Date.now(),
+      id: editId || horaBaseMs(),
       nombre: form.nombre.trim(),
       codigo_pos: (form.codigo_pos || '').toUpperCase(),
       categoria: categoriaFinal,

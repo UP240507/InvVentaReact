@@ -17,6 +17,7 @@ import {
   CreditCard,
   AlertOctagon,
 } from 'lucide-react';
+import { horaBase, instanteDelLocal, partesDelLocal } from './Reloj';
 
 // severidad: 'critica' > 'aviso' > 'info'. Ordena la lista y elige el tono.
 const PESO = { critica: 0, aviso: 1, info: 2 };
@@ -44,7 +45,7 @@ export function calcularAlertas(datos = {}, opciones = {}) {
   const {
     flag = () => false,
     puedeVerRuta = () => false,
-    ahora = new Date(),
+    ahora = horaBase(),
   } = opciones;
 
   const alertas = [];
@@ -144,8 +145,9 @@ export function calcularAlertas(datos = {}, opciones = {}) {
         ultimoPorEmpleado.set(a.empleado_nombre, a);
       }
     }
-    const inicioDeHoy = new Date(ahora);
-    inicioDeHoy.setHours(0, 0, 0, 0);
+    // H52: la medianoche del LOCAL.
+    const p = partesDelLocal(ahora);
+    const inicioDeHoy = instanteDelLocal(p.anio, p.mes, p.dia);
 
     const colgadas = [...ultimoPorEmpleado.values()].filter(
       (a) => a.tipo === 'entrada' && new Date(a.fecha_hora) < inicioDeHoy,

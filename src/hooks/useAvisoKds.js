@@ -22,6 +22,7 @@ import {
   pedirPermiso,
   notificar,
 } from '../lib/Notificador';
+import { horaBaseMs } from '../lib/Reloj';
 
 export function useAvisoKds({ comandas, estacion, activo = true }) {
   // `null` = todavía no se ha sembrado. Va en ref y no en estado porque
@@ -96,7 +97,7 @@ export function useAvisoKds({ comandas, estacion, activo = true }) {
     // fuera nadie lo ve, y su temporizador no corre hasta que la ventana
     // recupera el foco: quien vuelve de la barra encuentra el aviso todavía
     // puesto en vez de una pantalla que no dice qué sonó.
-    setPop({ texto, id: Date.now(), yaAvisado: salioPorElSistema });
+    setPop({ texto, id: horaBaseMs(), yaAvisado: salioPorElSistema });
   }, [comandas, estacion, activo, permiso]);
 
   // El cartel se va solo: nadie en una cocina va a cerrarlo con las manos

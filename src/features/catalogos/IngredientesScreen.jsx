@@ -28,6 +28,7 @@ import {
   X,
   ArchiveRestore,
 } from 'lucide-react';
+import { horaBase, horaBaseMs } from '../../lib/Reloj';
 
 export default function IngredientesScreen() {
   const { productos, configuracion, showToast } = useAppStore();
@@ -202,9 +203,9 @@ export default function IngredientesScreen() {
       const stockAnterior = Number(itemEditando.stock) || 0;
       const stockNuevo = Number(payload.stock) || 0;
       if (stockNuevo !== stockAnterior) {
-        const ajustadoEn = new Date();
+        const ajustadoEn = horaBase();
         enqueueAction('movimientos', 'upsert', {
-          id: Date.now(),
+          id: horaBaseMs(),
           tipo: 'Ajuste',
           producto_id: itemEditando.id,
           cantidad: Math.abs(stockNuevo - stockAnterior),
@@ -224,7 +225,7 @@ export default function IngredientesScreen() {
       showToast('Insumo actualizado.', 'success');
     } else {
       // upsert (no insert): idempotente si la cola reintenta offline.
-      const nuevoProducto = { id: Date.now(), ...payload };
+      const nuevoProducto = { id: horaBaseMs(), ...payload };
       enqueueAction('productos', 'upsert', nuevoProducto);
       useAppStore.setState((prev) => ({
         productos: [...(prev.productos || []), nuevoProducto],

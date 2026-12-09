@@ -11,6 +11,7 @@ import {
   Copy,
 } from 'lucide-react';
 import { supabase } from '../../api/supabase';
+import { formatoLocal } from '../../lib/Reloj';
 
 // ─── Fase 1.6: registro self-service de restaurante ─────────────────────────
 // Público. Llama a la EF registrar-restaurante (crea tenant completo + trial
@@ -154,10 +155,14 @@ export default function RegistroScreen() {
 
               <p className="text-sm text-adm-muted mb-6">
                 Tu prueba gratis termina el{' '}
-                {new Date(exito.trial_hasta).toLocaleDateString('es-MX', {
-                  day: 'numeric',
-                  month: 'long',
-                })}
+                {formatoLocal(
+                  new Date(exito.trial_hasta),
+                  {
+                    day: 'numeric',
+                    month: 'long',
+                  },
+                  { tipo: 'fecha' },
+                )}
                 . Este es el código de tu restaurante (tu equipo lo usará junto
                 con su PIN):
               </p>

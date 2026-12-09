@@ -30,6 +30,7 @@ import {
   CheckCircle,
   Loader2,
 } from 'lucide-react';
+import { horaBase, horaBaseMs } from '../../lib/Reloj';
 
 export default function EmpleadosScreen() {
   const { staff, upsertStaff, showToast, registrarAuditoria, roles_permisos } =
@@ -196,7 +197,7 @@ export default function EmpleadosScreen() {
     const empleadoGuardar = {
       ...formData,
       // id numérico (columna bigint). El 'EMP-...' string fallaba el insert.
-      id: isEditing ? formData.id : Date.now(),
+      id: isEditing ? formData.id : horaBaseMs(),
       rol: formData.rol,
       // puesto: columna duplicada de rol, ambas NOT NULL + mismo check. Mirror.
       puesto: formData.rol,
@@ -222,7 +223,7 @@ export default function EmpleadosScreen() {
     // Edge Function. Ahora se audita justo después de guardar, en cada camino.
     const auditarGuardado = () =>
       registrarAuditoria({
-        fecha: new Date().toISOString(),
+        fecha: horaBase().toISOString(),
         usuario:
           useSessionStore.getState().empleadoActivo?.nombre ||
           useAuthStore.getState().user?.nombre ||

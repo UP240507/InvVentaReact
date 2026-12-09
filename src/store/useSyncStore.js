@@ -10,6 +10,7 @@ import {
   TABLAS_SOLO_SE_AÑADEN,
 } from '../lib/Respaldo';
 import { respaldar, confirmarRespaldo, respaldoPendiente } from '../lib/Hub';
+import { horaBase, horaBaseMs } from '../lib/Reloj';
 
 // ── Respaldo en la caja (3.4 / 3.5) ─────────────────────────────────────────
 // Segunda copia de los cobros en el disco de la caja, para que las ventas de un
@@ -307,8 +308,8 @@ export const useSyncStore = create((set, get) => ({
       metodo,
       data: payload,
       estado: 'pending',
-      fecha: new Date().toISOString(),
-      createdAt: Date.now(),
+      fecha: horaBase().toISOString(),
+      createdAt: horaBaseMs(),
       intentos: 0,
       nextAttemptAt: null,
       error: null,
@@ -398,8 +399,8 @@ export const useSyncStore = create((set, get) => ({
    */
   llegoALaNube: async (idTarea, { esperaMs = 2000, pasoMs = 150 } = {}) => {
     if (idTarea == null) return false;
-    const limite = Date.now() + esperaMs;
-    while (Date.now() < limite) {
+    const limite = horaBaseMs() + esperaMs;
+    while (horaBaseMs() < limite) {
       const sigue = await localDB.sync_queue.get(idTarea);
       if (!sigue) return true; // subió y se borró
       if (sigue.estado === 'dead') return false; // permanente: no va a llegar
@@ -416,8 +417,8 @@ export const useSyncStore = create((set, get) => ({
       rpc: fn,
       data: JSON.parse(JSON.stringify(args || {})),
       estado: 'pending',
-      fecha: new Date().toISOString(),
-      createdAt: Date.now(),
+      fecha: horaBase().toISOString(),
+      createdAt: horaBaseMs(),
       intentos: 0,
       nextAttemptAt: null,
       error: null,
@@ -632,7 +633,7 @@ export const useSyncStore = create((set, get) => ({
       for (const item of pendingItems) {
         if (item.estado === 'done') continue;
 
-        const now = Date.now();
+        const now = horaBaseMs();
         if (item.nextAttemptAt && item.nextAttemptAt > now) continue;
 
         try {
@@ -754,8 +755,8 @@ export const useSyncStore = create((set, get) => ({
               estado: 'error',
               intentosRed,
               error: msg || 'Error de red',
-              fecha_error: new Date().toISOString(),
-              nextAttemptAt: Date.now() + espera,
+              fecha_error: horaBase().toISOString(),
+              nextAttemptAt: horaBaseMs() + espera,
             });
             continue;
           }
@@ -795,7 +796,7 @@ export const useSyncStore = create((set, get) => ({
                 intentos: attempts,
                 motivo,
                 lastError: msg || 'Error de red',
-                fecha_error: new Date().toISOString(),
+                fecha_error: horaBase().toISOString(),
               });
               await localDB.sync_queue.delete(item.id);
             } catch (e) {
@@ -804,7 +805,7 @@ export const useSyncStore = create((set, get) => ({
                 estado: 'error',
                 intentos: attempts,
                 error: msg || 'Error de red',
-                fecha_error: new Date().toISOString(),
+                fecha_error: horaBase().toISOString(),
               });
             }
           } else {
@@ -816,12 +817,12 @@ export const useSyncStore = create((set, get) => ({
               BASE_BACKOFF_MS * 2 ** (attempts - 1),
               MAX_BACKOFF_MS,
             );
-            const nextAttemptAt = Date.now() + backoff;
+            const nextAttemptAt = horaBaseMs() + backoff;
             await localDB.sync_queue.update(item.id, {
               estado: 'error',
               intentos: attempts,
               error: msg || 'Error de red',
-              fecha_error: new Date().toISOString(),
+              fecha_error: horaBase().toISOString(),
               nextAttemptAt,
             });
           }
@@ -859,7 +860,7 @@ export const useSyncStore = create((set, get) => ({
       if (vencimientos.length > 0) {
         const espera = Math.min(
           Math.max(
-            Math.min(...vencimientos) - Date.now(),
+            Math.min(...vencimientos) - horaBaseMs(),
             ESPERA_MIN_DESPERTADOR_MS,
           ),
           ESPERA_MAX_DESPERTADOR_MS,
@@ -885,7 +886,7 @@ export const useSyncStore = create((set, get) => ({
       // (`AvisoSincronizado`). Los avisos de error siguen siendo toasts: esos
       // sí tienen que interrumpir.
       if (processedCount > 0) {
-        set({ ultimaSubida: { cantidad: processedCount, en: Date.now() } });
+        set({ ultimaSubida: { cantidad: processedCount, en: horaBaseMs() } });
       }
 
       // 🔁 Condición de carrera: si entraron tareas MIENTRAS este processQueue
@@ -895,7 +896,7 @@ export const useSyncStore = create((set, get) => ({
       // hasta un reload. Aquí revisamos si quedaron tareas LISTAS no vistas en esta
       // pasada y, de ser así, relanzamos.
       try {
-        const ahora = Date.now();
+        const ahora = horaBaseMs();
         const vistas = new Set(pendingItems.map((t) => t.id));
         const todas = await localDB.sync_queue.toArray();
         const nuevasListas = todas.filter(

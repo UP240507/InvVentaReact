@@ -9,8 +9,9 @@ import { PageShell, PageHeader, SegmentedControl } from '../../components/ui';
 import { useSyncStore } from '../../store/useSyncStore';
 import { useAuthStore } from '../auth/useAuthStore';
 import { Banknote, FileText, History, CheckCircle2, Coins } from 'lucide-react';
-import { aISOLocal } from '../../lib/Fechas';
+import { aISOLocal, sumarDias } from '../../lib/Fechas';
 import { formatoDinero } from '../../lib/Dinero';
+import { horaBase, horaBaseMs } from '../../lib/Reloj';
 
 export default function NominaScreen() {
   const { staff, nominas, asistencias, turnos, showToast } = useAppStore();
@@ -18,9 +19,8 @@ export default function NominaScreen() {
 
   const [tab, setTab] = useState('generar');
 
-  const hoy = new Date();
-  const hace7Dias = new Date(hoy);
-  hace7Dias.setDate(hoy.getDate() - 6);
+  const hoy = horaBase();
+  const hace7Dias = sumarDias(hoy, -6);
 
   // Fechas LOCALES: con UTC el periodo por defecto se corría un día entero
   // desde las 18:00, y una nómina se calcula sobre días de calendario.
@@ -185,7 +185,7 @@ export default function NominaScreen() {
       );
 
     const payload = {
-      id: Date.now(),
+      id: horaBaseMs(),
       fecha_inicio: fechaInicio,
       fecha_fin: fechaFin,
       total_sueldos: Number(resumenNomina.totalSueldos.toFixed(2)),

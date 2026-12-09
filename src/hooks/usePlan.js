@@ -1,4 +1,5 @@
 import { useAuthStore } from '../features/auth/useAuthStore';
+import { horaBaseMs } from '../lib/Reloj';
 
 // ─── Fase 1 (monetización): fuente ÚNICA de verdad del plan en el cliente ────
 // Deriva TODO de useAuthStore.suscripcion (que ya viaja en el cache offline
@@ -80,7 +81,7 @@ export function derivarPlan(suscripcion) {
   // fecha_vencimiento + dias_gracia, o contra la ventana de cortesía si esa
   // fecha falta. suspendido/cancelado nunca es vigente.
   // +1 día porque las fechas son DATE (inclusivas hasta el fin del día).
-  const hoy = Date.now();
+  const hoy = horaBaseMs();
   const esCuentaDeCobro =
     suscripcion.estado === 'activo' || suscripcion.estado === 'moroso';
   let limiteTs = null;

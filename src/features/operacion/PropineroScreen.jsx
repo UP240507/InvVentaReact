@@ -30,6 +30,12 @@ import {
 } from 'lucide-react';
 import { hoyLocalISO, mesDe } from '../../lib/Fechas';
 import { formatoImporte } from '../../lib/Dinero';
+import {
+  formatoLocal,
+  horaBase,
+  instanteDelLocal,
+  partesDelLocal,
+} from '../../lib/Reloj';
 
 // ── Helpers numéricos ─────────────────────────────────────────────────────────
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -67,15 +73,12 @@ const SCOPES = [
 
 // Lunes 00:00 → Domingo 23:59 de la semana que contiene fechaStr.
 function semanaDe(fechaStr) {
-  const d = new Date(fechaStr + 'T00:00:00');
-  const day = d.getDay(); // 0 Dom .. 6 Sáb
+  // H52: lunes y domingo del LOCAL, no del teléfono.
+  const [anio, mes, dia] = String(fechaStr).split('-').map(Number);
+  const day = partesDelLocal(instanteDelLocal(anio, mes, dia)).diaSemana; // 0 Dom .. 6 Sáb
   const diff = day === 0 ? -6 : 1 - day;
-  const lun = new Date(d);
-  lun.setDate(d.getDate() + diff);
-  lun.setHours(0, 0, 0, 0);
-  const dom = new Date(lun);
-  dom.setDate(lun.getDate() + 6);
-  dom.setHours(23, 59, 59, 999);
+  const lun = instanteDelLocal(anio, mes, dia + diff);
+  const dom = instanteDelLocal(anio, mes, dia + diff + 6, 23, 59, 59, 999);
   return { desdeDt: lun, hastaDt: dom };
 }
 
@@ -148,7 +151,7 @@ export default function PropineroScreen() {
         : null;
       const h = turnoSel?.fecha_cierre
         ? parseUTC(turnoSel.fecha_cierre)
-        : new Date();
+        : horaBase();
       return { desdeDt: d, hastaDt: h };
     }
     if (modo === 'dia') {
@@ -379,7 +382,7 @@ export default function PropineroScreen() {
         remanente,
         notas: null,
         creado_por: user?.nombre || 'Administrador',
-        creado_en: new Date().toISOString(),
+        creado_en: horaBase().toISOString(),
         // Todo lo repartido sale de la caja: las de tarjeta y transferencia
         // las adelanta la caja en efectivo, y las de efectivo ya estaban
         // dentro (Chris, 06-dic). El corte de ese turno lo resta.
@@ -430,11 +433,13 @@ export default function PropineroScreen() {
   const fmtFecha = (s) => {
     const d = parseUTC(s);
     return d
-      ? d.toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' })
+      ? formatoLocal(d, { dateStyle: 'short', timeStyle: 'short' })
       : '—';
   };
   const fmtDia = (d) =>
-    d ? d.toLocaleDateString('es-MX', { day: '2-digit', month: 'short' }) : '—';
+    d
+      ? formatoLocal(d, { day: '2-digit', month: 'short' }, { tipo: 'fecha' })
+      : '—';
 
   // ─── ATAJOS DEL PROPINERO (Proyecto D · tanda 5) ─────────────────────────
   // El reparto se hace al cierre, con prisa y con gente esperando su dinero.

@@ -36,6 +36,7 @@ import {
 } from '../../components/ui';
 import { hoyLocalISO } from '../../lib/Fechas';
 import PanelDeadLetter from './PanelDeadLetter';
+import { formatoLocal } from '../../lib/Reloj';
 
 const FILTROS = [
   { id: 'todos', label: 'Todos' },
@@ -196,7 +197,7 @@ export default function AuditoriaScreen() {
                     <Td className="whitespace-nowrap">
                       <span className="flex items-center gap-2 text-xs text-adm-muted tabular-nums">
                         <Clock className="w-3.5 h-3.5 shrink-0" />
-                        {new Date(log.fecha).toLocaleString('es-MX', {
+                        {formatoLocal(new Date(log.fecha), {
                           dateStyle: 'short',
                           timeStyle: 'medium',
                         })}

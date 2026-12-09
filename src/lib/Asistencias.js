@@ -24,6 +24,7 @@
  */
 
 import { aISOLocal, hoyLocalISO } from './Fechas';
+import { horaBase } from './Reloj';
 
 /**
  * Registros de un empleado que pertenecen a un día de trabajo concreto.
@@ -63,7 +64,7 @@ export function entradaActiva(asistencias, empleadoId, dia = null) {
 }
 
 /** Horas transcurridas desde una entrada. Se usa para el candado de jornada. */
-export function horasDesde(entrada, ahora = new Date()) {
+export function horasDesde(entrada, ahora = horaBase()) {
   if (!entrada?.fecha_hora) return 0;
   const t = new Date(entrada.fecha_hora).getTime();
   if (Number.isNaN(t)) return 0;
@@ -116,7 +117,7 @@ export function cierreSugerido(
   entrada,
   {
     horasJornada = 0,
-    ahora = new Date(),
+    ahora = horaBase(),
     horasParaOlvido = HORAS_PARA_OLVIDO,
   } = {},
 ) {
@@ -203,7 +204,7 @@ export function plantillaActiva(
   asistencias,
   {
     staff = [],
-    ahora = new Date(),
+    ahora = horaBase(),
     horasJornada = 0,
     horasParaOlvido = HORAS_PARA_OLVIDO,
   } = {},

@@ -19,6 +19,7 @@ import {
   precioMXN,
 } from './checkout';
 import { accionDeCobro } from './Suscripcion';
+import { formatoLocal } from '../../lib/Reloj';
 
 // ─── Fase 1: BillingScreen real (editorial adm-*) ────────────────────────────
 // Muestra plan actual + uso vs límites, catálogo de upgrade y dispara el
@@ -169,15 +170,19 @@ export default function BillingScreen() {
                     ? suscripcion?.trial_hasta
                     : suscripcion?.fecha_vencimiento
                 )
-                  ? new Date(
-                      estado === 'trial'
-                        ? suscripcion.trial_hasta
-                        : suscripcion.fecha_vencimiento,
-                    ).toLocaleDateString('es-MX', {
-                      year: 'numeric',
-                      month: 'long',
-                      day: 'numeric',
-                    })
+                  ? formatoLocal(
+                      new Date(
+                        estado === 'trial'
+                          ? suscripcion.trial_hasta
+                          : suscripcion.fecha_vencimiento,
+                      ),
+                      {
+                        year: 'numeric',
+                        month: 'long',
+                        day: 'numeric',
+                      },
+                      { tipo: 'fecha' },
+                    )
                   : '—'}
                 {vigente && (
                   <span className="text-adm-muted">

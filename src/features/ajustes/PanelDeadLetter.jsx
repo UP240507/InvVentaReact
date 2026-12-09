@@ -26,13 +26,14 @@ import {
   IconButton,
   ConfirmModal,
 } from '../../components/ui';
+import { formatoLocal } from '../../lib/Reloj';
 
 const fechaLegible = (iso) => {
   if (!iso) return '—';
   const d = new Date(iso);
   return Number.isNaN(d.getTime())
     ? '—'
-    : d.toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' });
+    : formatoLocal(d, { dateStyle: 'short', timeStyle: 'short' });
 };
 
 // Un resumen humano de la fila que se perdió. El payload crudo está a un clic,

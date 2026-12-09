@@ -39,6 +39,12 @@ import { FRANJAS, soloDeFranja, cuantasSinFranja } from '../../lib/Franjas';
 import { foliosSinVenta } from '../../lib/Folio';
 import { supabase } from '../../api/supabase';
 import { formatoDinero } from '../../lib/Dinero';
+import {
+  formatoLocal,
+  horaBase,
+  instanteDelLocal,
+  partesDelLocal,
+} from '../../lib/Reloj';
 
 // ─── HELPERS ─────────────────────────────────────────────────────────────────
 const pct = (a, b) => (b > 0 ? ((a / b) * 100).toFixed(1) : '0.0');
@@ -112,8 +118,12 @@ export default function ReportesScreen() {
   // clic de quien no ve salir el papel manda un segundo corte.
   const [imprimiendoCorte, setImprimiendoCorte] = useState(null);
   const [imprimiendoVale, setImprimiendoVale] = useState(null);
-  const hoy = new Date();
-  const primerDiaMes = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+  const hoy = horaBase();
+  const primerDiaMes = instanteDelLocal(
+    partesDelLocal(hoy).anio,
+    partesDelLocal(hoy).mes,
+    1,
+  );
   // Fechas LOCALES (ver lib/Fechas.js): con UTC el reporte del mes arrancaba
   // el día 1 pero terminaba en mañana, incluyendo un día que no existe aún.
   const [fechaInicio, setFechaInicio] = useState(aISOLocal(primerDiaMes));
@@ -364,7 +374,7 @@ export default function ReportesScreen() {
     );
     if (!t) return [];
     const apertura = parseUTC(t.fecha_apertura);
-    const cierre = t.fecha_cierre ? parseUTC(t.fecha_cierre) : new Date();
+    const cierre = t.fecha_cierre ? parseUTC(t.fecha_cierre) : horaBase();
     return (ventas || []).filter((v) => {
       const f = parseUTC(v.fecha || v.created_at);
       return f && f >= apertura && f <= cierre;
@@ -449,7 +459,7 @@ export default function ReportesScreen() {
       // idénticos circulan sin dejar huella en ninguna parte. Hermana de
       // `CUENTA_IMPRESA` (`cfbc428`), y dicen lo mismo a propósito.
       registrarAuditoria?.({
-        fecha: new Date().toISOString(),
+        fecha: horaBase().toISOString(),
         usuario: user?.nombre ?? 'Sistema',
         accion: 'REIMPRESION_TICKET',
         modulo: 'REPORTES',
@@ -509,7 +519,7 @@ export default function ReportesScreen() {
           // que es lo que el cierre restó del esperado.
           propinasPagadas: Number(t.propinas_pagadas || 0),
           enCaja: fondo + efectivo - Number(t.propinas_pagadas || 0),
-          impreso: new Date().toISOString(),
+          impreso: horaBase().toISOString(),
         },
         configuracion,
       );
@@ -542,7 +552,7 @@ export default function ReportesScreen() {
           desde: fechaInicio,
           hasta: fechaFin,
           monto,
-          impreso: new Date().toISOString(),
+          impreso: horaBase().toISOString(),
         },
         configuracion,
       );
@@ -561,7 +571,7 @@ export default function ReportesScreen() {
       // consta. Sin esta línea, «ya me pagaron las propinas» y «no me han
       // pagado» son indistinguibles desde el sistema.
       registrarAuditoria?.({
-        fecha: new Date().toISOString(),
+        fecha: horaBase().toISOString(),
         usuario: user?.nombre ?? 'Sistema',
         accion: 'VALE_PROPINA_IMPRESO',
         modulo: 'REPORTES',
@@ -843,10 +853,14 @@ export default function ReportesScreen() {
                       </span>
                     </div>
                     <p className="text-xs font-bold text-adm-muted mt-1">
-                      {new Date(t.fecha_apertura).toLocaleDateString('es-MX', {
-                        day: '2-digit',
-                        month: 'short',
-                      })}{' '}
+                      {formatoLocal(
+                        new Date(t.fecha_apertura),
+                        {
+                          day: '2-digit',
+                          month: 'short',
+                        },
+                        { tipo: 'fecha' },
+                      )}{' '}
                       · {t.usuario || '—'}
                     </p>
                   </button>
@@ -896,17 +910,14 @@ export default function ReportesScreen() {
                             Turno #{String(t.id).slice(-5)}
                           </h2>
                           <p className="text-xs font-bold text-adm-muted mt-1">
-                            {new Date(t.fecha_apertura).toLocaleString(
-                              'es-MX',
-                              {
-                                day: '2-digit',
-                                month: 'long',
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              },
-                            )}
+                            {formatoLocal(new Date(t.fecha_apertura), {
+                              day: '2-digit',
+                              month: 'long',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
                             {t.fecha_cierre &&
-                              ` → ${new Date(t.fecha_cierre).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}`}
+                              ` → ${formatoLocal(new Date(t.fecha_cierre), { hour: '2-digit', minute: '2-digit' }, { tipo: 'hora' })}`}
                           </p>
                         </div>
                         <button
@@ -1016,12 +1027,14 @@ export default function ReportesScreen() {
                                     {v.folio}
                                   </span>
                                   <span className="text-[10px] font-black text-adm-muted">
-                                    {new Date(
-                                      v.fecha || v.created_at,
-                                    ).toLocaleTimeString('es-MX', {
-                                      hour: '2-digit',
-                                      minute: '2-digit',
-                                    })}
+                                    {formatoLocal(
+                                      new Date(v.fecha || v.created_at),
+                                      {
+                                        hour: '2-digit',
+                                        minute: '2-digit',
+                                      },
+                                      { tipo: 'hora' },
+                                    )}
                                   </span>
                                   {/* ── EL DETECTOR QUE NADIE MIRABA ──────
                                       `total_divergente` lo calcula un trigger
@@ -1314,7 +1327,9 @@ export default function ReportesScreen() {
                       className="hover:bg-adm-danger/10 dark:hover:bg-adm-danger/5 transition-colors"
                     >
                       <td className="p-4 font-mono text-xs text-adm-muted">
-                        {new Date(m.fecha).toLocaleDateString('es-MX')}
+                        {formatoLocal(new Date(m.fecha), undefined, {
+                          tipo: 'fecha',
+                        })}
                       </td>
                       <td className="p-4 font-bold text-adm-ink">
                         {m.producto}
@@ -1375,7 +1390,7 @@ export default function ReportesScreen() {
                           className="hover:bg-adm-bg dark:hover:bg-adm-bg/50 transition-colors"
                         >
                           <td className="p-4 font-mono text-xs text-adm-muted whitespace-nowrap">
-                            {new Date(m.fecha).toLocaleString('es-MX', {
+                            {formatoLocal(new Date(m.fecha), {
                               dateStyle: 'short',
                               timeStyle: 'short',
                             })}

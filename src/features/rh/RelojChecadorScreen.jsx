@@ -35,6 +35,7 @@ import {
 import { siguienteIdUnico, SERIE_ASISTENCIA } from '../../lib/IdVenta';
 import { autorizar } from '../../api/autorizar';
 import { verificarPin, PinFrenado } from '../../api/verificarPin';
+import { horaBase, formatoLocal } from '../../lib/Reloj';
 
 export default function RelojChecadorScreen() {
   // PIN: las altas nuevas son de 6 dígitos; PINs legados de 4-5 se toleran
@@ -92,7 +93,7 @@ export default function RelojChecadorScreen() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
 
-  const [horaActual, setHoraActual] = useState(new Date());
+  const [horaActual, setHoraActual] = useState(horaBase());
   const [pin, setPin] = useState(searchParams.get('pin') || '');
   const [feedback, setFeedback] = useState(null);
 
@@ -177,7 +178,7 @@ export default function RelojChecadorScreen() {
     // supervisión, y un acceso que no deja rastro es un acceso que nadie puede
     // revisar después. Nivel informativo, no alerta.
     registrarAuditoria?.({
-      fecha: new Date().toISOString(),
+      fecha: horaBase().toISOString(),
       usuario: quien.nombre,
       accion: 'CONSULTA_PLANTILLA_ACTIVA',
       detalles: `${quien.nombre} consultó quién está dentro desde el checador.`,
@@ -319,7 +320,7 @@ export default function RelojChecadorScreen() {
     const horas = Number(sugerido.horas || 0).toFixed(2);
 
     registrarAuditoria?.({
-      fecha: new Date().toISOString(),
+      fecha: horaBase().toISOString(),
       usuario: quien,
       // Tres acciones distintas y no una: un olvido corregido a mano y una
       // salida normal cerrada por el encargado no son el mismo hecho, y quien
@@ -335,9 +336,9 @@ export default function RelojChecadorScreen() {
       detalles:
         (enPlantilla === false ? '[Fuera de plantilla] ' : '') +
         (olvidado
-          ? `${empleado.nombre} tenía la entrada abierta desde ${new Date(registro.desde).toLocaleString('es-MX')}. ` +
+          ? `${empleado.nombre} tenía la entrada abierta desde ${formatoLocal(new Date(registro.desde))}. ` +
             `${quien} la cerró aplicando la jornada configurada (${horas} hrs) a las ` +
-            `${sugerido.fecha.toLocaleString('es-MX')}. La hora real de salida se desconoce.`
+            `${formatoLocal(sugerido.fecha)}. La hora real de salida se desconoce.`
           : `${quien} registró la salida de ${empleado.nombre} con ${horas} hrs` +
             (anticipada
               ? ` de ${Number(configuracion?.horas_jornada) || 0} hrs de jornada (anticipada).`
@@ -397,7 +398,7 @@ export default function RelojChecadorScreen() {
       empleadoId: empleado.id,
       nombre: empleado.nombre,
       restauranteId,
-      fechaHora: new Date().toISOString(),
+      fechaHora: horaBase().toISOString(),
     });
 
     registrarAuditoria({
@@ -603,7 +604,7 @@ export default function RelojChecadorScreen() {
             empleadoId: empleado.id,
             nombre: empleado.nombre,
             restauranteId,
-            fechaHora: new Date().toISOString(),
+            fechaHora: horaBase().toISOString(),
           });
         }
 
@@ -619,9 +620,10 @@ export default function RelojChecadorScreen() {
         });
 
         const horaDeEntrada = turnoActivoEmpleado
-          ? new Date(turnoActivoEmpleado.fecha_hora).toLocaleTimeString(
-              'es-MX',
+          ? formatoLocal(
+              new Date(turnoActivoEmpleado.fecha_hora),
               { hour: '2-digit', minute: '2-digit' },
+              { tipo: 'hora' },
             )
           : null;
         mostrarFeedback(
@@ -688,7 +690,7 @@ export default function RelojChecadorScreen() {
           empleadoId: empleado.id,
           nombre: empleado.nombre,
           restauranteId,
-          fechaHora: new Date().toISOString(),
+          fechaHora: horaBase().toISOString(),
         });
 
         if (String(empleadoActivo?.id) === String(empleado.id)) {
@@ -725,7 +727,7 @@ export default function RelojChecadorScreen() {
   );
 
   useEffect(() => {
-    const t = setInterval(() => setHoraActual(new Date()), 1000);
+    const t = setInterval(() => setHoraActual(horaBase()), 1000);
     return () => clearInterval(t);
   }, []);
 
@@ -809,18 +811,26 @@ export default function RelojChecadorScreen() {
             <Clock className="w-12 h-12 text-ops-info" />
           </div>
           <h1 className="text-7xl lg:text-8xl font-black font-syne text-ops-ink tracking-tighter tabular-nums leading-none">
-            {horaActual.toLocaleTimeString('es-MX', {
-              hour: '2-digit',
-              minute: '2-digit',
-            })}
+            {formatoLocal(
+              horaActual,
+              {
+                hour: '2-digit',
+                minute: '2-digit',
+              },
+              { tipo: 'hora' },
+            )}
           </h1>
           <p className="text-lg font-bold text-ops-muted uppercase tracking-widest">
-            {horaActual.toLocaleDateString('es-MX', {
-              weekday: 'long',
-              year: 'numeric',
-              month: 'long',
-              day: 'numeric',
-            })}
+            {formatoLocal(
+              horaActual,
+              {
+                weekday: 'long',
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric',
+              },
+              { tipo: 'fecha' },
+            )}
           </p>
 
           <div
@@ -1129,10 +1139,14 @@ export default function RelojChecadorScreen() {
                     <p className="text-ops-muted text-[11px] font-bold">
                       {a.puesto ? `${a.puesto} · ` : ''}
                       desde{' '}
-                      {new Date(a.desde).toLocaleTimeString('es-MX', {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
+                      {formatoLocal(
+                        new Date(a.desde),
+                        {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        },
+                        { tipo: 'hora' },
+                      )}
                     </p>
                   </div>
                   <div className="flex items-center gap-3 shrink-0">
@@ -1190,7 +1204,7 @@ export default function RelojChecadorScreen() {
                       <span className="flex items-center gap-2 shrink-0">
                         <span className="text-ops-muted text-[11px] font-bold tabular-nums">
                           desde{' '}
-                          {new Date(o.desde).toLocaleString('es-MX', {
+                          {formatoLocal(new Date(o.desde), {
                             day: '2-digit',
                             month: 'short',
                             hour: '2-digit',
@@ -1253,15 +1267,13 @@ export default function RelojChecadorScreen() {
                 <p className="text-ops-muted text-[11px] font-bold">
                   Entrada abierta desde{' '}
                   <span className="text-ops-ink">
-                    {new Date(cierrePendiente.registro.desde).toLocaleString(
-                      'es-MX',
-                    )}
+                    {formatoLocal(new Date(cierrePendiente.registro.desde))}
                   </span>
                 </p>
                 <p className="text-ops-muted text-[11px] font-bold">
                   Se guardará la salida a las{' '}
                   <span className="text-ops-ink">
-                    {cierrePendiente.sugerido.fecha.toLocaleString('es-MX')}
+                    {formatoLocal(cierrePendiente.sugerido.fecha)}
                   </span>{' '}
                   (la jornada configurada de{' '}
                   <span className="text-ops-ink">
@@ -1280,12 +1292,14 @@ export default function RelojChecadorScreen() {
                 <p className="text-ops-muted text-[11px] font-bold">
                   Entró a las{' '}
                   <span className="text-ops-ink">
-                    {new Date(
-                      cierrePendiente.registro.desde,
-                    ).toLocaleTimeString('es-MX', {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
+                    {formatoLocal(
+                      new Date(cierrePendiente.registro.desde),
+                      {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      },
+                      { tipo: 'hora' },
+                    )}
                   </span>{' '}
                   · lleva{' '}
                   <span className="text-ops-ink">

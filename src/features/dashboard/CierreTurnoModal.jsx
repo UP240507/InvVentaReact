@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { formatoDinero } from '../../lib/Dinero';
 import { autorizar } from '../../api/autorizar';
+import { horaBase } from '../../lib/Reloj';
 
 // El separador de miles no es adorno: con cuatro cifras, «$3302.50» se lee mal
 // justo donde hay que compararlo con lo que se acaba de contar.
@@ -153,7 +154,7 @@ export default function CierreTurnoModal({ onClose }) {
     });
 
     registrarAuditoria?.({
-      fecha: new Date().toISOString(),
+      fecha: horaBase().toISOString(),
       usuario: empleadoActivo?.nombre || user?.nombre || 'Sin identificar',
       accion: 'ARQUEO_DECLARADO',
       modulo: 'CAJA',

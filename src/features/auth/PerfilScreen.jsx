@@ -41,6 +41,7 @@ import {
 } from 'lucide-react';
 import { formatoDinero } from '../../lib/Dinero';
 import { leerConfirmaciones, guardarConfirmaciones } from '../../lib/Avisos';
+import { horaBase, formatoLocal } from '../../lib/Reloj';
 
 export default function PerfilScreen() {
   const {
@@ -140,7 +141,7 @@ export default function PerfilScreen() {
   };
 
   // ── Métricas REALES de hoy ─────────────────────────────────────────────────
-  const hoyStr = new Date().toDateString();
+  const hoyStr = horaBase().toDateString();
   const metricas = useMemo(() => {
     const ventasHoy = (ventas || []).filter(
       (v) =>
@@ -169,10 +170,14 @@ export default function PerfilScreen() {
       totalHoy,
       propinasHoy,
       horaEntrada: entrada
-        ? new Date(entrada.fecha_hora).toLocaleTimeString('es-MX', {
-            hour: '2-digit',
-            minute: '2-digit',
-          })
+        ? formatoLocal(
+            new Date(entrada.fecha_hora),
+            {
+              hour: '2-digit',
+              minute: '2-digit',
+            },
+            { tipo: 'hora' },
+          )
         : null,
     };
   }, [ventas, asistencias, nombre, hoyStr]);
@@ -282,9 +287,13 @@ export default function PerfilScreen() {
           {filaStaff?.fecha_ingreso && (
             <p className="text-[10px] font-bold text-adm-muted uppercase tracking-widest mt-2 flex items-center gap-1.5">
               <Calendar className="w-3.5 h-3.5" /> En el equipo desde{' '}
-              {new Date(filaStaff.fecha_ingreso).toLocaleDateString('es-MX', {
-                dateStyle: 'medium',
-              })}
+              {formatoLocal(
+                new Date(filaStaff.fecha_ingreso),
+                {
+                  dateStyle: 'medium',
+                },
+                { tipo: 'fecha' },
+              )}
             </p>
           )}
         </div>

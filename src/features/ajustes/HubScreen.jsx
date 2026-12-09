@@ -73,6 +73,7 @@ import {
 } from '../../lib/Actualizacion';
 import { generar, aSvg } from '../../lib/QR';
 import { bloqueosCsp, limpiarBloqueosCsp } from '../../lib/AvisosCsp';
+import { horaBaseMs, formatoLocal } from '../../lib/Reloj';
 
 /**
  * Estado + detalle de la cola en una sola lectura.
@@ -101,7 +102,7 @@ async function leerTodo() {
 /** "hace 3 min" en vez de una marca de tiempo que hay que traducir a mano. */
 function hace(ms) {
   if (!ms) return '—';
-  const seg = Math.max(0, Math.floor((Date.now() - Number(ms)) / 1000));
+  const seg = Math.max(0, Math.floor((horaBaseMs() - Number(ms)) / 1000));
   if (seg < 60) return 'ahora mismo';
   if (seg < 3600) return `hace ${Math.floor(seg / 60)} min`;
   if (seg < 86400) return `hace ${Math.floor(seg / 3600)} h`;
@@ -551,7 +552,7 @@ export default function HubScreen() {
                     <p className="text-sm">
                       Compilada el{' '}
                       <span className="font-semibold">
-                        {new Date(Number(info.web_ms)).toLocaleString('es-MX')}
+                        {formatoLocal(new Date(Number(info.web_ms)))}
                       </span>
                     </p>
                     {/* Antes esta línea decía «corre npm run build». Se lo

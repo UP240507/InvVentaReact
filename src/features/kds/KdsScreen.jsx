@@ -44,6 +44,7 @@ import AvisoSincronizado from '../../components/AvisoSincronizado';
 import { autorizar, autorizarPurga } from '../../api/autorizar';
 import { estacionesDeRonda } from '../../lib/Estaciones';
 import { cancelarRondasEnMesas } from '../../lib/Entregas';
+import { horaBase, horaBaseMs } from '../../lib/Reloj';
 
 const CARTA_KDS = cartaDeRuta('/kds');
 
@@ -62,7 +63,8 @@ const TicketTimer = ({ horaEntrada }) => {
   const [minutos, setMinutos] = useState(0);
   useEffect(() => {
     const calcular = () => {
-      const diffMs = Date.now() - new Date(horaEntrada || Date.now()).getTime();
+      const diffMs =
+        horaBaseMs() - new Date(horaEntrada || horaBaseMs()).getTime();
       setMinutos(Math.floor(diffMs / 60000));
     };
     calcular();
@@ -335,7 +337,7 @@ export default function KdsScreen() {
     setDesbloqueado(true);
     setPinAbierto(false);
     useAppStore.getState().registrarAuditoria?.({
-      fecha: new Date().toISOString(),
+      fecha: horaBase().toISOString(),
       usuario: quien.nombre,
       accion: 'KDS_DESBLOQUEADO',
       modulo: 'KDS',
@@ -491,7 +493,7 @@ export default function KdsScreen() {
       )
       .join('; ');
     useAppStore.getState().registrarAuditoria?.({
-      fecha: new Date().toISOString(),
+      fecha: horaBase().toISOString(),
       usuario: quien.nombre,
       accion: 'KDS_PURGADO',
       modulo: 'KDS',

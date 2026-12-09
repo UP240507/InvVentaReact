@@ -9,6 +9,7 @@ import {
   puedeVerRuta,
   tieneFlag,
 } from '../lib/Permisos';
+import { horaBase } from '../lib/Reloj';
 
 // ─── GUARDS POR CAPACIDADES (Proyecto L, tanda 2) ─────────────────────────────
 // Ya no hay mapas de rutas por NOMBRE de rol aquí: las capacidades viven en
@@ -105,7 +106,7 @@ export const useSessionStore = create(
           // `esMismaPersona` no la confunda con la fila de `usuarios` del
           // mismo número.
           empleadoActivo: empleado ? { ...empleado, esEmpleado: true } : null,
-          horaEntrada: new Date().toISOString(),
+          horaEntrada: horaBase().toISOString(),
           turnoId: abierto?.id ?? null,
           modoOperativo: !!operativo,
           ...(aparatoAjeno ? { cajaBloqueada: true } : {}),

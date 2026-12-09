@@ -44,6 +44,7 @@ import {
   ConfirmModal,
 } from '../../components/ui';
 import EmpaquesProveedor from './components/EmpaquesProveedor';
+import { horaBaseMs } from '../../lib/Reloj';
 
 const EMPTY = {
   nombre: '',
@@ -121,7 +122,7 @@ export default function ProveedoresScreen() {
 
     const prov = {
       ...form,
-      id: editId || Date.now(),
+      id: editId || horaBaseMs(),
       activo: true,
       restaurante_id: restauranteId,
     };

@@ -29,6 +29,7 @@
  * ser lo primero que lo haga.
  */
 
+import { horaBase } from './Reloj';
 const CLAVE = 'invventa.bloqueos_csp';
 // Un tope bajo a propósito. Un CSP roto dispara el MISMO bloqueo cientos de
 // veces —cada icono, cada fuente—, y lo que hace falta para diagnosticar es la
@@ -90,7 +91,7 @@ function escribir(lista) {
 export function agregarBloqueo(lista = [], v = {}, cuando = null) {
   const previos = Array.isArray(lista) ? lista : [];
   const firma = firmaDeBloqueo(v);
-  const fecha = cuando || new Date().toISOString();
+  const fecha = cuando || horaBase().toISOString();
 
   const ya = previos.find((b) => b.firma === firma);
   if (ya) {

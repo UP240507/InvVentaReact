@@ -16,20 +16,24 @@
 //
 // Este módulo es puro: sin React, sin store, sin red.
 
+import { horaBase, partesDelLocal, instanteDelLocal } from './Reloj';
+
 const dosDigitos = (n) => String(n).padStart(2, '0');
 
 /**
  * Fecha de calendario de un Date, en HORA LOCAL, como 'YYYY-MM-DD'.
  * Es el reemplazo directo de `d.toISOString().slice(0, 10)`.
  */
-export function aISOLocal(fecha = new Date()) {
+export function aISOLocal(fecha = horaBase()) {
   const d = fecha instanceof Date ? fecha : new Date(fecha);
   if (Number.isNaN(d.getTime())) return null;
-  return `${d.getFullYear()}-${dosDigitos(d.getMonth() + 1)}-${dosDigitos(d.getDate())}`;
+  // H52: el día del LOCAL, no el del teléfono (lib/Reloj.js).
+  const p = partesDelLocal(d);
+  return `${p.anio}-${dosDigitos(p.mes)}-${dosDigitos(p.dia)}`;
 }
 
 /** Hoy, en hora local, como 'YYYY-MM-DD'. */
-export function hoyLocalISO(ahora = new Date()) {
+export function hoyLocalISO(ahora = horaBase()) {
   return aISOLocal(ahora);
 }
 
@@ -43,9 +47,8 @@ export function hoyLocalISO(ahora = new Date()) {
 export function deISOLocal(iso) {
   if (!iso) return null;
   const s = String(iso);
-  const d = /^\d{4}-\d{2}-\d{2}$/.test(s)
-    ? new Date(`${s}T00:00:00`)
-    : new Date(s);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  const d = m ? instanteDelLocal(+m[1], +m[2], +m[3]) : new Date(s);
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
@@ -53,8 +56,16 @@ export function deISOLocal(iso) {
 export function sumarDias(fecha, dias) {
   const d = fecha instanceof Date ? new Date(fecha) : deISOLocal(fecha);
   if (!d) return null;
-  d.setDate(d.getDate() + Number(dias || 0));
-  return d;
+  const p = partesDelLocal(d);
+  return instanteDelLocal(
+    p.anio,
+    p.mes,
+    p.dia + Number(dias || 0),
+    p.hora,
+    p.minuto,
+    p.segundo,
+    d.getUTCMilliseconds(),
+  );
 }
 
 /** Igual que `sumarDias`, pero devolviendo 'YYYY-MM-DD'. */
@@ -63,10 +74,11 @@ export function sumarDiasISO(fecha, dias) {
 }
 
 /** Primer día del mes de `fecha`, en 'YYYY-MM-DD' local. */
-export function inicioDeMesISO(fecha = new Date()) {
+export function inicioDeMesISO(fecha = horaBase()) {
   const d = fecha instanceof Date ? fecha : new Date(fecha);
   if (Number.isNaN(d.getTime())) return null;
-  return `${d.getFullYear()}-${dosDigitos(d.getMonth() + 1)}-01`;
+  const p = partesDelLocal(d);
+  return `${p.anio}-${dosDigitos(p.mes)}-01`;
 }
 
 /** ¿Las dos fechas caen el mismo día local? Acepta Date o 'YYYY-MM-DD'. */
@@ -82,9 +94,9 @@ export function mismoDia(a, b) {
  * (Chris, 06-dic).
  */
 export function mesDe(fechaStr) {
-  const d = new Date(fechaStr + 'T00:00:00');
+  const [anio, mes] = String(fechaStr).split('-').map(Number);
   return {
-    desdeDt: new Date(d.getFullYear(), d.getMonth(), 1, 0, 0, 0),
-    hastaDt: new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59),
+    desdeDt: instanteDelLocal(anio, mes, 1, 0, 0, 0),
+    hastaDt: instanteDelLocal(anio, mes + 1, 0, 23, 59, 59),
   };
 }

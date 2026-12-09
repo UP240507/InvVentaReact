@@ -21,6 +21,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { entregadas, repartirEntregadas } from './Entregas';
+import { horaBaseMs } from './Reloj';
 
 const num = (v) => {
   const n = Number(v);
@@ -155,7 +156,7 @@ export function aplicarDescuentoEnLineas(
  * delante para que se lea de dónde salió, y el reloj detrás para que dos
  * partidas de la misma línea no choquen.
  */
-export function idDeParte(idLinea, ahora = Date.now()) {
+export function idDeParte(idLinea, ahora = horaBaseMs()) {
   return `${idLinea}::desc-${Number(ahora).toString(36)}`;
 }
 
