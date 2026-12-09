@@ -1,5 +1,14 @@
 import { defineConfig } from 'vitest/config';
 
+// ── LA ZONA DE LAS PRUEBAS (H52, 08-dic) ────────────────────────────────────
+// Desde la 0.3.12 el calendario se cuenta en la zona del LOCAL (por omisión
+// Ciudad de México, `lib/Reloj.js`), no en la del aparato. Las pruebas de
+// siempre arman fechas con `new Date(2026, 6, 27, 20, 0)`, que es la zona de
+// la máquina: en la de Chris coincide con la del local y en la nube (UTC) no.
+// Fijarla aquí hace que la suite diga lo mismo en las dos. Las pruebas de
+// `Reloj.test.js` usan instantes UTC y prueban otras zonas a propósito.
+process.env.TZ = 'America/Mexico_City';
+
 // ── DOS ENTORNOS, POR EXTENSIÓN ─────────────────────────────────────────────
 // Hasta el 26-oct todo corría con jsdom, incluidos los ficheros de lógica que
 // no tocan el DOM. jsdom se monta otra vez en cada fichero aislado, y con dos
