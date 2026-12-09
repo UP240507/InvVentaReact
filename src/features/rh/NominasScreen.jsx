@@ -11,7 +11,8 @@ import { useAuthStore } from '../auth/useAuthStore';
 import { Banknote, FileText, History, CheckCircle2, Coins } from 'lucide-react';
 import { aISOLocal, sumarDias } from '../../lib/Fechas';
 import { formatoDinero } from '../../lib/Dinero';
-import { horaBase, horaBaseMs } from '../../lib/Reloj';
+import { horaBase, horaBaseMs, diaDelLocal } from '../../lib/Reloj';
+import { porRevisar } from '../../lib/Marcas';
 
 export default function NominaScreen() {
   const { staff, nominas, asistencias, turnos, showToast } = useAppStore();
@@ -261,6 +262,25 @@ export default function NominaScreen() {
               </div>
             </div>
           </div>
+
+          {/* H52 (D4): marcas del periodo cuya hora no salió de la base. No
+              bloquea (lo operativo va sin fricción), pero queda dicho antes
+              de pagar. Se revisan en Staff. */}
+          {(() => {
+            const n = porRevisar(asistencias).filter((a) => {
+              const d = diaDelLocal(a.fecha_hora);
+              return d >= fechaInicio && d <= fechaFin;
+            }).length;
+            return n > 0 ? (
+              <div
+                role="status"
+                className="px-5 py-3 rounded-ui border-2 border-adm-warn/40 bg-adm-warn/10 text-adm-warn text-xs font-bold"
+              >
+                Hay {n} {n === 1 ? 'marca' : 'marcas'} del reloj por revisar en
+                este periodo. Revísalas en Staff antes de generar la nómina.
+              </div>
+            ) : null;
+          })()}
 
           {/* ESTADO DE PROPINAS (fuente: Propinero) */}
           <div

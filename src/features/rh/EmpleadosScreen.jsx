@@ -31,8 +31,13 @@ import {
   Loader2,
 } from 'lucide-react';
 import { horaBase, horaBaseMs } from '../../lib/Reloj';
+import MarcasPorRevisar from './MarcasPorRevisar';
+import { porRevisar } from '../../lib/Marcas';
 
 export default function EmpleadosScreen() {
+  // H52 (D5): el estado por empleado, "N marcas por revisar", y el filtro.
+  const asistencias = useAppStore((s) => s.asistencias);
+  const [revisarDe, setRevisarDe] = useState(null);
   const { staff, upsertStaff, showToast, registrarAuditoria, roles_permisos } =
     useAppStore();
   const { enqueueAction } = useSyncStore();
@@ -447,6 +452,18 @@ export default function EmpleadosScreen() {
           </div>
           <div className="min-w-0">
             <p className="font-bold text-adm-ink truncate">{emp.nombre}</p>
+            {(() => {
+              const n = porRevisar(asistencias, emp.id).length;
+              return n > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setRevisarDe(emp.id)}
+                  className="text-[10px] font-bold uppercase tracking-[0.14em] text-adm-accent hover:underline"
+                >
+                  {n} {n === 1 ? 'marca' : 'marcas'} por revisar
+                </button>
+              ) : null;
+            })()}
             {emp.activo === false && (
               <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-adm-danger">
                 dado de baja
@@ -519,6 +536,17 @@ export default function EmpleadosScreen() {
           </Button>
         }
       />
+
+      {revisarDe != null && (
+        <button
+          type="button"
+          onClick={() => setRevisarDe(null)}
+          className="mb-2 text-xs font-bold text-adm-accent hover:underline"
+        >
+          Ver las marcas por revisar de todos
+        </button>
+      )}
+      <MarcasPorRevisar empleadoId={revisarDe} />
 
       <SearchField
         icono={Search}

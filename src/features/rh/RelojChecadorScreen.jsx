@@ -34,6 +34,7 @@ import {
 } from '../../lib/Asistencias';
 import { siguienteIdUnico, SERIE_ASISTENCIA } from '../../lib/IdVenta';
 import { autorizar } from '../../api/autorizar';
+import { porRevisar } from '../../lib/Marcas';
 import { verificarPin, PinFrenado } from '../../api/verificarPin';
 import { horaBase, formatoLocal } from '../../lib/Reloj';
 
@@ -1122,6 +1123,22 @@ export default function RelojChecadorScreen() {
                 ✕
               </button>
             </div>
+
+            {/* H52 (D5): las marcas cuya hora no salió de la base. Aquí sólo
+                se avisan; se revisan en Staff, que es donde está la nómina y
+                donde la sesión es de quien la lleva. */}
+            {(() => {
+              const n = porRevisar(asistencias).length;
+              return n > 0 ? (
+                <p
+                  role="status"
+                  className="mt-2 px-3 py-2 rounded-ui bg-ops-warn/10 text-ops-warn text-[11px] font-bold"
+                >
+                  {n} {n === 1 ? 'marca del reloj' : 'marcas del reloj'} por
+                  revisar (su hora no salió de la base). Se revisan en Staff.
+                </p>
+              ) : null;
+            })()}
 
             {plantilla.activos.length === 0 && (
               <p className="text-ops-muted text-sm font-bold text-center py-8">
