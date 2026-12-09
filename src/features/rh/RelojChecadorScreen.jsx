@@ -135,7 +135,10 @@ export default function RelojChecadorScreen() {
         fecha_hora: fechaHora,
         restaurante_id: restauranteId,
       };
-      enqueueAction('asistencias', 'upsert', registro);
+      // `insert` y no `upsert` (H52): desde la 0.3.12 la base no deja cambiar
+      // una marca (sólo `ajustar_asistencia`), y un reintento de una marca que
+      // ya subió la cola lo da por bueno (esFilaYaExistente).
+      enqueueAction('asistencias', 'insert', registro);
       useAppStore.setState((prev) => ({
         asistencias: [registro, ...(prev.asistencias || [])],
       }));

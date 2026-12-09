@@ -10,7 +10,7 @@ import {
   TABLAS_SOLO_SE_AÑADEN,
 } from '../lib/Respaldo';
 import { respaldar, confirmarRespaldo, respaldoPendiente } from '../lib/Hub';
-import { horaBase, horaBaseMs } from '../lib/Reloj';
+import { horaBase, horaBaseMs, estadoDeHora } from '../lib/Reloj';
 
 // ── Respaldo en la caja (3.4 / 3.5) ─────────────────────────────────────────
 // Segunda copia de los cobros en el disco de la caja, para que las ventas de un
@@ -147,6 +147,10 @@ export const TABLAS_ID_CON_CARRIL = [
   // el teléfono se encontraría su propia reserva en rojo, como las ventas del
   // 17-ago.
   'folios_reservados',
+  // `asistencias` entró el 08-dic (H52). Su id ya llevaba carril
+  // (`SERIE_ASISTENCIA`), y desde la 0.3.12 sube con `insert`: la base no deja
+  // cambiar una marca, así que un reintento de una que ya subió es éxito.
+  'asistencias',
 ];
 
 /**
@@ -251,6 +255,18 @@ const esErrorPermanente = (error) => {
   return false;
 };
 
+// H52: las tablas con `hora_estado` (migración hora_de_la_base).
+export const TABLAS_CON_HORA = new Set([
+  'asistencias',
+  'turnos',
+  'ventas',
+  'comandas',
+  'movimientos',
+  'ordenes_compra',
+  'propinas_reparto',
+  'auditoria',
+]);
+
 export const useSyncStore = create((set, get) => ({
   isOffline: !navigator.onLine,
   isProcessingQueue: false,
@@ -301,6 +317,21 @@ export const useSyncStore = create((set, get) => ({
       ) {
         payload.restaurante_id = tenantId;
       }
+    }
+
+    // 1c. H52: en lo que cuenta dinero o tiempo, la fila dice si su hora salió
+    //     del reloj anclado a la base o del aparato sin verificar (D4). Se
+    //     estampa aquí, en el momento del hecho, y no al subir: lo que se hizo
+    //     sin red sube tarde y para entonces el reloj ya puede estar anclado.
+    if (
+      TABLAS_CON_HORA.has(tabla) &&
+      (metodo === 'insert' || metodo === 'upsert') &&
+      payload &&
+      typeof payload === 'object' &&
+      !Array.isArray(payload) &&
+      payload.hora_estado == null
+    ) {
+      payload.hora_estado = estadoDeHora();
     }
 
     const queueItem = {

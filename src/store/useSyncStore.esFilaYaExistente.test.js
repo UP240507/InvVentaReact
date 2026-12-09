@@ -28,6 +28,14 @@ describe('esFilaYaExistente', () => {
     ).toBe(true);
   });
 
+  // H52 (0.3.12): las marcas del reloj suben con insert y la base ya no deja
+  // cambiarlas; un reintento de una que ya subió es éxito.
+  it('lo mismo para las marcas del reloj', () => {
+    expect(
+      esFilaYaExistente({ tabla: 'asistencias', metodo: 'insert' }, dup),
+    ).toBe(true);
+  });
+
   it('lo mismo para comandas y movimientos', () => {
     expect(
       esFilaYaExistente({ tabla: 'comandas', metodo: 'insert' }, dup),
