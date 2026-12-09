@@ -13,6 +13,22 @@ export default defineConfig({
   clearScreen: false,
   server: { port: 5173, strictPort: true },
   envPrefix: ['VITE_', 'TAURI_ENV_'],
+  // H48 (05-dic, otra vez el 08-dic): `useAppStore`, `useSessionStore` y
+  // `useAuthStore` se importan entre sí, y según cómo el empaquetador parte
+  // los chunks, el de `useSessionStore` evalúa `create(...)` antes de que el
+  // chunk de entrada (donde caía zustand) termine de cargar: la app compilada
+  // arranca en blanco con «s is not a function». Cada import nuevo en un
+  // almacén podía dispararlo (lib/Reloj.js lo hizo). Con zustand en su propio
+  // chunk, que no importa nada de la app, ese ciclo ya no lo alcanza.
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [{ name: 'zustand', test: /node_modules[\\/]zustand/ }],
+        },
+      },
+    },
+  },
   plugins: [
     react(),
     ...(esTauri
