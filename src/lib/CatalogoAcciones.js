@@ -235,4 +235,12 @@ export const ACCIONES = {
   // `CIERRE_SESIONES` no va aquí: la escribe la base (el trigger del cierre,
   // migración `telefonos_fuera`), no la app, y este catálogo es de lo que la
   // app escribe.
+  // ── H52 (0.3.12) ──────────────────────────────────────────────────────────
+  // El reloj del aparato no cuadra con la base (D3). No se bloquea nada: la
+  // app ya usa la hora de la base. Queda el rastro, una vez por sesión.
+  HORA_DEL_APARATO_DISTINTA: { clase: 'operativa', audita: true },
+  // `AJUSTE_HORA_ASISTENCIA` y `HORA_IMPOSIBLE` no van, como
+  // `CIERRE_SESIONES`: las escribe la base (`ajustar_asistencia` y el trigger
+  // `sellar_hora`). El ajuste es administrativo de todos modos: la app pide
+  // PIN de gestión y motivo antes de llamar (MarcasPorRevisar.jsx).
 };
