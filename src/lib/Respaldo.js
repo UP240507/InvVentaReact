@@ -83,8 +83,12 @@ export const TABLAS_RESPALDADAS = [
  * Se arregla aquí y no dando UPDATE en la base: abrir UPDATE en esa tabla
  * dejaría reescribir reservas a cualquier sesión del restaurante, que es justo
  * lo que la tabla promete que no pasa.
+ *
+ * `auditoria` entra el 25-dic (H61): desde la 0.3.9 sólo tiene políticas de
+ * INSERT y SELECT, y «Recuperar ahora» chocaba igual que con los folios. Una
+ * línea de auditoría tampoco se reescribe: si ya estaba, es la misma.
  */
-export const TABLAS_SOLO_SE_AÑADEN = ['folios_reservados'];
+export const TABLAS_SOLO_SE_AÑADEN = ['folios_reservados', 'auditoria'];
 
 /**
  * RPCs que se respaldan, y **de dónde sale su clave**.

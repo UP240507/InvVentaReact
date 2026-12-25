@@ -56,8 +56,9 @@ vi.mock('../lib/Inventario', () => ({ construirDeltasStock: () => [] }));
 
 import { useSyncStore } from './useSyncStore';
 
-// Los permisos de `authenticated` medidos en la base.
-const SIN_UPDATE = new Set(['folios_reservados']);
+// Los permisos de `authenticated` medidos en la base. `auditoria` sólo tiene
+// INSERT y SELECT desde la 0.3.9 (medido en AZUL el 25-dic, H61).
+const SIN_UPDATE = new Set(['folios_reservados', 'auditoria']);
 
 const venta = { id: 'AZUL3N-V-000009', total: 120, restaurante_id: 'rest-1' };
 const reserva = {
@@ -121,5 +122,36 @@ describe('drenarRespaldo — H34', () => {
     const llamadaVenta = upsert.mock.calls.find(([t]) => t === 'ventas');
     expect(llamadaVenta[1]).toEqual(venta);
     expect(llamadaVenta[2]?.ignoreDuplicates).toBeFalsy();
+  });
+});
+
+// H61 (25-dic): en la caja, «No se pudo recuperar ninguna de las 2 (new row
+// violates row-level security policy (USING expression) for table
+// "auditoria")». Mismo caso que H34: la auditoría sólo se añade.
+describe('drenarRespaldo — H61', () => {
+  it('adopta las líneas de auditoría sin pedir permiso de UPDATE', async () => {
+    const linea = {
+      id: 'aud-1',
+      accion: 'COBRO_TICKET',
+      restaurante_id: 'rest-1',
+    };
+    respaldoPendiente.mockResolvedValue({
+      ok: true,
+      anotaciones: [
+        {
+          clave: 'auditoria::aud-1',
+          tarea: { tabla: 'auditoria', metodo: 'insert', data: linea },
+        },
+      ],
+    });
+
+    const r = await useSyncStore.getState().drenarRespaldo();
+
+    expect(r).toEqual({ subidas: 1, fallidas: 0, total: 1, errores: [] });
+    expect(upsert).toHaveBeenCalledWith('auditoria', linea, {
+      onConflict: 'id',
+      ignoreDuplicates: true,
+    });
+    expect(confirmarRespaldo).toHaveBeenCalledWith(['auditoria::aud-1']);
   });
 });
