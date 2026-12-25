@@ -84,6 +84,7 @@ import {
   repartirPorNota,
 } from '../../lib/Modificadores';
 import { sesionAutoriza } from '../../lib/Autorizacion';
+import { sumarAlCarrito, lineaAlPrecioDeHoy } from '../../lib/PrecioDeLinea';
 import {
   siguienteFolio,
   reservaDeFolio,
@@ -733,17 +734,9 @@ export default function PosScreen() {
         ? { insumos: expandirInsumosPaquete(producto, recetas) }
         : {}),
     };
-    setCarrito((prev) => {
-      const existe = prev.find((item) => item.id === productoSanitizado.id);
-      if (existe) {
-        return prev.map((item) =>
-          item.id === productoSanitizado.id
-            ? { ...item, cantidad: safeNumber(item.cantidad, 0) + 1 }
-            : item,
-        );
-      }
-      return [...prev, { ...productoSanitizado, cantidad: 1 }];
-    });
+    // Se suma a la línea de su mismo precio: si el dueño lo subió con la mesa
+    // abierta, lo pedido antes se queda como estaba (H57).
+    setCarrito((prev) => sumarAlCarrito(prev, productoSanitizado));
   };
 
   const confirmarElecciones = () => {
@@ -776,17 +769,7 @@ export default function PosScreen() {
       precio: getPrecio(paquete),
       cantidad_enviada: 0,
     };
-    setCarrito((prev) => {
-      const existe = prev.find((i) => i.id === lineId);
-      if (existe) {
-        return prev.map((i) =>
-          i.id === lineId
-            ? { ...i, cantidad: safeNumber(i.cantidad, 0) + 1 }
-            : i,
-        );
-      }
-      return [...prev, { ...item, cantidad: 1 }];
-    });
+    setCarrito((prev) => sumarAlCarrito(prev, item));
     setModalElecciones(null);
   };
 
@@ -916,7 +899,21 @@ export default function PosScreen() {
 
   const modificarCantidad = (id, delta) => {
     if (bloqueadoPorCuenta()) return;
-    if (rechazarSiFacturada(carrito.find((i) => i.id === id))) return;
+    const linea = carrito.find((i) => i.id === id);
+    if (rechazarSiFacturada(linea)) return;
+    // El "+" sobre una línea con el precio de antes abre otra al de hoy.
+    const alDeHoy =
+      delta > 0 && linea
+        ? lineaAlPrecioDeHoy(linea, { recetas, modificadores })
+        : null;
+    if (alDeHoy) {
+      setCarrito((prev) => sumarAlCarrito(prev, alDeHoy));
+      showToast(
+        `${linea.nombre} cambió de precio: se agregó aparte, a ${formatoDinero(alDeHoy.precio)}.`,
+        'info',
+      );
+      return;
+    }
     setCarrito((prev) =>
       prev.map((item) => {
         if (item.id === id) {

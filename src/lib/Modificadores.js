@@ -29,6 +29,8 @@
  * función para el modelo.
  */
 
+import { destinoDeLinea } from './IdDeLinea';
+
 /** Una selección siempre es `{ [grupoId]: [opcionId, ...] }`. */
 const vacia = Object.freeze({});
 
@@ -487,9 +489,12 @@ export function repartirPorNota(carrito = [], { lineaId, lineId, base } = {}) {
 
   // Confirmar sin cambiar nada da `lineId === lineaId`: partir y volver a
   // juntar, y el carrito queda igual que estaba.
-  if (resto.some((i) => i.id === lineId)) {
+  // Se junta sólo con la de su mismo precio (H57): si subió con la mesa
+  // abierta, la unidad nueva abre su propia línea.
+  const destino = destinoDeLinea(resto, { ...base, id: lineId });
+  if (destino.existe) {
     return resto.map((i) =>
-      i.id === lineId
+      i.id === destino.id
         ? { ...i, cantidad: numero(i.cantidad, 0) + traslado }
         : i,
     );
@@ -499,6 +504,7 @@ export function repartirPorNota(carrito = [], { lineaId, lineId, base } = {}) {
     ...resto,
     {
       ...base,
+      id: destino.id,
       cantidad: traslado,
       // Cero, y no lo que llevara la anterior: aquí sólo se han movido
       // unidades que NO han salido. Heredar el contador dejaría unidades
