@@ -184,8 +184,7 @@ export const ACCIONES = {
     clase: 'administrativa',
     autoriza: 'ruta:recetas',
     audita: false,
-    deuda:
-      'Crear, editar precio, desactivar o borrar una receta no deja rastro.',
+    deuda: 'El alta y los cambios de ingredientes no dejan rastro.',
   },
   NOMINA_GUARDADA: {
     clase: 'administrativa',
@@ -243,4 +242,7 @@ export const ACCIONES = {
   // `CIERRE_SESIONES`: las escribe la base (`ajustar_asistencia` y el trigger
   // `sellar_hora`). El ajuste es administrativo de todos modos: la app pide
   // PIN de gestión y motivo antes de llamar (MarcasPorRevisar.jsx).
+  // Tampoco `CAMBIO_PRECIO`, `RECETA_ARCHIVADA` ni `RECETA_BORRADA` (0.3.14):
+  // las escribe el trigger `rastro_de_carta`, y la RLS pide la ruta `recetas`
+  // o `modificadores` para el cambio.
 };
