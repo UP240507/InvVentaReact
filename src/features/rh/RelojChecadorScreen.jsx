@@ -9,7 +9,6 @@ import DesbloqueoCaja from './DesbloqueoCaja';
 import {
   getRolEfectivo,
   getCapacidades,
-  capacidadesOperativas,
   tieneFlag,
 } from '../../lib/Permisos';
 import { useAuthStore } from '../auth/useAuthStore'; // FIX 3: sesión raíz (tenant)
@@ -21,13 +20,12 @@ import {
   AlertTriangle,
   LogIn,
   LogOut,
-  ShieldOff,
   ShieldCheck,
   ChevronLeft,
   Users,
 } from 'lucide-react';
 import {
-  entradaActiva,
+  estaDentro,
   horasDesde,
   plantillaActiva,
   cierreSugerido,
@@ -560,7 +558,12 @@ export default function RelojChecadorScreen() {
       // hace `lib/Nominas.diasTrabajados`.
       // La regla vive en `lib/Asistencias.js`, con 15 aserciones que fijan el
       // caso del turno de noche en las dos direcciones. Aquí solo se consulta.
-      const turnoActivoEmpleado = entradaActiva(asistencias, empleado.id);
+      //
+      // Desde la 0.3.13 (H54) la pregunta es `estaDentro` y no `entradaActiva`:
+      // la misma regla que la pared. Con el filtro por día, quien entró a las
+      // 22:00 y vuelve con su PIN a la 1:00 dejaba una segunda entrada, y la
+      // pared lo habría dado por fuera a mitad del turno de noche.
+      const turnoActivoEmpleado = estaDentro(asistencias, empleado.id);
 
       // Última red para el tenant: empleado → configuración → sesión raíz.
       // asistencias quedó en RLS estricto (post-migración 022); un null se rechaza.
@@ -576,21 +579,14 @@ export default function RelojChecadorScreen() {
         const porPinOperativo = persona?.tipo === 'operativo';
         const rolSistema = getRolEfectivo(empleado);
         const capRol = capDeRol(rolSistema);
-        const capEntrada = porPinOperativo
-          ? capacidadesOperativas(capRol)
-          : capRol;
-        const rolNecesitaTurno = !tieneFlag(capEntrada, 'exento_turno');
 
-        if (rolNecesitaTurno && !turnoAbierto) {
-          mostrarFeedback(
-            'sin_turno',
-            'El turno de caja aún no ha sido abierto.',
-            empleado.nombre,
-            rolSistema,
-          );
-          setPin('');
-          return;
-        }
+        // ── EL RELOJ MARCA AUNQUE NO HAYA TURNO (H54, D1) ───────────────────
+        // Hasta la 0.3.12, sin caja abierta el reloj contestaba "Avisa al
+        // gerente" y no escribía nada, también al cajero, que es quien abre.
+        // La asistencia empezaba cuando empezaba la caja, no cuando llegaba la
+        // persona. Ahora se marca siempre y la ruta la decide la sesión: quien
+        // puede abrir caja la abre en /espera; el resto espera ahí, con su
+        // entrada ya escrita.
 
         // ── QUIEN YA TENÍA ENTRADA VUELVE A ENTRAR, SIN OTRA MARCA ──────────
         // Antes esto era un error («Ya tienes entrada registrada») y no abría
@@ -717,7 +713,6 @@ export default function RelojChecadorScreen() {
       asistencias,
       turnos,
       empleadoActivo,
-      turnoAbierto,
       configuracion,
       enqueueAction,
       abrirSesionEmpleado,
@@ -906,23 +901,6 @@ export default function RelojChecadorScreen() {
                   </p>
                 </>
               )}
-              {feedback.tipo === 'sin_turno' && (
-                <>
-                  <div className="w-24 h-24 bg-ops-warn/15 rounded-full flex items-center justify-center mb-5">
-                    <ShieldOff className="w-12 h-12 text-ops-warn" />
-                  </div>
-                  <p className="text-[10px] font-black text-ops-muted uppercase tracking-widest mb-1">
-                    Hola,
-                  </p>
-                  <h2 className="text-3xl font-black font-syne text-ops-ink mb-3">
-                    {feedback.usuario}
-                  </h2>
-                  <p className="text-ops-warn font-bold">{feedback.mensaje}</p>
-                  <p className="text-ops-muted text-sm font-bold mt-2">
-                    Avisa al gerente para abrir el turno.
-                  </p>
-                </>
-              )}
             </div>
           )}
 
@@ -935,10 +913,24 @@ export default function RelojChecadorScreen() {
                 <p className="text-sm font-black text-ops-info">
                   Hola, {empleadoActivo.nombre?.split(' ')[0]} 👋
                 </p>
-                <p className="text-[11px] font-bold text-ops-muted mt-0.5">
-                  Registra tu <span className="font-black">Entrada</span> con tu
-                  PIN para comenzar el día.
-                </p>
+                {/* Quien llega rebotado por la pared (H54) o desde "Marcar mi
+                    salida" de la espera ya sabe a qué viene: se le dice. */}
+                {searchParams.get('marca') === 'salida' ? (
+                  <p className="text-[11px] font-bold text-ops-muted mt-0.5">
+                    Marca tu <span className="font-black">Salida</span> con tu
+                    PIN.
+                  </p>
+                ) : searchParams.get('falta') === 'entrada' ? (
+                  <p className="text-[11px] font-bold text-ops-muted mt-0.5">
+                    Primero marca tu <span className="font-black">Entrada</span>{' '}
+                    con tu PIN.
+                  </p>
+                ) : (
+                  <p className="text-[11px] font-bold text-ops-muted mt-0.5">
+                    Registra tu <span className="font-black">Entrada</span> con
+                    tu PIN para comenzar el día.
+                  </p>
+                )}
               </div>
             )}
             <div className="flex justify-center gap-2.5">
