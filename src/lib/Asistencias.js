@@ -256,3 +256,23 @@ export function plantillaActiva(
     olvidados: olvidados.sort(porAntiguedad),
   };
 }
+
+/**
+ * La entrada con la que la persona está dentro ahora, o `null` (H54).
+ *
+ * Es la regla de la pared y del reloj: lo último que marcó fue una entrada y no
+ * han pasado más de `HORAS_PARA_OLVIDO` horas. No mira el día, a diferencia de
+ * `entradaActiva`: la pared con el filtro por día sacaría a las 0:05 al cajero
+ * del turno de noche, a mitad del servicio. Las 18 h son el mismo corte que usa
+ * `plantillaActiva` para separar a quien trabaja de quien olvidó marcar: pasado
+ * ese corte, la persona tiene que volver a marcar.
+ */
+export function estaDentro(
+  asistencias,
+  empleadoId,
+  { ahora = horaBase(), horasParaOlvido = HORAS_PARA_OLVIDO } = {},
+) {
+  const ultimo = ultimoRegistro(asistencias, empleadoId);
+  if (ultimo?.tipo !== 'entrada') return null;
+  return horasDesde(ultimo, ahora) > horasParaOlvido ? null : ultimo;
+}
