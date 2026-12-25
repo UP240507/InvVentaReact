@@ -375,3 +375,59 @@ export function cambiarCantidad(insumos = [], productoId, valor) {
       : i,
   );
 }
+
+/**
+ * La fila de `recetas` que sale del formulario: sólo columnas vivas.
+ *
+ * Un paquete guarda sus insumos vacíos: se expanden al vuelo en el POS desde
+ * las recetas que lo componen, nunca copiados aquí.
+ *
+ * Vive fuera de la pantalla porque la usan los dos lados de la comparación:
+ * lo que se va a guardar y cómo estaba la receta al abrirla (0.3.14).
+ */
+export function filaDeReceta(form, { id, categoria, costo } = {}) {
+  return {
+    id,
+    nombre: String(form.nombre ?? '').trim(),
+    codigo_pos: (form.codigo_pos || '').toUpperCase(),
+    categoria,
+    precio_venta: Number(form.precio_venta) || 0,
+    costo,
+    insumos: form.es_paquete
+      ? []
+      : (form.insumos || []).map((i) => ({
+          productoId: Number(i.productoId ?? i.id_producto),
+          cantidad: Number(i.cantidad) || 0,
+          merma: Number(i.merma) || 0,
+        })),
+    componentes: form.es_paquete
+      ? (form.componentes || []).map((c) =>
+          Array.isArray(c?.opciones) && c.opciones.length > 0
+            ? {
+                grupo: c.grupo || 'Elección',
+                cantidad: Number(c.cantidad) || 1,
+                opciones: c.opciones.map((o) => ({
+                  recetaId: Number(o.recetaId),
+                  nombre: o.nombre || '',
+                })),
+              }
+            : {
+                recetaId: Number(c.recetaId),
+                cantidad: Number(c.cantidad) || 1,
+                nombre: c.nombre || '',
+              },
+        )
+      : null,
+    grupos_modificadores: form.grupos_modificadores || [],
+    // Carta de la tarde (09-oct). Vacío = lo mismo todo el día. Una receta que
+    // sólo se vende en la mañana no tiene precio de tarde que guardar.
+    franja_carta: form.franja_carta || null,
+    precio_vespertino:
+      form.franja_carta === 'matutino' ||
+      form.precio_vespertino === '' ||
+      form.precio_vespertino == null
+        ? null
+        : Number(form.precio_vespertino),
+    activo: true,
+  };
+}

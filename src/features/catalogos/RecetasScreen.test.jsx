@@ -59,6 +59,17 @@ const COMPLETA = {
   activo: true,
 };
 
+/**
+ * La receta como queda en la base tras lo encolado. Al editar sólo viajan los
+ * campos que cambiaron (0.3.14); al crear, la fila entera.
+ */
+const comoQueda = () => {
+  const [, metodo, data] = h.enqueued.find((a) => a[0] === 'recetas') || [];
+  if (metodo !== 'patch') return data;
+  const antes = h.app.recetas.find((r) => r.id === data.filtro.id);
+  return { ...antes, ...data.campos };
+};
+
 const montar = (
   recetas = [PLANTILLA, COMPLETA],
   configuracion = { categorias: [] },
@@ -129,7 +140,7 @@ describe('RecetasScreen · recetas plantilla', () => {
     await user.click(
       screen.getByRole('button', { name: /Guardar|Actualizar/i }),
     );
-    const guardada = h.enqueued.find((a) => a[0] === 'recetas')?.[2];
+    const guardada = comoQueda();
     expect(guardada.insumos).toEqual([
       { productoId: 11, cantidad: 100, merma: 0 },
       { productoId: 12, cantidad: 18, merma: 0 },
@@ -172,6 +183,7 @@ describe('RecetasScreen · carta de la mañana y de la tarde', () => {
     nombre: 'Agua de fruta',
     categoria: 'Bebidas',
     precio_venta: 34,
+    franja_carta: null,
   };
   const montarCon = (configuracion, recetas = [AGUA]) =>
     montar(recetas, { categorias: [], ...configuracion });
@@ -180,7 +192,7 @@ describe('RecetasScreen · carta de la mañana y de la tarde', () => {
     await user.click(
       screen.getByRole('button', { name: /Guardar|Actualizar/i }),
     );
-    return h.enqueued.find((a) => a[0] === 'recetas')?.[2];
+    return comoQueda();
   };
 
   it('con franjas: se captura el precio de la tarde y se guarda', async () => {
@@ -237,5 +249,90 @@ describe('RecetasScreen · carta de la mañana y de la tarde', () => {
     await user.clear(await screen.findByLabelText('Precio en la tarde'));
     const r = await guardar(user);
     expect(r.precio_vespertino).toBeNull();
+  });
+});
+
+// ── EDITAR NO PISA EL PRECIO (0.3.14, H56) ──────────────────────────────────
+// Guardar subía la fila entera: corregir un insumo en un aparato atrasado
+// regresaba el precio anterior sin que nadie lo tocara.
+describe('RecetasScreen · al editar sólo sube lo que cambió', () => {
+  const guardar = (user) =>
+    user.click(screen.getByRole('button', { name: /Guardar|Actualizar/i }));
+  // Como llega de la base: las llaves del insumo en otro orden, el costo ya
+  // calculado y columnas que el formulario no enseña.
+  const DE_LA_BASE = {
+    ...COMPLETA,
+    codigo_pos: 'B-01',
+    costo: 7.2,
+    insumos: [{ merma: 0, cantidad: 18, productoId: 12 }],
+    componentes: null,
+    franja_carta: null,
+    precio_vespertino: 45,
+    restaurante_id: 'rid-test-123',
+  };
+
+  it('cambiar la cantidad de un insumo no manda el precio', async () => {
+    const user = userEvent.setup();
+    montar([DE_LA_BASE]);
+    fireEvent.doubleClick(screen.getByText('Americano'));
+    await user.click(
+      await screen.findByRole('button', { name: /Explosión de Insumos/i }),
+    );
+    const cafe = screen.getByLabelText(/Cantidad de Café en grano en g/);
+    await user.clear(cafe);
+    await user.type(cafe, '20');
+    await guardar(user);
+
+    expect(h.enqueued).toEqual([
+      [
+        'recetas',
+        'patch',
+        {
+          filtro: { id: 502 },
+          campos: {
+            costo: 8,
+            insumos: [{ productoId: 12, cantidad: 20, merma: 0 }],
+          },
+        },
+      ],
+    ]);
+  });
+
+  it('si el precio cambió con el formulario abierto, se respeta el nuevo', async () => {
+    const user = userEvent.setup();
+    montar([DE_LA_BASE]);
+    fireEvent.doubleClick(screen.getByText('Americano'));
+    const nombre = await screen.findByDisplayValue('Americano');
+    h.app.recetas = [{ ...DE_LA_BASE, precio_venta: 48 }];
+    await user.type(nombre, ' doble');
+    await guardar(user);
+
+    expect(h.enqueued[0][2].campos).toEqual({ nombre: 'Americano doble' });
+    expect(h.app.upsertReceta).toHaveBeenCalledWith(
+      expect.objectContaining({ nombre: 'Americano doble', precio_venta: 48 }),
+    );
+  });
+
+  it('abrir y guardar sin tocar nada no escribe nada', async () => {
+    const user = userEvent.setup();
+    montar([DE_LA_BASE]);
+    fireEvent.doubleClick(screen.getByText('Americano'));
+    await screen.findByDisplayValue('Americano');
+    await guardar(user);
+    // El aviso prueba que el formulario sí se envió.
+    expect(h.avisos).toEqual(['Receta actualizada']);
+    expect(h.enqueued).toEqual([]);
+  });
+
+  it('editar una archivada la devuelve al menú, como antes', async () => {
+    const user = userEvent.setup();
+    montar([{ ...DE_LA_BASE, activo: false }], {
+      categorias: ['Café caliente'],
+    });
+    await user.click(screen.getByRole('tab', { name: 'Inactivos' }));
+    fireEvent.doubleClick(screen.getByText('Americano'));
+    await screen.findByDisplayValue('Americano');
+    await guardar(user);
+    expect(h.enqueued[0][2].campos).toEqual({ activo: true });
   });
 });

@@ -16,6 +16,7 @@ import {
 import { useSyncStore } from '../../store/useSyncStore';
 import {
   copiaDeReceta,
+  filaDeReceta,
   filtrarInsumos,
   moverSeleccion,
   recetaConMismoCodigo,
@@ -46,6 +47,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { formatoDinero } from '../../lib/Dinero';
+import { camposQueCambiaron } from '../../lib/Payload';
 import { horaBaseMs } from '../../lib/Reloj';
 
 export default function RecetasScreen() {
@@ -64,6 +66,8 @@ export default function RecetasScreen() {
   // El de eliminar es destructivo y permanente: Escape CANCELA.
   useCierreConEscape(() => setRecetaAEliminar(null), !!recetaAEliminar);
   const [editId, setEditId] = useState(null);
+  // Cómo estaba la receta al abrirla, para subir sólo lo que cambie.
+  const [original, setOriginal] = useState(null);
   const [modalTab, setModalTab] = useState('general');
 
   const [form, setForm] = useState({
@@ -226,7 +230,7 @@ export default function RecetasScreen() {
             nombre: c.nombre || '',
           },
     );
-    setForm({
+    const inicial = {
       ...item,
       precio_venta: item.precio_venta || '',
       insumos: insumosNorm,
@@ -235,6 +239,17 @@ export default function RecetasScreen() {
       componentes: componentesNorm,
       precio_vespertino: item.precio_vespertino ?? '',
       franja_carta: item.franja_carta || '',
+    };
+    setForm(inicial);
+    // La foto pasa por la misma función que lo que se guarda: si no, un
+    // insumo con las llaves en otro orden contaría como cambiado.
+    setOriginal({
+      ...filaDeReceta(inicial, {
+        id: item.id,
+        categoria: item.categoria,
+        costo: item.costo,
+      }),
+      activo: item.activo !== false,
     });
     setEditId(item.id);
     setModalTab('general');
@@ -374,6 +389,23 @@ export default function RecetasScreen() {
     });
   };
 
+  // ── AL EDITAR SÓLO SUBE LO QUE CAMBIÓ (0.3.14, H56) ──────────────────────
+  // Subir la fila entera regresaba el precio anterior desde un aparato
+  // atrasado: alguien corregía un insumo y, sin tocarlo, devolvía el agua a
+  // $34. Se compara contra cómo estaba al ABRIR el formulario y no contra el
+  // catálogo de ahora: si el precio cambió mientras estaba abierto, compararlo
+  // con el nuevo haría pasar el viejo por un cambio de quien edita.
+  const guardarCambios = (antes, despues) => {
+    const campos = camposQueCambiaron(antes, despues);
+    if (Object.keys(campos).length === 0) return;
+    const { id } = despues;
+    enqueueAction('recetas', 'patch', { filtro: { id }, campos });
+    const actual = (useAppStore.getState().recetas || []).find(
+      (r) => String(r.id) === String(id),
+    );
+    useAppStore.getState().upsertReceta({ ...actual, ...campos, id });
+  };
+
   const guardar = (e) => {
     e.preventDefault();
     if (!form.nombre.trim())
@@ -406,70 +438,28 @@ export default function RecetasScreen() {
 
     const categoriaFinal =
       form.categoria === '__nueva__' ? inputNuevaCat.trim() : form.categoria;
-    // Payload CANÓNICO: solo columnas vivas de 'recetas' (precio_venta, costo,
-    // insumos, componentes). PAQUETE: insumos vacíos — se expanden AL VUELO en
-    // el POS desde las recetas componentes vivas (nunca desnormalizados).
-    const payload = {
+    const payload = filaDeReceta(form, {
       id: editId || horaBaseMs(),
-      nombre: form.nombre.trim(),
-      codigo_pos: (form.codigo_pos || '').toUpperCase(),
       categoria: categoriaFinal,
-      precio_venta: Number(form.precio_venta) || 0,
       costo: Number(costoActual.toFixed(2)),
-      insumos: form.es_paquete
-        ? []
-        : (form.insumos || []).map((i) => ({
-            productoId: Number(i.productoId ?? i.id_producto),
-            cantidad: Number(i.cantidad) || 0,
-            merma: Number(i.merma) || 0,
-          })),
-      componentes: form.es_paquete
-        ? (form.componentes || []).map((c) =>
-            Array.isArray(c?.opciones) && c.opciones.length > 0
-              ? {
-                  grupo: c.grupo || 'Elección',
-                  cantidad: Number(c.cantidad) || 1,
-                  opciones: c.opciones.map((o) => ({
-                    recetaId: Number(o.recetaId),
-                    nombre: o.nombre || '',
-                  })),
-                }
-              : {
-                  recetaId: Number(c.recetaId),
-                  cantidad: Number(c.cantidad) || 1,
-                  nombre: c.nombre || '',
-                },
-          )
-        : null,
-      grupos_modificadores: form.grupos_modificadores || [],
-      // Carta de la tarde (09-oct). Vacío = lo mismo todo el día. Una receta
-      // que sólo se vende en la mañana no tiene precio de tarde que guardar.
-      franja_carta: form.franja_carta || null,
-      precio_vespertino:
-        form.franja_carta === 'matutino' ||
-        form.precio_vespertino === '' ||
-        form.precio_vespertino == null
-          ? null
-          : Number(form.precio_vespertino),
-      activo: true,
-    };
-    enqueueAction('recetas', 'upsert', payload);
-    useAppStore.getState().upsertReceta(payload);
+    });
+    if (editId) {
+      guardarCambios(original, payload);
+    } else {
+      enqueueAction('recetas', 'upsert', payload);
+      useAppStore.getState().upsertReceta(payload);
+    }
     cerrarModal();
     showToast(editId ? 'Receta actualizada' : 'Platillo guardado', 'success');
   };
 
   const desactivarReceta = (r) => {
-    const payload = { ...r, activo: false };
-    enqueueAction('recetas', 'upsert', payload);
-    useAppStore.getState().upsertReceta(payload);
+    guardarCambios(r, { ...r, activo: false });
     showToast(`${r.nombre} ha sido ocultado del menú.`, 'info');
   };
 
   const reactivarReceta = (r) => {
-    const payload = { ...r, activo: true };
-    enqueueAction('recetas', 'upsert', payload);
-    useAppStore.getState().upsertReceta(payload);
+    guardarCambios(r, { ...r, activo: true });
     showToast(`${r.nombre} reactivado exitosamente.`, 'success');
   };
 
