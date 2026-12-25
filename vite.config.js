@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { llaveDeLaApp } from './scripts/llave-de-la-app.mjs';
 
 // (Tauri) Dentro del contenedor Tauri el service worker/PWA se DESACTIVA:
 // el SW compite con el protocolo local del WebView y no aporta nada ahí
@@ -31,6 +32,8 @@ export default defineConfig({
   },
   plugins: [
     react(),
+    // 0.3.15: no sale un compilado con la llave vieja de Supabase.
+    llaveDeLaApp(),
     ...(esTauri
       ? []
       : [
