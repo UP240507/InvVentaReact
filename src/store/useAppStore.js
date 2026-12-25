@@ -52,6 +52,15 @@ function soltarReloj(id) {
   relojesAvisos.delete(id);
 }
 
+// ── EL CATÁLOGO QUE CAMBIÓ EN OTRO APARATO (H57) ─────────────────────────────
+// Una subida de precios avisa una vez por receta: noventa avisos seguidos. Se
+// espera a que se junten y se lee el catálogo una sola vez.
+const ESPERA_CATALOGO_MS = 500;
+// Con cambios propios en la cola, leer la base regresaría a la vista lo que
+// este aparato acaba de corregir. Se vuelve a intentar cuando ya subieron.
+const REINTENTO_CATALOGO_MS = 3_000;
+let relojCatalogo = null;
+
 export const useAppStore = create((set, get) => ({
   // ─── 1. ESTADO GLOBAL (RAM) ──────────────────────────────────────────────
   isLoading: false,
@@ -512,6 +521,68 @@ export const useAppStore = create((set, get) => ({
     }
   },
 
+  // ─── 2b. EL CATÁLOGO, AL DÍA (H57) ──────────────────────────────────────
+  // Hasta la 0.3.15 las recetas sólo se leían al arrancar: tras una subida de
+  // precios, los demás aparatos seguían cobrando el de antes hasta recargar.
+  programarCatalogo: (espera = ESPERA_CATALOGO_MS) => {
+    clearTimeout(relojCatalogo);
+    relojCatalogo = setTimeout(() => get().refrescarCatalogo(), espera);
+  },
+
+  /** Lee recetas y modificadores completos. Devuelve si quedó al día. */
+  refrescarCatalogo: async () => {
+    clearTimeout(relojCatalogo);
+    const restauranteId = useAuthStore.getState().restauranteId;
+    if (!restauranteId || !navigator.onLine) return false;
+    try {
+      const propios = () =>
+        localDB.sync_queue
+          .where('tabla')
+          .anyOf('recetas', 'modificadores')
+          .count();
+      if ((await propios()) > 0) {
+        get().programarCatalogo(REINTENTO_CATALOGO_MS);
+        return false;
+      }
+      const [rec, mod] = await Promise.all([
+        supabase
+          .from('recetas')
+          .select('*')
+          .eq('restaurante_id', restauranteId),
+        supabase
+          .from('modificadores')
+          .select('*')
+          .eq('restaurante_id', restauranteId),
+      ]);
+      if (rec.error || mod.error) return false;
+      // Una sesión que ya cayó no da error: la RLS contesta una lista vacía.
+      // Con eso la caja se quedaría sin menú.
+      if (!rec.data?.length && (get().recetas || []).length > 0) return false;
+      // Mientras se leía, alguien guardó aquí: lo leído ya es viejo.
+      if ((await propios()) > 0) {
+        get().programarCatalogo(REINTENTO_CATALOGO_MS);
+        return false;
+      }
+      set({ recetas: rec.data || [], modificadores: mod.data || [] });
+      await localDB.transaction(
+        'rw',
+        localDB.recetas,
+        localDB.modificadores,
+        async () => {
+          // Se vacía antes: lo borrado en otro aparato también se va de aquí.
+          await localDB.recetas.clear();
+          await localDB.recetas.bulkPut(rec.data || []);
+          await localDB.modificadores.clear();
+          await localDB.modificadores.bulkPut(mod.data || []);
+        },
+      );
+      return true;
+    } catch (e) {
+      console.warn('⚠️ [Store] No se pudo leer el catálogo:', e?.message);
+      return false;
+    }
+  },
+
   // ─── 3. MOTOR KDS (REALTIME GLOBAL) ──────────────────────────────────────
   // Se monta UNA vez desde fetchInitialData (arranque de cualquier sesión
   // autenticada, con o sin sidebar). Así Espera, Mesas, KDS y POS reciben
@@ -551,6 +622,7 @@ export const useAppStore = create((set, get) => ({
     }
 
     console.log('📡 [KDS] Túnel WebSocket abierto (global)...');
+    let canalYaUnido = false;
     const suscripcion = supabase
       .channel('kds-channel')
       .on(
@@ -768,7 +840,25 @@ export const useAppStore = create((set, get) => ({
           });
         },
       )
-      .subscribe();
+      // El aviso sólo sirve de señal: se relee el catálogo completo.
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'recetas' },
+        () => get().programarCatalogo(),
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'modificadores' },
+        () => get().programarCatalogo(),
+      )
+      .subscribe((estado) => {
+        // Lo que cambió con el canal caído no se repite al volver (H49): cada
+        // reconexión relee el catálogo. La primera no: lo acaba de leer la
+        // carga inicial.
+        if (estado !== 'SUBSCRIBED') return;
+        if (canalYaUnido) get().programarCatalogo();
+        canalYaUnido = true;
+      });
 
     set({ _kdsChannel: suscripcion, _kdsIniciando: false });
 
@@ -797,6 +887,7 @@ export const useAppStore = create((set, get) => ({
   },
 
   detenerSuscripcionKDS: () => {
+    clearTimeout(relojCatalogo);
     const ch = get()._kdsChannel;
     if (ch) {
       try {

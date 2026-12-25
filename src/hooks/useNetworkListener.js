@@ -27,7 +27,10 @@ export function useNetworkListener() {
       // (evita duplicados y no depende de navigator.onLine).
       clearTimer();
       timerRef.current = setTimeout(() => {
-        if (navigator.onLine) processQueue();
+        if (!navigator.onLine) return;
+        processQueue();
+        // Los precios pudieron cambiar mientras no había red (H57).
+        useAppStore.getState().programarCatalogo?.();
       }, RECONNECT_DELAY_MS);
     };
 
