@@ -1,6 +1,6 @@
 [package]
 name = "invventa"
-version = "0.3.14"
+version = "0.3.15"
 description = "InvVenta — ERP/POS gastronómico offline-first"
 authors = ["Christo"]
 edition = "2021"
