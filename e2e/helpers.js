@@ -93,15 +93,48 @@ export async function loginEmpleado(page, pin, { emparejado = true } = {}) {
     timeout: 20_000,
   });
 
-  // Checador: NO registramos Entrada real (escribiría checadas en el tenant y
-  // activaría el candado de jornada). Con empleadoActivo el escape "Ya registré
-  // mi entrada — continuar" siempre está visible y navega a la ruta por rol.
+  // Checador: desde la 0.3.13 (H54) se registra la Entrada de verdad. Antes se
+  // usaba el escape "Ya registré mi entrada" para no escribir checadas, pero
+  // con la pared quien no está dentro no pasa del reloj, y el escape ya no le
+  // sale. Quien ya estaba dentro (un flujo anterior) no deja otra marca: el
+  // reloj le dice "Tu entrada sigue" y lo deja pasar igual.
   if (/\/checador/.test(page.url())) {
-    await page.getByRole('button', { name: /ya registré mi entrada/i }).click();
-    await page.waitForURL(/\/(espera|mesas|kds|pos|dashboard)/, {
-      timeout: 20_000,
-    });
+    await marcarEntrada(page, pin);
   }
+}
+
+/**
+ * Marca la entrada en el reloj con el teclado y espera a salir de él.
+ *
+ * Se reintenta: recién entrado por login-pin la app todavía puede recargarse
+ * (setSession + assign) y llevarse a medias los dígitos tecleados. Si el reloj
+ * contesta otra cosa (PIN frenado, sin sesión), el mensaje va en el error.
+ */
+export async function marcarEntrada(page, pin) {
+  const fuera = /\/(espera|mesas|kds|pos|dashboard)/;
+  let aviso = '';
+  for (let intento = 0; intento < 3; intento++) {
+    await page.getByRole('button', { name: '1', exact: true }).waitFor();
+    await page.waitForTimeout(500);
+    for (const d of pin) {
+      await page.getByRole('button', { name: d, exact: true }).click();
+    }
+    await page.getByRole('button', { name: /registrar\s*entrada/i }).click();
+    // El aviso del reloj dura 2.5 s: se lee antes de que se vaya.
+    await page.waitForTimeout(1_000);
+    aviso = await page
+      .locator('h2 ~ p')
+      .allInnerTexts()
+      .then((t) => t.join(' | '))
+      .catch(() => '');
+    try {
+      await page.waitForURL(fuera, { timeout: 8_000 });
+      return;
+    } catch {
+      if (fuera.test(page.url())) return;
+    }
+  }
+  throw new Error(`El reloj no dejó pasar con el PIN. Decía: ${aviso}`);
 }
 
 // (04-dic, H33) Aquí vivían `abrirTurnoDesdeEspera`, `cerrarTurnoSiAbierto` y

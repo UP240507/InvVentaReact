@@ -90,13 +90,15 @@ test('el cajero que checa en la caja del dueño ve sólo lo suyo', async ({
     await caja.page.waitForURL(/\/dashboard/, { timeout: 10_000 });
     await expect(menu.getByRole('link', { name: /Staff/ })).toBeVisible();
 
-    // El cajero se va de verdad: su salida, para que el día quede cerrado y
-    // la prueba se pueda repetir sobre la misma base.
-    await checarSalida(caja.page, PIN.cajero);
-    await expect(caja.page.getByText(/Salida registrada/)).toBeVisible();
-
+    // El cajero cierra la caja y se va de verdad: su salida, para que el día
+    // quede cerrado y la prueba se pueda repetir sobre la misma base. En ese
+    // orden: desde la 0.3.13 (H54) quien ya marcó su salida no opera, y la
+    // caja no se cierra sin operar.
     await telefono.page.goto('/');
     await cerrarCaja(telefono.page);
+
+    await checarSalida(caja.page, PIN.cajero);
+    await expect(caja.page.getByText(/Salida registrada/)).toBeVisible();
   } finally {
     await soltar(caja, telefono);
   }

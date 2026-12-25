@@ -10,7 +10,11 @@
 // `playwright.local.config.ts`, que se niega a correr si la URL no es local.
 import { expect } from '@playwright/test';
 import fs from 'node:fs';
-import { fingirTelefonoEmparejado, loginEmpleado } from '../helpers.js';
+import {
+  fingirTelefonoEmparejado,
+  loginEmpleado,
+  marcarEntrada,
+} from '../helpers.js';
 
 // Las credenciales salen de `.env.e2e`, que escribe `npm run base:local` con
 // los PIN inventados del local de prueba. No hay valor por defecto: ver la
@@ -68,6 +72,20 @@ export async function abrirComo(browser, rol) {
   const ctx = await browser.newContext({ storageState: SESION[rol] });
   await fingirTelefonoEmparejado(ctx);
   const page = await ctx.newPage();
+  // La sesión del PIN caduca con el turno en que se abrió (0.3.6). Hasta la
+  // 0.3.12 los flujos entraban por el escape del reloj sin marcar, y esa
+  // sesión no caducaba nunca. Desde la 0.3.13 (H54) se marca de verdad: tras
+  // un cierre el teléfono queda en el reloj, como en el local, y hay que
+  // poner el PIN otra vez.
+  // Se espera a lo que se VE y no a la URL: al entrar la app pasa un instante
+  // por la ruta del rol (y pinta su pantalla) antes de que la guarda de la
+  // sesión la mande al reloj. Cada rol aterriza en otra pantalla (el KDS no
+  // tiene barra lateral), así que se deja asentar y se mira si quedó el reloj.
+  await page.goto('/');
+  const reloj = page.getByText(/ingresa tu pin personal/i);
+  await page.waitForLoadState('load');
+  await page.waitForTimeout(2_500);
+  if (await reloj.isVisible()) await marcarEntrada(page, PIN[rol]);
   return { ctx, page };
 }
 
@@ -182,11 +200,14 @@ export async function cerrarCaja(page, { pin = PIN.gerente } = {}) {
   await modal.getByLabel('PIN de quien autoriza el arqueo').fill(pin);
   await modal.getByRole('button', { name: /confirmar cierre/i }).click();
   // La caja del dueño queda lista para abrir otra vez; el aparato de un
-  // empleado sube lo suyo y sale solo al PIN (H32). Cualquiera de las dos.
+  // empleado sube lo suyo y sale solo al PIN (H32). Desde la 0.3.13 (H54) el
+  // reloj de los flujos marca de verdad, y la sesión de quien cierra caduca
+  // con su turno: cae en el reloj antes de salir. Cualquiera de las tres.
   await expect(
     page
       .getByRole('button', { name: /abrir caja/i })
       .or(page.getByText(/se cerró el turno/i))
+      .or(page.getByText(/ingresa tu pin personal/i))
       .first(),
   ).toBeVisible({ timeout: 15_000 });
   return espera;
