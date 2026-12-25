@@ -28,13 +28,28 @@ const ELEVADOS_BASE = ['Admin', 'Gerente'];
 // Validación pragmática de correo (suficiente para bloquear vacíos y basura).
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
+// Llaves (25-dic, 0.3.15): Supabase retira anon y service_role a inicios de
+// 2027. Se usa la llave nueva (SUPABASE_SECRET_KEYS / SUPABASE_PUBLISHABLE_KEYS,
+// un JSON por nombre; la nuestra es `default`) si el proyecto la tiene, y si
+// no, la vieja. Así la misma función sirve antes y después de apagar las
+// viejas. Es el patrón que Chris dejó en las funciones `-verde` el 17-dic.
+const llave = (nuevas: string, vieja: string): string => {
+  try {
+    const v = JSON.parse(Deno.env.get(nuevas) ?? '{}')?.default;
+    if (typeof v === 'string' && v) return v;
+  } catch {
+    /* sin llaves nuevas todavía */
+  }
+  return Deno.env.get(vieja)!;
+};
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
 
   try {
     const URL = Deno.env.get('SUPABASE_URL')!;
-    const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-    const ANON = Deno.env.get('SUPABASE_ANON_KEY')!;
+    const SERVICE = llave('SUPABASE_SECRET_KEYS', 'SUPABASE_SERVICE_ROLE_KEY');
+    const ANON = llave('SUPABASE_PUBLISHABLE_KEYS', 'SUPABASE_ANON_KEY');
 
     // 1. Validar que QUIEN llama está autenticado (su propio JWT). La función
     //    va con verify_jwt = false (config.toml) y valida ella misma: el JWT

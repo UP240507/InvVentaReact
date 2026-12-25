@@ -434,3 +434,38 @@ entrypoint = "./functions/login-pin/index.ts"
 # Specifies static files to be bundled with the function. Supports glob patterns.
 # For example, if you want to serve static HTML pages in your function:
 # static_files = [ "./functions/login-pin/*.html" ]
+
+[functions.customer-portal]
+enabled = true
+# 0.3.15: verify_jwt sólo entiende las llaves viejas; la función valida con getUser.
+verify_jwt = false
+import_map = "./functions/customer-portal/deno.json"
+entrypoint = "./functions/customer-portal/index.ts"
+
+[functions.create-checkout]
+enabled = true
+# 0.3.15: verify_jwt sólo entiende las llaves viejas; la función valida con getUser.
+verify_jwt = false
+import_map = "./functions/create-checkout/deno.json"
+entrypoint = "./functions/create-checkout/index.ts"
+
+[functions.actualizar-credencial-empleado]
+enabled = true
+# 0.3.15: verify_jwt sólo entiende las llaves viejas; la función valida con getUser.
+verify_jwt = false
+import_map = "./functions/actualizar-credencial-empleado/deno.json"
+entrypoint = "./functions/actualizar-credencial-empleado/index.ts"
+
+[functions.stripe-webhook]
+enabled = true
+# Stripe no manda JWT: la función valida la firma del webhook (igual que en AZUL).
+verify_jwt = false
+import_map = "./functions/stripe-webhook/deno.json"
+entrypoint = "./functions/stripe-webhook/index.ts"
+
+[functions.registrar-restaurante]
+enabled = true
+# Se llama sin sesión, al dar de alta un local (igual que en AZUL).
+verify_jwt = false
+import_map = "./functions/registrar-restaurante/deno.json"
+entrypoint = "./functions/registrar-restaurante/index.ts"

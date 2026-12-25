@@ -49,6 +49,21 @@ const vencimientoDe = (sub?: Stripe.Subscription | null): string | null => {
   return fines.length ? fecha(Math.max(...fines)) : null;
 };
 
+// Llaves (25-dic, 0.3.15): Supabase retira anon y service_role a inicios de
+// 2027. Se usa la llave nueva (SUPABASE_SECRET_KEYS / SUPABASE_PUBLISHABLE_KEYS,
+// un JSON por nombre; la nuestra es `default`) si el proyecto la tiene, y si
+// no, la vieja. Así la misma función sirve antes y después de apagar las
+// viejas. Es el patrón que Chris dejó en las funciones `-verde` el 17-dic.
+const llave = (nuevas: string, vieja: string): string => {
+  try {
+    const v = JSON.parse(Deno.env.get(nuevas) ?? '{}')?.default;
+    if (typeof v === 'string' && v) return v;
+  } catch {
+    /* sin llaves nuevas todavía */
+  }
+  return Deno.env.get(vieja)!;
+};
+
 Deno.serve(async (req) => {
   const STRIPE_KEY = Deno.env.get('STRIPE_SECRET_KEY');
   const WEBHOOK_SECRET = Deno.env.get('STRIPE_WEBHOOK_SECRET');
@@ -77,7 +92,7 @@ Deno.serve(async (req) => {
 
   const admin = createClient(
     Deno.env.get('SUPABASE_URL')!,
-    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+    llave('SUPABASE_SECRET_KEYS', 'SUPABASE_SERVICE_ROLE_KEY'),
     { auth: { autoRefreshToken: false, persistSession: false } },
   );
 
