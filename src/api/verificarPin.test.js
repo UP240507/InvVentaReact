@@ -39,11 +39,26 @@ describe('verificarPin', () => {
     expect(h.hub).toHaveBeenCalledWith({ pin: '246802', elevado: true });
   });
 
-  it('la caja dice «nadie» y no se insiste con la base', async () => {
+  it('la caja dice "nadie" y, con red, decide la base (H58)', async () => {
+    // Un PIN nuevo que la plantilla del hub todavía no trae no se queda fuera.
     h.token = 'tel-1';
     h.hub = vi.fn(async () => ({ ok: true, persona: null }));
-    expect(await verificarPin('000000')).toBeNull();
-    expect(h.rpc).not.toHaveBeenCalled();
+    expect(await verificarPin('246802')).toEqual(ANA);
+    expect(h.rpc).toHaveBeenCalledWith('verificar_pin', { p_pin: '246802' });
+  });
+
+  it('la caja dice "nadie" sin red: nadie, sin intentar la base', async () => {
+    h.token = 'tel-1';
+    h.hub = vi.fn(async () => ({ ok: true, persona: null }));
+    const antes = Object.getOwnPropertyDescriptor(navigator, 'onLine');
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false });
+    try {
+      expect(await verificarPin('000000')).toBeNull();
+      expect(h.rpc).not.toHaveBeenCalled();
+    } finally {
+      if (antes) Object.defineProperty(navigator, 'onLine', antes);
+      else delete navigator.onLine;
+    }
   });
 
   it('el freno de la caja se lanza con los segundos', async () => {

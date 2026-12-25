@@ -31,6 +31,9 @@ export class PinFrenado extends Error {
   }
 }
 
+const enLinea = () =>
+  typeof navigator === 'undefined' || navigator.onLine !== false;
+
 const esPersona = (p) =>
   p && (p.tabla === 'staff' || p.tabla === 'usuarios') && p.id != null
     ? { tabla: p.tabla, id: p.id, tipo: p.tipo || 'acceso' }
@@ -63,7 +66,17 @@ export async function verificarPin(pin, { elevado = false } = {}) {
   if (enTauri() || leerToken()) {
     const r = await verificarPinEnHub({ pin: p, elevado });
     if (r?.frenado || r?.status === 429) throw new PinFrenado(r.segundos || 60);
-    if (r?.ok) return esPersona(r.persona);
+    if (r?.ok) {
+      const persona = esPersona(r.persona);
+      if (persona) return persona;
+      // El hub dijo "nadie". Puede ser un PIN equivocado o uno nuevo que su
+      // plantilla todavía no trae (H58: C2 dejó a la caja sin poder
+      // actualizarla del 17 al 24-dic). Con red, la base tiene la última
+      // palabra; sin red, "nadie" es lo único que hay. Hasta el 24-dic aquí no
+      // se insistía con la base, para no gastar dos intentos del freno; Chris
+      // eligió que un PIN nuevo no se quede fuera.
+      if (!enLinea()) return null;
+    }
     // El hub no contestó o todavía no tiene la plantilla: a la base.
   }
   return preguntarALaBase(p);
