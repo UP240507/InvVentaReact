@@ -200,6 +200,50 @@ test('el precio de un extra también queda, y un dato raro no estorba', async ()
   }
 });
 
+test('un extra que se quita y se vuelve a poner con otro precio deja rastro', async () => {
+  // Así se cambia un extra en la pantalla: no hay editar, y la opción nace con
+  // id nuevo. Comparar sólo por id no veía nada (H62, barrida de la 0.3.14).
+  const d = await dueno();
+  const { data: base } = await d
+    .from('recetas')
+    .select('restaurante_id')
+    .limit(1)
+    .single();
+  const id = Date.now();
+  try {
+    const alta = await d.from('modificadores').insert({
+      id,
+      nombre: 'Grupo E2E extra',
+      tipo: 'multiple',
+      activo: true,
+      restaurante_id: base.restaurante_id,
+      opciones: [
+        { id_opcion: 1, nombre: 'Carga doble', precio_extra: 12 },
+        { id_opcion: 2, nombre: 'Carga doble', precio_extra: 20 },
+        { id_opcion: 3, nombre: 'Se va', precio_extra: 9 },
+      ],
+    });
+    expect(alta.error).toBeNull();
+    const desde = await ultimo(d);
+    const cambio = await d
+      .from('modificadores')
+      .update({
+        opciones: [
+          { id_opcion: 2, nombre: 'Carga doble', precio_extra: 20 },
+          { id_opcion: 4, nombre: ' carga doble', precio_extra: 14 },
+          { id_opcion: 5, nombre: 'Nueva', precio_extra: 5 },
+        ],
+      })
+      .eq('id', id);
+    expect(cambio.error).toBeNull();
+    expect((await rastro(d, desde)).map((f) => f.detalles)).toEqual([
+      'Extras de Grupo E2E extra: carga doble de $12 a $14.',
+    ]);
+  } finally {
+    await d.from('modificadores').delete().eq('id', id);
+  }
+});
+
 test('corregir una receta en un aparato atrasado no regresa el precio', async ({
   browser,
 }) => {
