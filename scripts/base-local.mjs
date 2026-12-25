@@ -193,7 +193,9 @@ const vars = Object.fromEntries(
   ]),
 );
 const API = vars.API_URL;
-const ANON = vars.ANON_KEY || vars.PUBLISHABLE_KEY;
+// La publicable primero (0.3.15): las E2E corren con la misma clase de llave
+// que la app compilada, que ya no lleva la `anon` vieja.
+const ANON = vars.PUBLISHABLE_KEY || vars.ANON_KEY;
 // La llave de servicio de ESTA pila local (fija y pública en la doc de
 // Supabase). Se usa sólo aquí, en memoria, para dar de alta cuentas; no se
 // escribe en ningún archivo.
