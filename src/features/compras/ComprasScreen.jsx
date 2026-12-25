@@ -384,7 +384,7 @@ export default function ComprasScreen() {
   // ─── COMUNICACIÓN CON PROVEEDORES ─────────────────────────────────────
   const crearCuerpoMensaje = (orden) => {
     let texto = `*NUEVA ORDEN DE COMPRA*\n`;
-    texto += `*${configuracion?.nombre_empresa || 'AZUL Restaurante'}*\n`;
+    texto += `*${configuracion?.nombre_empresa || 'Restaurante'}*\n`;
     texto += `*Folio:* ${orden.numero}\n`;
     texto += `*Fecha:* ${formatoLocal(new Date(orden.fecha), undefined, { tipo: 'fecha' })}\n\n`;
     texto += `*INSUMOS SOLICITADOS:*\n`;

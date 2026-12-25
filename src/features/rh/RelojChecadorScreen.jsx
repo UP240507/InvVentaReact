@@ -6,11 +6,7 @@ import { useCierreConEscape } from '../../hooks/useCierreConEscape';
 import { useSyncStore } from '../../store/useSyncStore';
 import { useSessionStore } from '../../store/useSessionStore';
 import DesbloqueoCaja from './DesbloqueoCaja';
-import {
-  getRolEfectivo,
-  getCapacidades,
-  tieneFlag,
-} from '../../lib/Permisos';
+import { getRolEfectivo, getCapacidades, tieneFlag } from '../../lib/Permisos';
 import { useAuthStore } from '../auth/useAuthStore'; // FIX 3: sesión raíz (tenant)
 
 import {
@@ -864,7 +860,7 @@ export default function RelojChecadorScreen() {
 
           <div>
             <p className="text-sm font-black text-ops-danger uppercase tracking-widest">
-              {configuracion?.nombre_empresa || 'AZUL Restaurante'}
+              {configuracion?.nombre_empresa || 'Mi Restaurante'}
             </p>
             <p className="text-xs font-bold text-ops-muted">
               InvVenta · Control de Acceso
