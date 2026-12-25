@@ -13,6 +13,8 @@
 // Va al final del día: no cambia nada que necesite otro flujo. Lo que toca
 // (el teléfono del mesero, el PIN operativo del gerente) lo deja como estaba.
 import { test, expect } from '@playwright/test';
+import { Buffer } from 'node:buffer';
+import { createHmac } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { PIN, DUENO } from './ayudantes.js';
 
@@ -219,6 +221,54 @@ test('el dueño ve quién tiene PIN, no los hashes; pone PIN y la base no deja r
     p_pin: PIN_OPERATIVO_GERENTE,
   });
   expect(error).toBeNull();
+});
+
+// El claim `session_id` del token: es lo que la base mira como "este aparato".
+function sesionDe(token) {
+  const cuerpo = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+  return JSON.parse(Buffer.from(cuerpo, 'base64').toString('utf8')).session_id;
+}
+
+test('la plantilla de PIN sólo va a la caja registrada del dueño (H58)', async () => {
+  // C2 cerró el hash y la llave para todos, también para la caja que los
+  // mandaba al hub. `plantilla_de_pines_para_caja` se la devuelve sólo a la
+  // cuenta del dueño en una sesión registrada como caja.
+  const dueno = await entrarComoDueno();
+  const sinCaja = await dueno.rpc('plantilla_de_pines_para_caja');
+  expect(sinCaja.error?.code).toBe('42501');
+
+  const { data: s } = await dueno.auth.getSession();
+  const { error: errCaja } = await dueno.from('cajas').upsert({
+    session_id: sesionDe(s.session.access_token),
+    restaurante_id: (await dueno.rpc('get_restaurante_id')).data,
+    nombre: 'Caja del flujo 12',
+  });
+  expect(errCaja).toBeNull();
+
+  const { data: plantilla, error } = await dueno.rpc('plantilla_de_pines_para_caja');
+  expect(error).toBeNull();
+  expect(plantilla.llave).toMatch(/^\\x[0-9a-f]{64}$/);
+  // La cadena entera: con esa llave, el PIN del cajero da un hash de la lista,
+  // como lo calcula el hub (HMAC-SHA256 en hexadecimal).
+  const llave = Buffer.from(plantilla.llave.slice(2), 'hex');
+  const hash = createHmac('sha256', llave).update(PIN.cajero).digest('hex');
+  const delCajero = plantilla.pines.find((p) => p.hash === hash);
+  expect(delCajero).toMatchObject({ tabla: 'staff', tipo: 'acceso' });
+
+  // Un empleado por PIN, ni el gerente con su PIN operativo: son `staff`, no
+  // la cuenta del dueño. (La sesión operativa del dueño la prueba la base:
+  // el login-pin del repo todavía no la apunta en `sesiones_operativas`.)
+  const { c: cajero } = await entrarConPin(PIN.cajero);
+  const deCajero = await cajero.rpc('plantilla_de_pines_para_caja');
+  expect(deCajero.error?.code).toBe('42501');
+  const { c: gerente } = await entrarConPin(PIN_OPERATIVO_GERENTE);
+  const deGerente = await gerente.rpc('plantilla_de_pines_para_caja');
+  expect(deGerente.error?.code).toBe('42501');
+  await cajero.auth.signOut();
+  await gerente.auth.signOut();
+  // Esta caja de prueba no debe seguir viva: el flujo 13 cuenta las cajas que
+  // quedan dentro al cerrar el turno.
+  await dueno.auth.signOut();
 });
 
 test('el gerente da de alta y lee la nómina, pero no edita permisos', async () => {
