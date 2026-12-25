@@ -207,3 +207,65 @@ describe('ModificadoresScreen · opción con varios insumos', () => {
     expect(screen.getByText(/Descuenta 15 ml de Leche Entera/)).toBeTruthy();
   });
 });
+
+describe('ModificadoresScreen · el precio de una opción que ya existe', () => {
+  // Hasta la 0.3.14 había que quitar la opción y armarla otra vez, insumos
+  // incluidos, sólo para moverle el precio. Y nacía con id nuevo.
+  const GRUPO = {
+    id: 90,
+    nombre: 'Tipo de leche',
+    tipo: 'unica',
+    obligatorio: false,
+    activo: true,
+    opciones: [
+      {
+        id_opcion: 1,
+        nombre: 'Deslactosada',
+        precio_extra: 6,
+        id_producto: 505,
+        cantidad: 0,
+        sustituye: 503,
+      },
+      { id_opcion: 2, nombre: 'Entera', precio_extra: 0, id_producto: null },
+    ],
+  };
+
+  const abrirGrupo = async (user) => {
+    h.app.modificadores = [GRUPO];
+    render(
+      <MemoryRouter>
+        <ModificadoresScreen />
+      </MemoryRouter>,
+    );
+    await user.click(screen.getByTitle('Editar'));
+  };
+  const guardar = (user) =>
+    user.click(screen.getByRole('button', { name: 'Guardar Cambios' }));
+
+  it('se cambia ahí mismo y no toca ni el id ni los insumos', async () => {
+    const user = userEvent.setup();
+    await abrirGrupo(user);
+    const precio = screen.getByLabelText('Precio de Deslactosada');
+    await user.clear(precio);
+    await user.type(precio, '8.5');
+    await guardar(user);
+
+    expect(grupoGuardado().opciones).toEqual([
+      { ...GRUPO.opciones[0], precio_extra: 8.5 },
+      GRUPO.opciones[1],
+    ]);
+    // Cancelar tiene que poder deshacerlo: el del almacén no se pisa.
+    expect(GRUPO.opciones[0].precio_extra).toBe(6);
+  });
+
+  it('vacío o negativo se guarda en cero, como número', async () => {
+    const user = userEvent.setup();
+    await abrirGrupo(user);
+    await user.clear(screen.getByLabelText('Precio de Deslactosada'));
+    const entera = screen.getByLabelText('Precio de Entera');
+    await user.clear(entera);
+    await user.type(entera, '-5');
+    await guardar(user);
+    expect(grupoGuardado().opciones.map((o) => o.precio_extra)).toEqual([0, 0]);
+  });
+});

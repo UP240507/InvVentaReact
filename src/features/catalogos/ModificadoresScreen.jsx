@@ -201,6 +201,11 @@ export default function ModificadoresScreen() {
     const payload = {
       ...formData,
       nombre: formData.nombre.trim(),
+      opciones: formData.opciones.map((o) =>
+        typeof o.precio_extra === 'string'
+          ? { ...o, precio_extra: Math.max(0, Number(o.precio_extra) || 0) }
+          : o,
+      ),
       restaurante_id: restauranteId,
     };
 
@@ -278,6 +283,19 @@ export default function ModificadoresScreen() {
     setFormData((prev) => ({
       ...prev,
       opciones: (prev.opciones || []).filter((o) => o.id_opcion !== id_opcion),
+    }));
+  };
+
+  // El precio se cambia en la opción misma (25-dic, lo pidió Chris). Antes había
+  // que quitarla y armarla otra vez con todos sus insumos, y nacía con id nuevo.
+  // Se guarda lo tecleado tal cual para poder borrar y escribir "8.5"; el número
+  // se saca al guardar.
+  const cambiarPrecio = (index, texto) => {
+    setFormData((prev) => ({
+      ...prev,
+      opciones: (prev.opciones || []).map((o, i) =>
+        i === index ? { ...o, precio_extra: texto } : o,
+      ),
     }));
   };
 
@@ -823,11 +841,6 @@ export default function ModificadoresScreen() {
                                 <CheckSquare className="w-3 h-3 text-adm-muted" />
                               )}
                               {op.nombre}
-                              {op.precio_extra > 0 && (
-                                <span className="text-xs text-adm-ok bg-adm-ok/10 px-2 py-0.5 rounded-ui">
-                                  +$ {op.precio_extra}
-                                </span>
-                              )}
                             </p>
                             {insumosDeOpcion(op).map((r, i) => (
                               <p
@@ -839,13 +852,32 @@ export default function ModificadoresScreen() {
                               </p>
                             ))}
                           </div>
-                          <button
-                            onClick={() => removerOpcion(op.id_opcion)}
-                            type="button"
-                            className="text-adm-muted dark:text-adm-border hover:text-adm-danger dark:hover:text-adm-danger p-2 transition-colors"
-                          >
-                            <MinusCircle className="w-5 h-5" />
-                          </button>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <div className="w-24 relative">
+                              <span className="absolute left-2 top-2 text-adm-muted font-bold text-xs">
+                                +$
+                              </span>
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                aria-label={`Precio de ${op.nombre}`}
+                                value={op.precio_extra ?? ''}
+                                onChange={(e) =>
+                                  cambiarPrecio(index, e.target.value)
+                                }
+                                className="w-full bg-white dark:bg-adm-panel border border-adm-field text-adm-ink font-bold pl-7 pr-2 py-1.5 rounded-ui outline-none focus:border-adm-info dark:focus:border-adm-info text-sm transition-colors"
+                              />
+                            </div>
+                            <button
+                              onClick={() => removerOpcion(op.id_opcion)}
+                              type="button"
+                              aria-label={`Quitar la opción ${op.nombre}`}
+                              className="text-adm-muted dark:text-adm-border hover:text-adm-danger dark:hover:text-adm-danger p-2 transition-colors"
+                            >
+                              <MinusCircle className="w-5 h-5" />
+                            </button>
+                          </div>
                         </div>
                       );
                     })
