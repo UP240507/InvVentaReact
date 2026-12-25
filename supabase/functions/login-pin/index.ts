@@ -24,6 +24,23 @@ const ELEVADOS_BASE = ['Admin', 'Gerente'];
 // deslizante se auto-sana con el tiempo.
 const VENTANA_MIN = 15; // ventana deslizante
 const MAX_FALLOS = 10; // fallos por IP en la ventana antes de bloquear
+// (Seguridad C1, 17-dic-2026) La IP la puede inventar quien llama, así que
+// además hay un tope por local que no depende de la IP.
+const MAX_FALLOS_LOCAL = 30; // fallos por local en la ventana antes de bloquear
+const ERROR_GENERICO = 'Código o PIN incorrecto.';
+
+// El session_id del access token, para marcar la sesión como operativa.
+function sessionIdDe(accessToken: string): string | null {
+  try {
+    const parte = accessToken.split('.')[1];
+    const b64 = parte.replace(/-/g, '+').replace(/_/g, '/');
+    const relleno = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+    const payload = JSON.parse(atob(relleno));
+    return typeof payload?.session_id === 'string' ? payload.session_id : null;
+  } catch {
+    return null;
+  }
+}
 
 // ── La sesión sin contraseña (0.3.9, S1) ──────────────────────────────────
 // Hasta la 0.3.8 la cuenta de un operativo tenía la contraseña
@@ -110,6 +127,24 @@ async function entrarConPinOperativo(
   const sesion = await sesionPorEnlace(admin, URL, ANON, persona.auth_id);
   if (!sesion) return { error: 'No se pudo iniciar sesión.', status: 401 };
 
+  // (Seguridad C1, 17-dic-2026) Esta sesión es operativa: la base le da
+  // permisos de Mesero aunque la cuenta sea del dueño o de un Admin. Si no se
+  // puede marcar, no se entrega la sesión.
+  const sessionId = sessionIdDe(sesion.access_token);
+  const { error: errMarca } = sessionId
+    ? await admin
+        .from('sesiones_operativas')
+        .insert({ session_id: sessionId, restaurante_id: restauranteId })
+    : { error: new Error('sin session_id') };
+  if (errMarca) {
+    try {
+      await admin.auth.admin.signOut(sesion.access_token, 'local');
+    } catch {
+      /* noop */
+    }
+    return { error: 'No se pudo iniciar sesión.', status: 500 };
+  }
+
   // ¿Checa? El dueño y el Admin no (D12). Ausente cuenta como que sí, como en
   // la app; y el dueño (sin fila de staff) tampoco, aunque su rol no lo diga.
   const { data: filaRol } = await admin
@@ -145,10 +180,12 @@ Deno.serve(async (req) => {
       auth: { autoRefreshToken: false, persistSession: false },
     });
 
-    // IP del cliente (detrás del proxy de Supabase).
+    // IP del cliente. (Seguridad C1) Primero la que pone Cloudflare, que quien
+    // llama no puede elegir; x-forwarded-for queda al final.
     const ip =
+      (req.headers.get('cf-connecting-ip') || '').trim() ||
+      (req.headers.get('x-real-ip') || '').trim() ||
       (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() ||
-      req.headers.get('x-real-ip') ||
       'desconocida';
 
     const desdeISO = new Date(Date.now() - VENTANA_MIN * 60_000).toISOString();
@@ -203,7 +240,21 @@ Deno.serve(async (req) => {
       .maybeSingle();
     if (!rest) {
       await registrarIntento(null, false);
-      return json({ error: 'Código de restaurante inválido.' }, 404);
+      return json({ error: ERROR_GENERICO }, 401);
+    }
+
+    // 1b. (Seguridad C1) Tope por local, sin importar la IP.
+    const { count: fallosLocal } = await admin
+      .from('login_intentos')
+      .select('id', { count: 'exact', head: true })
+      .eq('restaurante_id', rest.id)
+      .eq('exito', false)
+      .gte('created_at', desdeISO);
+    if ((fallosLocal ?? 0) >= MAX_FALLOS_LOCAL) {
+      return json(
+        { error: 'Demasiados intentos fallidos. Espera unos minutos e inténtalo de nuevo.' },
+        429,
+      );
     }
 
     // 2. ¿De quién es este PIN en este local? Por hash (0.3.9): la base ya no
@@ -217,7 +268,7 @@ Deno.serve(async (req) => {
     const quien = Array.isArray(hallados) ? hallados[0] : null;
     if (!quien) {
       await registrarIntento(rest.id, false);
-      return json({ error: 'PIN incorrecto.' }, 401);
+      return json({ error: ERROR_GENERICO }, 401);
     }
 
     // 2b. EL PIN OPERATIVO (0.3.8, el salvavidas). El dueño, el gerente y los
@@ -264,8 +315,10 @@ Deno.serve(async (req) => {
         ? flagElevado
         : ELEVADOS_BASE.includes(staff.rol);
     if (esElevado) {
+      // (Seguridad C1) Mismo mensaje que un PIN equivocado, para no confirmar
+      // que el PIN existe.
       await registrarIntento(rest.id, false);
-      return json({ error: 'Tu rol inicia sesión con contraseña, no con PIN.' }, 403);
+      return json({ error: ERROR_GENERICO }, 401);
     }
 
     // 4. La cuenta debe estar activada (el alta ya corrió).
