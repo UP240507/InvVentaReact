@@ -85,8 +85,12 @@ export default function RelojChecadorScreen() {
   } = useAppStore();
   const capDeRol = (rol) => getCapacidades(rol, roles_permisos);
   const { enqueueAction } = useSyncStore();
-  const { abrirSesionEmpleado, cerrarSesionEmpleado, empleadoActivo } =
-    useSessionStore();
+  const {
+    abrirSesionEmpleado,
+    cerrarSesionEmpleado,
+    empleadoActivo,
+    faltaMarca,
+  } = useSessionStore();
   const { user, logout } = useAuthStore(); // FIX 3: tenant user + salida real
 
   const [searchParams, setSearchParams] = useSearchParams();
@@ -1007,8 +1011,10 @@ export default function RelojChecadorScreen() {
 
           {/* Escape del flujo dirigido: re-login a media jornada (la entrada ya
               quedó registrada antes) no debe forzar otro registro. handleSalir
-              navega a la ruta por rol y TurnoRoute rebota a /espera si aplica. */}
-          {empleadoActivo && (
+              navega a la ruta por rol y TurnoRoute rebota a /espera si aplica.
+              Desde la 0.3.13 (H54) sólo sale a quien de verdad está dentro:
+              sin entrada, la pared lo traería de vuelta aquí. */}
+          {empleadoActivo && !faltaMarca() && (
             <button
               onClick={handleSalir}
               className="w-full mt-4 py-3 text-xs font-black uppercase tracking-widest text-ops-muted hover:text-ops-info dark:hover:text-ops-info transition-colors"

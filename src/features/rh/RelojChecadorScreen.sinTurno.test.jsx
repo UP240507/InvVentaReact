@@ -15,6 +15,8 @@ const h = vi.hoisted(() => ({
   app: {},
   encolado: [],
   sesiones: [],
+  empleado: null,
+  falta: false,
 }));
 
 vi.mock('../../store/useAppStore', () => {
@@ -32,7 +34,8 @@ vi.mock('../../store/useSyncStore', () => {
 });
 vi.mock('../../store/useSessionStore', () => {
   const estado = () => ({
-    empleadoActivo: null,
+    empleadoActivo: h.empleado,
+    faltaMarca: () => h.falta,
     cajaBloqueada: false,
     abrirSesionEmpleado: (empleado) => h.sesiones.push(empleado),
     cerrarSesionEmpleado: () => {},
@@ -76,6 +79,8 @@ const pinta = () =>
 beforeEach(() => {
   h.encolado = [];
   h.sesiones = [];
+  h.empleado = null;
+  h.falta = false;
   h.app = {
     staff: [
       { id: 3, nombre: 'Diego', rol: 'Mesero', pin: '1111', activo: true },
@@ -124,5 +129,20 @@ describe('el reloj sin caja abierta', () => {
     await userEvent.keyboard('2222{Enter}');
     await screen.findByText(/Tu entrada sigue desde/);
     expect(marcasDe(5)).toHaveLength(0);
+  });
+});
+
+describe('el escape "Ya registré mi entrada"', () => {
+  it('no sale a quien llega rebotado por la pared sin entrada', () => {
+    h.empleado = { id: 5, nombre: 'Carlos', rol: 'Cajero' };
+    h.falta = true;
+    pinta();
+    expect(screen.queryByText(/Ya registré mi entrada/)).toBeNull();
+  });
+
+  it('sí sale a quien ya está dentro y volvió al reloj', () => {
+    h.empleado = { id: 5, nombre: 'Carlos', rol: 'Cajero' };
+    pinta();
+    expect(screen.getByText(/Ya registré mi entrada/)).toBeInTheDocument();
   });
 });
