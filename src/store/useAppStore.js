@@ -55,9 +55,12 @@ function soltarReloj(id) {
 export const useAppStore = create((set, get) => ({
   // ─── 1. ESTADO GLOBAL (RAM) ──────────────────────────────────────────────
   isLoading: false,
-  // Las marcas ya llegaron de Dexie o de la base. Hasta entonces `asistencias`
-  // vacía no quiere decir "nadie ha marcado", y la pared (H54) no decide por
-  // ausencia: si lo hiciera, cada arranque mandaría a todos al reloj.
+  // Las marcas ya llegaron frescas de la base. Hasta entonces la pared (H54)
+  // no decide: con la lista vacía mandaría a todos al reloj en cada arranque,
+  // y con la de Dexie, que es la de la última carga, rebotaba a quien marcó en
+  // otro aparato después (lo vio el flujo E2E 07: el cajero marca en su
+  // teléfono y la caja, al recargar, no lo tenía). Sin red no se cierra el
+  // paso: lo operativo sigue offline y la pared vuelve con la siguiente carga.
   asistenciasCargadas: false,
   avisos: [],
   // (Proyecto D · tanda 3) MISMO criterio que el boot de App.jsx: sin
@@ -175,7 +178,6 @@ export const useAppStore = create((set, get) => ({
           clientes: await localDB.clientes.toArray(),
           auditoria: await localDB.auditoria.toArray(),
           asistencias: await localDB.asistencias.toArray(),
-          asistenciasCargadas: true,
           recados: await localDB.recados.toArray(),
           // Defensivo: nunca arrastrar terminadas a la fila activa.
           comandas_activas: (comandasLocal || []).filter(
