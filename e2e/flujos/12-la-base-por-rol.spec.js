@@ -271,12 +271,17 @@ test('la plantilla de PIN sólo va a la caja registrada del dueño (H58)', async
   await dueno.auth.signOut();
 });
 
-test('el gerente da de alta y lee la nómina, pero no edita permisos', async () => {
+test('el gerente con su PIN operativo opera como mesero (C1)', async () => {
+  // Desde C1 (17-dic, en el repo con la login-pin v16) una sesión abierta con
+  // PIN operativo queda en `sesiones_operativas` y la base le da permisos de
+  // Mesero, aunque la cuenta sea de un Gerente o del dueño. Hasta la 0.3.14
+  // este caso decía lo contrario: el gerente por PIN leía la nómina y editaba
+  // staff.
   const { c, empleado } = await entrarConPin(PIN_OPERATIVO_GERENTE);
   expect(empleado.rol).toBe('Gerente');
 
-  const { error: errNomina } = await c.from('nominas').select('id').limit(1);
-  expect(errNomina).toBeNull();
+  const { data: nominas } = await c.from('nominas').select('id').limit(1);
+  expect(nominas ?? []).toEqual([]);
 
   const { data: mesero } = await c
     .from('staff')
@@ -289,7 +294,7 @@ test('el gerente da de alta y lee la nómina, pero no edita permisos', async () 
     .update({ telefono: null })
     .eq('id', mesero.id)
     .select('id');
-  expect(cambiado).toHaveLength(1);
+  expect(cambiado ?? []).toHaveLength(0);
 
   const { data: fila } = await c
     .from('roles_permisos')

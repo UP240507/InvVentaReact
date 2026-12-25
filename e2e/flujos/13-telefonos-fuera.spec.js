@@ -115,9 +115,11 @@ test('cerrar el turno saca a los teléfonos; el dueño y la caja siguen', async 
   });
   expect(errPin).toBeNull();
 
-  // La caja: el gerente registra ESTA sesión. Su segunda sesión es un
-  // teléfono más, aunque sea la misma persona.
-  const caja = await entrarConPin(PIN_OPERATIVO_GERENTE);
+  // La caja: una sesión de la cuenta del dueño registrada como caja, como en
+  // AZUL. Hasta la 0.3.14 la registraba el gerente con su PIN operativo; desde
+  // C1 esa sesión opera como mesero y la base ya no le deja registrar cajas.
+  // El segundo teléfono del gerente sigue siendo un teléfono más.
+  const caja = await entrarComoDueno();
   const { error: errCaja } = await caja.c
     .from('cajas')
     .upsert({
