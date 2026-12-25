@@ -17,7 +17,7 @@
  *
  * Puro: sin React, sin stores, sin red.
  */
-import { entradaActiva } from './Asistencias';
+import { estaDentro } from './Asistencias';
 
 export const SIN_AREA = 'Sin Área';
 
@@ -49,13 +49,16 @@ export function puedeTocarMesa({
   cap,
   asignaciones = {},
   asistencias = [],
+  ahora,
 } = {}) {
   if (cap?.limita_a_su_zona !== true) return true;
   const idZona = asignaciones[zonaDe(mesa)];
   if (!idZona) return true;
   if (persona && String(idZona) === String(persona.id)) return true;
-  // Su mesero no está trabajando: la toca cualquiera.
-  return !entradaActiva(asistencias, idZona);
+  // Su mesero no está trabajando: la toca cualquiera. "Trabajando" es la regla
+  // de la pared, no la entrada del día (H55): a la medianoche sus mesas
+  // seguían siendo suyas.
+  return !estaDentro(asistencias, idZona, ahora === undefined ? {} : { ahora });
 }
 
 /**

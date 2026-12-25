@@ -39,6 +39,23 @@ describe('paraQuien', () => {
   it('zona sin mesero, directo a los escalados', () => {
     expect(paraQuien({ mesa: PATIO, asignaciones: {} })).toBeNull();
   });
+  it('pasada la medianoche sigue siendo suyo; a las 19 h ya no (H55)', () => {
+    // Entró a las 18:00 del 24-dic; son las 0:30 del 25.
+    const entrada = [
+      { empleado_id: 2, tipo: 'entrada', fecha_hora: '2026-12-25T00:00:00Z' },
+    ];
+    const base = {
+      mesa: PATIO,
+      asignaciones: { Patio: 2 },
+      asistencias: entrada,
+    };
+    expect(
+      paraQuien({ ...base, ahora: new Date('2026-12-25T06:30:00Z') }),
+    ).toBe(2);
+    expect(
+      paraQuien({ ...base, ahora: new Date('2026-12-25T19:00:01Z') }),
+    ).toBeNull();
+  });
 });
 
 describe('estaEscalado', () => {

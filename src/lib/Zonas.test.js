@@ -60,6 +60,25 @@ describe('puedeTocarMesa', () => {
   const asignaciones = { Salón: 2, Terraza: 7 };
   const terraza = { zona: 'Terraza' };
 
+  it('pasada la medianoche la zona sigue siendo de su mesero; a las 19 h ya no (H55)', () => {
+    const entrada = [
+      { empleado_id: 7, tipo: 'entrada', fecha_hora: '2026-12-25T00:00:00Z' },
+    ];
+    const base = {
+      mesa: terraza,
+      persona: DIEGO,
+      cap: MESERO,
+      asignaciones,
+      asistencias: entrada,
+    };
+    expect(
+      puedeTocarMesa({ ...base, ahora: new Date('2026-12-25T06:30:00Z') }),
+    ).toBe(false);
+    expect(
+      puedeTocarMesa({ ...base, ahora: new Date('2026-12-25T19:00:01Z') }),
+    ).toBe(true);
+  });
+
   it('LA QUE IMPORTA: el mesero no toca la zona de otro que está trabajando', () => {
     expect(
       puedeTocarMesa({

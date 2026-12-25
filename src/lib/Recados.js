@@ -19,7 +19,7 @@
  *
  * Puro: sin React, sin stores, sin red.
  */
-import { entradaActiva } from './Asistencias';
+import { estaDentro } from './Asistencias';
 import { zonaDe } from './Zonas';
 
 export const TIPOS_RECADO = [
@@ -42,11 +42,23 @@ export function textoDeRecado(recado) {
 /**
  * ¿A quién va? Al mesero de la zona si está trabajando; si no, `null`, que es
  * «directo a los que reciben escalados».
+ *
+ * "Trabajando" es la regla de la pared (0.3.13): su última marca es entrada y
+ * no tiene más de 18 h. Hasta la 0.3.14 se contaba sólo la entrada del día, y
+ * a la medianoche el mesero que seguía en el piso dejaba de recibir sus
+ * recados (H55, decidido el 25-dic).
  */
-export function paraQuien({ mesa, asignaciones = {}, asistencias = [] } = {}) {
+export function paraQuien({
+  mesa,
+  asignaciones = {},
+  asistencias = [],
+  ahora,
+} = {}) {
   const id = asignaciones[zonaDe(mesa)];
   if (!id) return null;
-  return entradaActiva(asistencias, id) ? id : null;
+  return estaDentro(asistencias, id, ahora === undefined ? {} : { ahora })
+    ? id
+    : null;
 }
 
 /** Los segundos de espera antes de escalar, con un piso por si viene basura. */
