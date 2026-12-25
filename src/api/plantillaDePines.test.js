@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { armarCarga } from './plantillaDePines';
+import { armarCarga, cargaDeLaBase } from './plantillaDePines';
 
 describe('armarCarga', () => {
   it('lleva a quien está de alta y al dueño; no al que se dio de baja', () => {
@@ -20,5 +20,31 @@ describe('armarCarga', () => {
       { hash: 'a', tabla: 'staff', id: 1, tipo: 'acceso' },
       { hash: 'c', tabla: 'usuarios', id: 9, tipo: 'operativo' },
     ]);
+  });
+});
+
+describe('cargaDeLaBase', () => {
+  it('traduce la respuesta de la función de la caja y vuelve a quitar bajas', () => {
+    const c = cargaDeLaBase(
+      {
+        llave: '\\xabcd',
+        pines: [
+          { hash: 'a', tabla: 'staff', id: 1, tipo: 'acceso' },
+          { hash: 'b', tabla: 'staff', id: 2, tipo: 'acceso' },
+          { hash: 'c', tabla: 'usuarios', id: 9, tipo: 'operativo' },
+        ],
+      },
+      [
+        { id: 1, activo: true },
+        { id: 2, activo: false },
+      ],
+    );
+    expect(c).toEqual({
+      llave: '\\xabcd',
+      pines: [
+        { hash: 'a', tabla: 'staff', id: 1, tipo: 'acceso' },
+        { hash: 'c', tabla: 'usuarios', id: 9, tipo: 'operativo' },
+      ],
+    });
   });
 });
