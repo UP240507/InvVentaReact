@@ -179,3 +179,40 @@ export function puedeTraspasar(mesa) {
     mesa?.estado === 'ocupada' && (mesa.orden_actual?.items || []).length > 0
   );
 }
+
+// ── ¿SE PUEDE LIBERAR SIN COBRAR? (H46, 0.3.16) ─────────────────────────────
+// Una mesa sólo volvía a "libre" al cobrarla. Si se cancelaba o purgaba todo lo
+// que llevaba, se quedaba ocupada en $0: no había qué cobrar, no había cómo
+// soltarla y el corte no dejaba cerrar la caja. No se libera sola porque la
+// gente puede seguir sentada y pedir otra cosa.
+//
+// Una satélite se suelta con su principal. Y con una ronda viva hay comida en
+// camino, aunque la cuenta guardada todavía no la traiga.
+export function puedeLiberar(mesa, rondasVivas = []) {
+  return (
+    ['ocupada', 'por_cobrar'].includes(mesa?.estado) &&
+    !mesa.mesa_principal_id &&
+    !tieneConsumo(mesa.orden_actual) &&
+    rondasVivas.length === 0
+  );
+}
+
+/** ¿Queda alguna unidad en la cuenta? Una cortesía cuenta: se sirvió. */
+export function tieneConsumo(orden) {
+  const items = Array.isArray(orden?.items) ? orden.items : [];
+  return items.some((it) => num(it?.cantidad) > 0);
+}
+
+/** La mesa ya libre, y con ella las que estaban juntas. */
+export function mesasLiberadas(mesas = [], mesaId) {
+  const id = String(mesaId);
+  return mesas
+    .filter((m) => String(m.id) === id || String(m.mesa_principal_id) === id)
+    .map((m) => ({
+      ...m,
+      estado: 'libre',
+      mesa_principal_id: null,
+      comensales_reales: 0,
+      orden_actual: null,
+    }));
+}

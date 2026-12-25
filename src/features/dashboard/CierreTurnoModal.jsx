@@ -205,7 +205,8 @@ export default function CierreTurnoModal({ onClose }) {
                 {mesasAbiertas
                   .map((m) => m.nombre || `Mesa ${m.id}`)
                   .join(', ')}
-                . Cóbralas o cancélalas para que su dinero entre en este turno.
+                . Cóbralas para que su dinero entre en este turno. Si alguna
+                quedó en $0, libérala en Mesas.
               </p>
             </div>
           </div>

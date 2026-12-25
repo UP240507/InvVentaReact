@@ -35,6 +35,7 @@ import {
   Edit2,
   MessageSquare,
   MousePointerClick,
+  DoorOpen,
 } from 'lucide-react';
 import { formatoDinero } from '../../../lib/Dinero';
 import { puedeTraspasar } from '../../../lib/OrdenMesa';
@@ -94,6 +95,8 @@ export default function InspectorMesa({
   onTraspasar,
   onJuntar,
   onEditar,
+  // Sólo llega si la mesa quedó ocupada en $0 y sin nada en camino (H46).
+  onLiberar,
   // Sólo llega si la mesa tiene otro mesero: a él va el recado (0.3.8).
   onRecado,
 }) {
@@ -244,6 +247,11 @@ export default function InspectorMesa({
         >
           {mesa.estado === 'por_cobrar' ? 'Cobrar' : 'Abrir en el POS'}
         </Accion>
+        {onLiberar && (
+          <Accion tecla="L" icono={DoorOpen} onClick={onLiberar}>
+            Liberar mesa
+          </Accion>
+        )}
         <Accion
           tecla="R"
           icono={BookMarked}

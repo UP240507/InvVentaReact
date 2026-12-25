@@ -40,6 +40,7 @@ import {
   aplicarDescuentoEnLineas,
   quitarDescuentoEnLineas,
   idDeParte,
+  puedeLiberar,
 } from '../../lib/OrdenMesa';
 import {
   rondasVivasDeMesa,
@@ -128,6 +129,7 @@ import { autorizar } from '../../api/autorizar';
 import { useAcoplado } from '../../hooks/useAcoplado';
 import AvisoSincronizado from '../../components/AvisoSincronizado';
 import { usePermisos } from '../../hooks/usePermisos';
+import { useLiberarMesa } from '../../hooks/useLiberarMesa';
 import { partirPorEstacion } from '../../lib/Estaciones';
 import { asignacionesVigentes, puedeTocarMesa, zonaDe } from '../../lib/Zonas';
 import { horaBase } from '../../lib/Reloj';
@@ -216,6 +218,7 @@ export default function PosScreen() {
   const { user } = useAuthStore();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const liberarMesa = useLiberarMesa();
 
   const mesaId = searchParams.get('mesa');
   const mesaActual = useMemo(
@@ -557,6 +560,14 @@ export default function PosScreen() {
       misma ? fusionarConGuardado(guardados, prev) : guardados,
     );
   }, [mesaId, isMesa, mesaActual]);
+
+  // La mesa que quedó ocupada en $0 (H46).
+  const sePuedeLiberar =
+    isMesa &&
+    puedeLiberar(
+      mesaActual,
+      rondasVivasDeMesa(comandas_activas, mesaActual?.id),
+    );
 
   // ── LA CARTA VIGENTE (09-oct) ─────────────────────────────────────────────
   // Con las franjas encendidas, la caja enseña sólo lo que se vende en esta
@@ -2506,6 +2517,16 @@ export default function PosScreen() {
               <p className="font-bold text-center mt-2 text-sm">
                 Selecciona productos del menú
               </p>
+              {sePuedeLiberar && (
+                <OpsButton
+                  className="mt-6"
+                  onClick={async () => {
+                    if (await liberarMesa(mesaActual.id)) navigate('/mesas');
+                  }}
+                >
+                  Liberar mesa
+                </OpsButton>
+              )}
             </div>
           ) : (
             carrito.map((item) => (

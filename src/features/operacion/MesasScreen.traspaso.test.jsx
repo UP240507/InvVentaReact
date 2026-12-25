@@ -239,4 +239,61 @@ describe('Traspaso: lo enviado y sin entregar se queda en su mesa', () => {
     // jugo, que tenía algo enviado.
     expect(h.encolado.filter((e) => e.tabla === 'comandas')).toHaveLength(0);
   });
+
+  it('la cortesía no vuelve a sumar en el total de ninguna mesa (H44)', () => {
+    const regalo = {
+      ...jugo,
+      id: 'r',
+      nombre: 'Flan',
+      precio: 50,
+      descuento: { tipo: 'cortesia', valor: 100 },
+    };
+    app.mesas[0] = {
+      ...app.mesas[0],
+      orden_actual: { total: 60, items: [jugo, regalo, agua] },
+    };
+    app.comandas_activas = [];
+    abrir();
+    fireEvent.click(fila('Flan'));
+    fireEvent.click(fila('Agua'));
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '3' } });
+    fireEvent.click(screen.getByText('Ejecutar Traspaso'));
+    const total = (id) =>
+      h.encolado.find((e) => e.payload.id === id).payload.orden_actual.total;
+    // Hasta la 0.3.15 la 13 quedaba en $70, con el flan regalado adentro.
+    expect(total(3)).toBe(20);
+    expect(total(1)).toBe(40);
+  });
+});
+
+describe('Liberar la mesa que quedó en $0 (H46)', () => {
+  const monta = (orden, comandas = []) => {
+    const antes = { mesas: app.mesas, comandas_activas: app.comandas_activas };
+    app.mesas = [{ ...app.mesas[0], orden_actual: orden }];
+    app.comandas_activas = comandas;
+    render(
+      <MemoryRouter>
+        <MesasScreen />
+      </MemoryRouter>,
+    );
+    Object.assign(app, antes);
+  };
+  const boton = () => screen.queryByRole('button', { name: /Liberar mesa/ });
+
+  it('el inspector lo ofrece sólo vacía y sin nada en cocina', () => {
+    monta({ total: 0, items: [] });
+    expect(boton()).toBeInTheDocument();
+  });
+
+  it('con consumo no sale', () => {
+    monta({ total: 40, items: [linea] });
+    expect(boton()).toBeNull();
+  });
+
+  it('con una ronda viva no sale', () => {
+    monta({ total: 0, items: [] }, [
+      { id: 'C', mesa_id: 1, estado: 'preparando', items: [] },
+    ]);
+    expect(boton()).toBeNull();
+  });
 });

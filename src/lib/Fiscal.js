@@ -207,8 +207,7 @@ export function parteDeCuenta(total, partes, yaCobradas = 0) {
  *
  * Sale aquí en la 0.3.7 para la purga del KDS, que resta de la cuenta de
  * varias mesas a la vez y no vive en el POS. El POS tiene su copia dentro de
- * `guardarLineasEnMesa`; MesasScreen tiene otra que ignora el descuento (anotado
- * en la bitácora). Ésta es la del POS, sin cambios.
+ * `guardarLineasEnMesa`; el traspaso de Mesas usa ésta desde la 0.3.16 (H44).
  */
 export function totalesDeOrden(
   items = [],

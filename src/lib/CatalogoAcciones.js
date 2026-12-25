@@ -48,6 +48,8 @@ export const ACCIONES = {
     audita: true,
     deuda: 'Pasa por encima de una cuenta impresa sin PIN (H1): fase 3.',
   },
+  // Sólo con la cuenta en $0 y sin rondas en camino (H46).
+  MESA_LIBERADA: { clase: 'operativa', audita: true },
   VALE_PROPINA_IMPRESO: { clase: 'operativa', audita: true },
   // Decidida operativa el 23-oct (censo §3.2): los clientes cambian de idea.
   CUENTA_PARCIAL_DESHECHA: { clase: 'operativa', audita: true },

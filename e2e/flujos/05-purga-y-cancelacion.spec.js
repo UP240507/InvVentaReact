@@ -11,9 +11,8 @@
 //   3. unas Enfrijoladas ($85) que el mesero cancela con el PIN del Capitán;
 // y la caja cobra sólo los $30 del agua.
 //
-// La mesa tiene que llevar algo entregado: una mesa vaciada por purga y
-// cancelación se queda ocupada en $0, sin forma de cerrarla, y bloquea el
-// corte (H46, anotado el 04-dic, sin arreglar).
+// La mesa lleva algo entregado para que haya qué cobrar. La que se vacía del
+// todo (H46) es el flujo 18.
 import { test, expect } from '@playwright/test';
 import {
   PIN,

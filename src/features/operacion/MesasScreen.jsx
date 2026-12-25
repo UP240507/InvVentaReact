@@ -5,8 +5,8 @@ import { useAppStore } from '../../store/useAppStore';
 import { useSyncStore } from '../../store/useSyncStore';
 import { useSessionStore } from '../../store/useSessionStore';
 import { useAuthStore } from '../auth/useAuthStore';
-import { calcularVenta } from '../../lib/Fiscal';
-import { puedeTraspasar } from '../../lib/OrdenMesa';
+import { totalesDeOrden } from '../../lib/Fiscal';
+import { puedeLiberar, puedeTraspasar } from '../../lib/OrdenMesa';
 import {
   asignacionesVigentes,
   puedeTocarMesa,
@@ -16,6 +16,7 @@ import {
   zonaDe,
 } from '../../lib/Zonas';
 import { usePermisos } from '../../hooks/usePermisos';
+import { useLiberarMesa } from '../../hooks/useLiberarMesa';
 import {
   estadoDeLineas,
   rondasVivasDeMesa,
@@ -91,6 +92,7 @@ export default function MesasScreen() {
   } = useAppStore();
   const { persona, cap, flag } = usePermisos();
   const { enqueueAction } = useSyncStore();
+  const liberarMesa = useLiberarMesa();
   const navigate = useNavigate();
 
   const [filtroZona, setFiltroZona] = useState('Todas');
@@ -119,18 +121,11 @@ export default function MesasScreen() {
   const ivaRate = Number(configuracion?.iva ?? 0.16);
   const preciosIncluyenIva = configuracion?.precios_incluyen_iva ?? true;
 
-  // Recalcula el total de un conjunto de items SIN el bug de doble-IVA:
-  // usa el mismo motor fiscal que el POS (calcularVenta), respetando si los
-  // precios ya incluyen IVA. Antes multiplicaba precio*cantidad*1.16 a ciegas.
+  // La misma cuenta que el POS, con el descuento de cada línea. Hasta la 0.3.15
+  // había aquí una copia que lo ignoraba: tras traspasar, una cortesía volvía a
+  // sumar en el total guardado de las dos mesas (H44).
   const totalDeItems = (items = []) =>
-    calcularVenta({
-      items: items.map((it) => ({
-        precio: Number(it.precio ?? it.precio_venta ?? 0),
-        cantidad: Number(it.cantidad ?? 1),
-      })),
-      ivaRate,
-      preciosIncluyenIva,
-    });
+    totalesDeOrden(items, { ivaRate, preciosIncluyenIva });
 
   // Mapa zona → mesero asignado: la del turno abierto (0.3.8), o la de
   // arranque de Configuración. Ver `lib/Zonas.js`.
@@ -801,6 +796,12 @@ export default function MesasScreen() {
   // Toda acción lanzada DESDE la hoja la cierra primero. Los modales viven en
   // z-[100] y la hoja en z-40, así que sin esto el modal de traspaso salía
   // encima de la hoja y al cerrarlo aparecía la hoja debajo, que nadie pidió.
+  // Ocupada en $0, sin nada en camino (H46).
+  const sePuedeLiberar = (mesa) =>
+    !!mesa &&
+    esTocable(mesa) &&
+    puedeLiberar(mesa, rondasVivasDeMesa(comandas_activas, mesa.id));
+
   const desdeInspector = (accion) => () => {
     setHojaMesa(false);
     if (mesaDelPanel) accion(mesaDelPanel);
@@ -904,6 +905,10 @@ export default function MesasScreen() {
       t: {
         descripcion: 'Traspasar la cuenta',
         accion: () => sel && abrirModalTraspaso(sel),
+      },
+      l: {
+        descripcion: 'Liberar la mesa sin consumo',
+        accion: () => sePuedeLiberar(sel) && liberarMesa(sel.id),
       },
       j: {
         descripcion: 'Juntar mesas',
@@ -1412,6 +1417,11 @@ export default function MesasScreen() {
             setSeleccionJuntar([]);
           }}
           onEditar={desdeInspector(abrirModalMesa)}
+          onLiberar={
+            sePuedeLiberar(mesaDelPanel)
+              ? desdeInspector((m) => liberarMesa(m.id))
+              : undefined
+          }
           onRecado={
             tieneOtroMesero(mesaDelPanel)
               ? desdeInspector((m) => setRecado({ mesa: m }))
