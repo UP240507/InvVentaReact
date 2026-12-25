@@ -245,4 +245,7 @@ export const ACCIONES = {
   // Tampoco `CAMBIO_PRECIO`, `RECETA_ARCHIVADA` ni `RECETA_BORRADA` (0.3.14):
   // las escribe el trigger `rastro_de_carta`, y la RLS pide la ruta `recetas`
   // o `modificadores` para el cambio.
+  // Ni `SUBIDA_PRECIOS` ni `SUBIDA_PRECIOS_DESHECHA`: las escriben
+  // `subir_precios` y `deshacer_subida_precios`, que piden la cuenta del dueño,
+  // su contraseña recién puesta y un motivo.
 };

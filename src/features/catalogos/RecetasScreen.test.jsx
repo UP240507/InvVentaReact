@@ -12,7 +12,12 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 
-const h = vi.hoisted(() => ({ enqueued: [], app: {}, avisos: [] }));
+const h = vi.hoisted(() => ({
+  enqueued: [],
+  app: {},
+  avisos: [],
+  persona: { persona: null },
+}));
 
 vi.mock('../../store/useAppStore', () => ({
   useAppStore: Object.assign(() => h.app, {
@@ -27,6 +32,13 @@ vi.mock('../auth/useAuthStore', () => ({
   useAuthStore: Object.assign(() => ({ user: { nombre: 'Admin Test' } }), {
     getState: () => ({ restauranteId: 'rid-test-123' }),
   }),
+}));
+
+vi.mock('../../hooks/usePermisos', () => ({ usePermisos: () => h.persona }));
+vi.mock('../../api/subirPrecios', () => ({
+  subirPrecios: vi.fn(),
+  deshacerSubida: vi.fn(),
+  ultimaSubida: async () => null,
 }));
 
 import RecetasScreen from './RecetasScreen';
@@ -334,5 +346,33 @@ describe('RecetasScreen · al editar sólo sube lo que cambió', () => {
     await screen.findByDisplayValue('Americano');
     await guardar(user);
     expect(h.enqueued[0][2].campos).toEqual({ activo: true });
+  });
+});
+
+describe('El botón de subir precios es sólo del dueño', () => {
+  const boton = () => screen.queryByRole('button', { name: 'Subir precios' });
+
+  it('sale con la cuenta del dueño y abre la pantalla', async () => {
+    h.persona = { persona: { nombre: 'Beto', rol: 'Admin' } };
+    montar();
+    await userEvent.setup().click(boton());
+    expect(screen.getByText('¿Cuánto suben?')).toBeVisible();
+  });
+
+  it.each([
+    [
+      'un empleado con rol Admin',
+      { persona: { rol: 'Admin', esEmpleado: true } },
+    ],
+    ['quien entró por PIN', { persona: { rol: 'Admin' }, porPin: true }],
+    [
+      'la caja en modo operativo',
+      { persona: { rol: 'Admin' }, operativo: true },
+    ],
+    ['nadie', { persona: null }],
+  ])('no sale con %s', (_quien, permisos) => {
+    h.persona = permisos;
+    montar();
+    expect(boton()).toBeNull();
   });
 });

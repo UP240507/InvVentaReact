@@ -49,11 +49,19 @@ import {
 import { formatoDinero } from '../../lib/Dinero';
 import { camposQueCambiaron } from '../../lib/Payload';
 import { horaBaseMs } from '../../lib/Reloj';
+import { usePermisos } from '../../hooks/usePermisos';
+import SubirPrecios from './SubirPrecios';
 
 export default function RecetasScreen() {
   const { recetas, productos, modificadores, configuracion, showToast } =
     useAppStore();
   const { enqueueAction } = useSyncStore();
+  // Subir precios en masa es sólo del dueño: su cuenta, no el rol Admin, que
+  // en un local lo puede tener un empleado. Con un PIN puesto en la caja opera
+  // esa persona, y tampoco sale. Quien manda es la base (`subir_precios`).
+  const { persona, porPin, operativo } = usePermisos();
+  const esDueno = !!persona && !persona.esEmpleado && !porPin && !operativo;
+  const [subiendo, setSubiendo] = useState(false);
 
   const [busqueda, setBusqueda] = useState('');
   const [filtroEstado, setFiltroEstado] = useState('Activos');
@@ -779,6 +787,10 @@ export default function RecetasScreen() {
     },
   ];
 
+  if (subiendo && esDueno) {
+    return <SubirPrecios onVolver={() => setSubiendo(false)} />;
+  }
+
   return (
     <PageShell className="overflow-y-auto">
       <PageHeader
@@ -787,9 +799,20 @@ export default function RecetasScreen() {
         descripcion="Ingeniería de menú y costos"
         scopeAtajos="tabla-recetas"
         acciones={
-          <Button icono={Plus} onClick={abrirNuevo}>
-            Nuevo platillo
-          </Button>
+          <>
+            {esDueno && (
+              <Button
+                variante="secundario"
+                icono={TrendingUp}
+                onClick={() => setSubiendo(true)}
+              >
+                Subir precios
+              </Button>
+            )}
+            <Button icono={Plus} onClick={abrirNuevo}>
+              Nuevo platillo
+            </Button>
+          </>
         }
       />
 
