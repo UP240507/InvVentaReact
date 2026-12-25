@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import {
   ShieldOff,
   LogOut,
@@ -7,19 +7,27 @@ import {
   DoorOpen,
   DollarSign,
   Loader2,
+  LogIn,
 } from 'lucide-react';
 import { useSessionStore } from '../../store/useSessionStore';
 import { useAppStore } from '../../store/useAppStore';
 import { getCapacidades, tieneFlag } from '../../lib/Permisos';
 import { horaBase, formatoLocal } from '../../lib/Reloj';
+import { estaDentro } from '../../lib/Asistencias';
 
 // Quién puede ABRIR la caja desde /espera: flag 'abre_caja' (Proyecto L).
 // Gestión hace bypass de TurnoRoute (no llega aquí), pero el flag la cubre por
 // defensa. El resto del staff espera a que alguien con el flag abra el turno.
 export default function EsperaScreen() {
-  const { empleadoActivo, cerrarSesionEmpleado, getRutaInicial } =
+  const { empleadoActivo, cerrarSesionEmpleado, getRutaInicial, faltaMarca } =
     useSessionStore();
-  const { turnos, abrirTurno, roles_permisos } = useAppStore();
+  const {
+    turnos,
+    abrirTurno,
+    roles_permisos,
+    asistencias,
+    asistenciasCargadas,
+  } = useAppStore();
   const navigate = useNavigate();
 
   const [fondo, setFondo] = useState('');
@@ -39,6 +47,20 @@ export default function EsperaScreen() {
     }
   }, [turnos, navigate, getRutaInicial]);
 
+  // La entrada con la que esta persona está dentro (H54). Con ella la espera
+  // le dice desde qué hora cuenta su día y le ofrece marcar la salida: quien
+  // cierra la caja cae aquí y a veces ya se va.
+  const entrada = empleadoActivo
+    ? estaDentro(asistencias, empleadoActivo.id)
+    : null;
+  const horaDeEntrada = entrada
+    ? formatoLocal(
+        new Date(entrada.fecha_hora),
+        { hour: '2-digit', minute: '2-digit' },
+        { tipo: 'hora' },
+      )
+    : null;
+
   const handleAbrirCaja = async () => {
     if (abriendo) return;
     setAbriendo(true);
@@ -54,10 +76,20 @@ export default function EsperaScreen() {
     }
   };
 
+  // La salida se marca en el reloj, con su PIN, y no aquí: así sigue valiendo
+  // el candado de jornada y su autorización (diseño H54 §4).
+  const handleMarcarSalida = () => navigate('/checador?marca=salida');
+
   const handleSalir = () => {
     cerrarSesionEmpleado();
     navigate('/checador', { replace: true });
   };
+
+  // La pared (H54): sin entrada no se espera ni se abre la caja. Se decide
+  // sólo con las marcas ya cargadas, nunca por ausencia.
+  if (empleadoActivo && asistenciasCargadas && faltaMarca()) {
+    return <Navigate to="/checador?falta=entrada" replace />;
+  }
 
   return (
     <div className="min-h-screen bg-ops-panel-2 dark:bg-ops-bg flex flex-col items-center justify-center p-6 transition-colors duration-lenta relative">
@@ -154,9 +186,11 @@ export default function EsperaScreen() {
               </p>
             </div>
             <p className="text-ops-muted font-bold text-base leading-relaxed">
-              El turno de caja aún no ha sido abierto. Tus pantallas se
-              habilitarán automáticamente en cuanto el cajero o el gerente lo
-              abra.
+              {horaDeEntrada
+                ? `Tu entrada quedó registrada a las ${horaDeEntrada}. `
+                : ''}
+              Tus pantallas se abren en cuanto el cajero o el gerente abra la
+              caja.
             </p>
             <div className="flex items-center justify-center gap-2 text-ops-muted">
               <Clock className="w-4 h-4" />
@@ -178,6 +212,16 @@ export default function EsperaScreen() {
             { tipo: 'hora' },
           )}
         </p>
+
+        {entrada && (
+          <button
+            onClick={handleMarcarSalida}
+            className="flex items-center gap-2 mx-auto px-6 py-3 rounded-ui border-2 border-ops-border text-ops-ink font-bold hover:border-ops-accent transition-all active:scale-95"
+          >
+            <LogIn className="w-4 h-4 rotate-180" />
+            Marcar mi salida
+          </button>
+        )}
 
         {/* Botón salir */}
         <button
