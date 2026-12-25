@@ -117,8 +117,18 @@ function EmpleadoRoute() {
 }
 
 function TurnoRoute() {
-  const { hayTurnoActivo } = useSessionStore();
-  const { flag } = usePermisos();
+  const { hayTurnoActivo, faltaMarca } = useSessionStore();
+  const { flag, porPin } = usePermisos();
+  // Suscribirse a las marcas: la que se acaba de escribir en el reloj tiene que
+  // abrir la puerta sin recargar.
+  useAppStore((s) => s.asistencias);
+  const cargadas = useAppStore((s) => s.asistenciasCargadas);
+
+  // La pared (H54) va antes del atajo de `exento_turno`: el gerente no
+  // necesita caja abierta para operar, pero sí haber marcado su entrada.
+  if (porPin && cargadas && faltaMarca()) {
+    return <Navigate to="/checador?falta=entrada" replace />;
+  }
 
   // Exento o no, lo dice quien opera (ver `quienOpera`): el cajero que puso
   // su PIN en la caja espera la apertura como en su teléfono, aunque el dueño

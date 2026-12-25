@@ -10,6 +10,7 @@ import {
   tieneFlag,
 } from '../lib/Permisos';
 import { horaBase } from '../lib/Reloj';
+import { estaDentro } from '../lib/Asistencias';
 
 // ─── GUARDS POR CAPACIDADES (Proyecto L, tanda 2) ─────────────────────────────
 // Ya no hay mapas de rutas por NOMBRE de rol aquí: las capacidades viven en
@@ -193,6 +194,28 @@ export const useSessionStore = create(
 
         const turnos = useAppStore.getState().turnos || [];
         return turnos.some((t) => t.estado === 'abierto');
+      },
+
+      // ── LA PARED: SIN ENTRADA NO SE OPERA (H54, D2) ──────────────────────
+      // Hasta la 0.3.12 la espera y las pantallas de operación sólo miraban si
+      // había turno. Quien cierra la caja conserva su sesión (H32), así que el
+      // 12-dic el cajero cerró y abrió el turno siguiente sin pasar por el
+      // reloj: días operando sin marca de entrada.
+      //
+      // Se mira con las capacidades del ROL y no con las operativas: el
+      // gerente que mesera con su PIN operativo también checa, como en el
+      // reloj. Quien no checa (el Admin y el dueño, `checa` en false) nunca
+      // queda fuera. Sin persona por PIN no hay a quién pedirle la marca.
+      faltaMarca: () => {
+        const { empleadoActivo } = get();
+        if (!empleadoActivo) return false;
+        const cap = getCapacidades(
+          getRolEfectivo(empleadoActivo),
+          useAppStore.getState().roles_permisos,
+        );
+        if (cap?.checa === false) return false;
+        const asistencias = useAppStore.getState().asistencias || [];
+        return !estaDentro(asistencias, empleadoActivo.id);
       },
 
       // ── HELPER: ruta inicial según capacidades del rol ──────────────────

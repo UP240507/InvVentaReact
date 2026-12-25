@@ -55,6 +55,10 @@ function soltarReloj(id) {
 export const useAppStore = create((set, get) => ({
   // ─── 1. ESTADO GLOBAL (RAM) ──────────────────────────────────────────────
   isLoading: false,
+  // Las marcas ya llegaron de Dexie o de la base. Hasta entonces `asistencias`
+  // vacía no quiere decir "nadie ha marcado", y la pared (H54) no decide por
+  // ausencia: si lo hiciera, cada arranque mandaría a todos al reloj.
+  asistenciasCargadas: false,
   avisos: [],
   // (Proyecto D · tanda 3) MISMO criterio que el boot de App.jsx: sin
   // preferencia guardada manda el sistema operativo. Si aquí asumiéramos
@@ -171,6 +175,7 @@ export const useAppStore = create((set, get) => ({
           clientes: await localDB.clientes.toArray(),
           auditoria: await localDB.auditoria.toArray(),
           asistencias: await localDB.asistencias.toArray(),
+          asistenciasCargadas: true,
           recados: await localDB.recados.toArray(),
           // Defensivo: nunca arrastrar terminadas a la fila activa.
           comandas_activas: (comandasLocal || []).filter(
@@ -407,7 +412,13 @@ export const useAppStore = create((set, get) => ({
         roles_permisos: rolesData || [],
         clientes: clientesData || [],
         auditoria: auditoriaData || [],
-        asistencias: asistenciasData || [],
+        // Si la consulta de marcas falló, se quedan las de Dexie: con la lista
+        // vacía la pared (H54) mandaría al reloj a quien ya marcó.
+        asistencias: Array.isArray(asistenciasData)
+          ? asistenciasData
+          : get().asistencias || [],
+        asistenciasCargadas:
+          Array.isArray(asistenciasData) || get().asistenciasCargadas,
         recados: recadosData || [],
         comandas_activas: comandasData || [],
         _ultimoFetchOk: horaBaseMs(), // arma el TTL anti-estampida
