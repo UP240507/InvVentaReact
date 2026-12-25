@@ -185,14 +185,19 @@ test('verificar un PIN dice quién es, y se frena a los cinco fallos', async () 
   expect(ajeno?.code).toBe('42501');
 });
 
-test('el dueño ve los hashes, pone PIN y la base no deja repetirlos', async () => {
+test('el dueño ve quién tiene PIN, no los hashes; pone PIN y la base no deja repetirlos', async () => {
   const dueno = await entrarComoDueno();
-  const { data: pines } = await dueno.from('pines').select('tipo, hash');
+  // Desde C2 (17-dic) ni el dueño lee el hash ni la llave HMAC: con los dos se
+  // pueden probar PINs sin pasar por ningún freno. Ve quién tiene PIN.
+  const { data: pines, error: errPines } = await dueno
+    .from('pines')
+    .select('tipo, staff_id, usuario_id');
+  expect(errPines).toBeNull();
   expect(pines.length).toBeGreaterThan(0);
-  // Nada en claro: 64 caracteres hexadecimales.
-  for (const p of pines) expect(p.hash).toMatch(/^[0-9a-f]{64}$/);
-  const { data: llaves } = await dueno.from('pin_llaves').select('restaurante_id');
-  expect(llaves).toHaveLength(1);
+  const { error: errHash } = await dueno.from('pines').select('hash');
+  expect(errHash?.code).toBe('42501');
+  const { error: errLlave } = await dueno.from('pin_llaves').select('llave');
+  expect(errLlave?.code).toBe('42501');
 
   const { data: gerente } = await dueno
     .from('staff')
