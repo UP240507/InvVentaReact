@@ -41,6 +41,8 @@ import { estaAnulada, repetidoCon } from '../../lib/Cuenta';
 import RevisarRepetido from '../dashboard/RevisarRepetido';
 import { supabase } from '../../api/supabase';
 import { formatoDinero } from '../../lib/Dinero';
+import { usePermisos } from '../../hooks/usePermisos';
+import { porRevisar, diaDelTurno } from '../../lib/CierreAutomatico';
 import {
   formatoLocal,
   horaBase,
@@ -111,6 +113,7 @@ export default function ReportesScreen() {
   } = useAppStore();
   const { enqueueAction } = useSyncStore();
   const { user } = useAuthStore();
+  const { flag } = usePermisos();
 
   const [tab, setTab] = useState('financiero');
   // Folio que se está reimprimiendo, para apagar su botón. Uno a la vez: dos
@@ -329,14 +332,16 @@ export default function ReportesScreen() {
     configuracion,
   ]);
 
-  const turnosPeriodo = useMemo(() => {
-    const inicio = new Date(fechaInicio + 'T00:00:00Z');
-    const fin = new Date(fechaFin + 'T23:59:59Z');
-    return (turnos || []).filter((t) => {
-      const f = parseUTC(t.fecha_apertura);
-      return f && f >= inicio && f <= fin;
-    });
-  }, [turnos, fechaInicio, fechaFin]);
+  // Por el día del local en que se abrió (D8, H36). Contado en UTC, el turno
+  // que abría en la noche caía en el día siguiente.
+  const turnosPeriodo = useMemo(
+    () =>
+      (turnos || []).filter((t) => {
+        const dia = diaDelTurno(t);
+        return dia && dia >= fechaInicio && dia <= fechaFin;
+      }),
+    [turnos, fechaInicio, fechaFin],
+  );
 
   // ── LOS FOLIOS QUE SE IMPRIMIERON Y NUNCA LLEGARON A VENTA ────────────────
   // Se cargan aquí y NO en el arranque de la app a propósito: es un dato de
@@ -384,6 +389,9 @@ export default function ReportesScreen() {
     const cierre = t.fecha_cierre ? parseUTC(t.fecha_cierre) : horaBase();
     return [...(ventas || []), ...(ventas_anuladas || [])]
       .filter((v) => {
+        // La venta dice de qué turno es (0.3.19). Por la hora, una que subió
+        // tarde quedaba fuera del papel. La hora sólo decide en las viejas.
+        if (v.turno_id != null) return String(v.turno_id) === String(t.id);
         const f = parseUTC(v.fecha || v.created_at);
         return f && f >= apertura && f <= cierre;
       })
@@ -525,6 +533,7 @@ export default function ReportesScreen() {
           // CONTAR» en vez de imprimir ceros que nadie contó.
           desglose: t.efectivo_desglose ?? null,
           firmadoPor: t.arqueo_autorizado_por || null,
+          sinFirma: porRevisar(t),
           // Fondo + efectivo, sin tarjeta y sin propinas. Es lo que tiene que
           // haber físicamente en el cajón; las tarjetas no pasaron por ahí y
           // las propinas se pagan aparte. Misma cuenta que la versión de papel
@@ -858,12 +867,18 @@ export default function ReportesScreen() {
                       </p>
                       <span
                         className={`text-[9px] font-black uppercase tracking-widest px-2 py-1 rounded-ui ${
-                          t.estado === 'abierto'
-                            ? 'bg-adm-ok/15 text-adm-ok'
-                            : 'bg-adm-chip dark:bg-adm-border text-adm-muted'
+                          porRevisar(t)
+                            ? 'bg-adm-danger/15 text-adm-danger'
+                            : t.estado === 'abierto'
+                              ? 'bg-adm-ok/15 text-adm-ok'
+                              : 'bg-adm-chip dark:bg-adm-border text-adm-muted'
                         }`}
                       >
-                        {t.estado}
+                        {porRevisar(t)
+                          ? t.contado_en
+                            ? 'sin firma'
+                            : 'sin contar'
+                          : t.estado}
                       </span>
                     </div>
                     <p className="text-xs font-bold text-adm-muted mt-1">
@@ -900,6 +915,20 @@ export default function ReportesScreen() {
                     (x) => String(x.id) === turnoSeleccionado,
                   );
                   if (!t) return null;
+                  // Quien va a contar no ve cuánto debía haber (0.3.19), y aquí
+                  // lo leería: el Cajero entra a Reportes.
+                  if (
+                    porRevisar(t) &&
+                    !t.contado_en &&
+                    !flag('autoriza_arqueo')
+                  ) {
+                    return (
+                      <p className="py-20 text-center font-bold text-adm-muted">
+                        Este turno se cerró solo. Sus cifras se ven cuando se
+                        cuente el cajón.
+                      </p>
+                    );
+                  }
                   const total = ventasTurno.reduce(
                     (s, v) => s + Number(v.total || 0),
                     0,
@@ -934,6 +963,13 @@ export default function ReportesScreen() {
                               ` → ${formatoLocal(new Date(t.fecha_cierre), { hour: '2-digit', minute: '2-digit' }, { tipo: 'hora' })}`}
                           </p>
                         </div>
+                        {porRevisar(t) && (
+                          <p className="text-sm font-black text-adm-danger">
+                            {t.contado_en
+                              ? `SIN FIRMA (contó ${t.contado_por})`
+                              : 'SIN CONTAR'}
+                          </p>
+                        )}
                         <button
                           onClick={() => imprimirCorteZ(t, ventasTurno)}
                           disabled={imprimiendoCorte === String(t.id)}

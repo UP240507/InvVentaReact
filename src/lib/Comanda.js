@@ -800,6 +800,9 @@ export function construirCorteZ(corte, { configuracion = {} } = {}) {
   // firmar; éste lleva el nombre de quien ya firmó con su PIN.
   if (corte.firmadoPor) {
     meta.push({ etiqueta: 'Autorizó', valor: String(corte.firmadoPor) });
+  } else if (corte.sinFirma) {
+    // Un turno que se cerró solo (0.3.19): el papel no se confunde con un corte.
+    meta.push({ etiqueta: 'Autorizó', valor: 'SIN FIRMA' });
   }
 
   const totales = [
