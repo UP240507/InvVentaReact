@@ -2138,10 +2138,9 @@ export default function PosScreen() {
           ...mesaActual,
           estado: 'ocupada',
           orden_actual: {
-            // Todo lo que ya llevaba la cuenta: folio, impresiones, quién la
-            // abrió. Rehacerla desde cero perdía el folio y la siguiente
-            // impresión acuñaba otro. Se suma este cobro a los que conoce.
-            ...conCobro(cuentaCobrada, nuevaVentaBD.id),
+            // Todo lo que ya llevaba la cuenta, y este cobro sumado a los que
+            // conoce. El folio impreso sólo si no se lo llevó esta venta.
+            ...conCobro(cuentaCobrada, nuevaVentaBD),
             items: carritoRestante,
             // Con cortesías y descuentos (H63): el mapa enseñaba de más.
             ...totalesDeOrden(carritoRestante, {

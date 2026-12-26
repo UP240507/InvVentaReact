@@ -33,9 +33,20 @@ export function conCuenta(orden, { usuario = null } = {}) {
   };
 }
 
-/** La orden después de cobrar una parte. */
-export function conCobro(orden, ventaId) {
-  return { ...orden, cobros: [...ids(orden?.cobros), ventaId] };
+/**
+ * La orden después de cobrar una parte.
+ *
+ * Si la venta se llevó el folio impreso de la mesa, lo que queda estrena el
+ * suyo: dos ventas no pueden llevar el mismo número. Con un papel parcial la
+ * venta lleva el de ese papel, y la mesa conserva el que tuviera.
+ */
+export function conCobro(orden, { id, folio } = {}) {
+  const queda = { ...orden, cobros: [...ids(orden?.cobros), id] };
+  if (folio && queda.folio === folio) {
+    delete queda.folio;
+    delete queda.impresiones;
+  }
+  return queda;
 }
 
 /**

@@ -1025,6 +1025,29 @@ describe('H42 · la cuenta que otro aparato ya cobró', () => {
     });
   });
 
+  it('cobrada una parte de una cuenta impresa, el resto no repite su folio', async () => {
+    const user = userEvent.setup();
+    const mesa = conCuentaViva();
+    mesa.orden_actual = {
+      ...mesa.orden_actual,
+      folio: 'A-V-1',
+      impresiones: 1,
+    };
+    montarMesa(mesa);
+    await user.click(
+      screen.getByRole('button', { name: /Cerrar Mesa y Cobrar/ }),
+    );
+    await user.click(await screen.findByRole('button', { name: 'Platillos' }));
+    await user.click(screen.getByRole('button', { name: '+' }));
+    await user.click(screen.getByRole('button', { name: /Pagar Restante/ }));
+    await user.click(screen.getByRole('button', { name: /Cobrar Selección/ }));
+    await waitFor(() => expect(ventaEncolada()).toBeTruthy());
+    expect(ventaEncolada().folio).toBe('A-V-1');
+    const queda = mesaGuardada().orden_actual;
+    expect(queda).toMatchObject({ cuenta_id: 'c1', total: 40 });
+    expect(queda.folio).toBeUndefined();
+  });
+
   it('si la cobran con el cuadro abierto, no se confirma un cobro de $0', async () => {
     const user = userEvent.setup();
     montarMesa(conCuentaViva());

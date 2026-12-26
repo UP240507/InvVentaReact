@@ -36,7 +36,7 @@ describe('La cuenta nace una vez y viaja entera', () => {
   });
 
   it('la venta lleva los cobros que este aparato ya conocía', () => {
-    const o = conCobro(conCobro(orden(), 1), 2);
+    const o = conCobro(conCobro(orden(), { id: 1 }), { id: 2 });
     const mesa = { id: 3, comensales_reales: 4, orden_actual: o };
     expect(cuentaDeVenta(mesa, { folioParcial: 'F9' })).toEqual({
       cuenta_id: 'c1',
@@ -45,6 +45,19 @@ describe('La cuenta nace una vez y viaja entera', () => {
       mesa_abierta_en: o.abierta_en,
       mesa_abierta_por: 'Diego',
       comensales: 4,
+    });
+  });
+
+  it('la venta que se lleva el folio impreso no se lo deja al resto', () => {
+    const impresa = orden({ folio: 'A-1', impresiones: 3 });
+    const queda = conCobro(impresa, { id: 1, folio: 'A-1' });
+    expect(queda).not.toHaveProperty('folio');
+    expect(queda).not.toHaveProperty('impresiones');
+    expect(queda).toMatchObject({ cuenta_id: 'c1', cobros: [1] });
+    // El papel parcial tiene su propio número: el de la mesa se queda.
+    expect(conCobro(impresa, { id: 1, folio: 'A-2' })).toMatchObject({
+      folio: 'A-1',
+      impresiones: 3,
     });
   });
 
