@@ -2556,7 +2556,7 @@ export default function PosScreen() {
             disabled={carrito.length === 0}
             className="w-full mb-3"
           >
-            Cuenta aparte para unos cuantos
+            Separar cuenta
           </OpsButton>
         )}
     </>

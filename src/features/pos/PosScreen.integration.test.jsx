@@ -201,7 +201,7 @@ describe('Integración · cuenta parcial en mesa → cobro', () => {
 
     // 1 · Se elige qué se lleva el grupo: 2 de las 4 cervezas.
     await user.click(
-      screen.getByRole('button', { name: /Cuenta aparte para unos cuantos/ }),
+      screen.getByRole('button', { name: /Separar cuenta/ }),
     );
     const mas = await screen.findByRole('button', {
       name: /Sumar una unidad de Cerveza/,
@@ -247,7 +247,7 @@ describe('Integración · cuenta parcial en mesa → cobro', () => {
     montarMesa();
 
     await user.click(
-      screen.getByRole('button', { name: /Cuenta aparte para unos cuantos/ }),
+      screen.getByRole('button', { name: /Separar cuenta/ }),
     );
     const mas = await screen.findByRole('button', {
       name: /Sumar una unidad de Cerveza/,
@@ -293,7 +293,7 @@ describe('Integración · cuenta parcial en mesa → cobro', () => {
 
     // Se separan 2 de las 4 cervezas.
     await user.click(
-      screen.getByRole('button', { name: /Cuenta aparte para unos cuantos/ }),
+      screen.getByRole('button', { name: /Separar cuenta/ }),
     );
     const mas = await screen.findByRole('button', {
       name: /Sumar una unidad de Cerveza/,
