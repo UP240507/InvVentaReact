@@ -26,7 +26,7 @@ const venta = (id, extra) => ({
   ...extra,
 });
 const repetido = {
-  otra: venta(1),
+  otra: venta(1, { usuario: 'Carlos' }),
   venta: venta(2, { repetida_de: 1, repetida_estado: 'pendiente' }),
 };
 
@@ -67,6 +67,20 @@ describe('Revisar un cobro repetido', () => {
     const user = montar();
     await llenar(user, /Sólo entró el segundo/, 'PIN de un gerente', '1111');
     expect(h.pedidos[0]).toMatchObject({ venta: 2, anula: 1 });
+  });
+
+  it('cada opción dice cuál se queda y cuál se anula', () => {
+    montar();
+    expect(
+      screen.getByRole('radio', {
+        name: /el primero Se queda V1 \(Carlos\)\. Se anula V2 \(Diego\)\./,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('radio', {
+        name: /el segundo Se queda V2 \(Diego\)\. Se anula V1 \(Carlos\)\./,
+      }),
+    ).toBeInTheDocument();
   });
 
   it('con el corte ya firmado pide la contraseña del dueño', async () => {

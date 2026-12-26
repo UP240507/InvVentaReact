@@ -62,12 +62,16 @@ export default function RevisarRepetido({ repetido, onCerrar }) {
   // La base lo vuelve a comprobar; aquí sólo evita pedir un PIN que no sirve.
   const pideDueno = soyDueno || turnoDe(afectada)?.estado === 'cerrado';
 
+  // Primero cuál se queda: enseñando sólo el folio que se anula, "Sólo entró el
+  // segundo" parecía apuntar al primero (Chris, barrida de la 0.3.17).
+  const seQueda = (si, no) =>
+    `Se queda ${si.folio} (${si.usuario}). Se anula ${no.folio} (${no.usuario}).`;
   const opciones = [
     ['dos', 'Entró dinero en los dos', 'Los dos se quedan en el corte.'],
     ...(otra
       ? [
-          [venta.id, 'Sólo entró el primero', `Se anula ${venta.folio}.`],
-          [otra.id, 'Sólo entró el segundo', `Se anula ${otra.folio}.`],
+          [venta.id, 'Sólo entró el primero', seQueda(otra, venta)],
+          [otra.id, 'Sólo entró el segundo', seQueda(venta, otra)],
         ]
       : []),
   ];
