@@ -8,6 +8,12 @@ import {
   propinasPagadasDelTurno,
 } from '../../lib/Arqueo';
 import { repartosDelTurno } from '../../api/repartosDelTurno';
+import { ventasDelTurno } from '../../api/ventasDelTurno';
+import {
+  ponerVentas as mezclarVentas,
+  repetidosPendientes,
+} from '../../lib/Cuenta';
+import AvisoRepetidos from './AvisoRepetidos';
 import DesgloseEfectivo from './DesgloseEfectivo';
 import { mesasAbiertas as mesasQueBloquean } from '../../lib/Franjas';
 import { abrirCajonConRegistro, MOTIVOS } from '../../lib/Cajon';
@@ -40,6 +46,7 @@ export default function CierreTurnoModal({ onClose }) {
     turnos,
     configuracion,
     cerrarTurno,
+    ponerVentas,
     showToast,
     registrarAuditoria,
   } = useAppStore();
@@ -78,6 +85,30 @@ export default function CierreTurnoModal({ onClose }) {
     [ventas, turnoActivo],
   );
 
+  // ── LAS VENTAS DE TODOS LOS APARATOS (H64) ──────────────────────────────
+  // El corte sumaba lo que esta caja tenía en memoria, y lo cobrado en un
+  // teléfono podía no estar. Se le pregunta a la base al abrir y otra vez al
+  // firmar. `null` es "todavía no contesta".
+  const [alDia, setAlDia] = useState(null);
+  const turnoId = turnoActivo?.id;
+  useEffect(() => {
+    let vivo = true;
+    ventasDelTurno(turnoId).then((r) => {
+      if (!vivo) return;
+      ponerVentas?.(r.filas);
+      setAlDia(r.alDia);
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [turnoId, ponerVentas]);
+
+  const sinRevisar = (lista) =>
+    repetidosPendientes(lista).filter(
+      (r) => String(r.venta.turno_id) === String(turnoId),
+    ).length;
+  const repetidos = sinRevisar(ventas);
+
   // Las propinas que la caja pagó en este turno salen del cajón (D8, 06-dic):
   // el esperado baja en lo pagado. Se buscan al abrir el cuadro.
   const [repartos, setRepartos] = useState([]);
@@ -92,13 +123,11 @@ export default function CierreTurnoModal({ onClose }) {
   }, [turnoActivo?.id]);
   const propinasPagadas = propinasPagadasDelTurno(repartos, turnoActivo?.id);
 
-  const esperadoEnCaja =
+  const esperadoCon = (m, pagadas) =>
     Math.round(
-      ((turnoActivo?.fondo_inicial || 0) +
-        (metricas?.efectivo || 0) -
-        propinasPagadas) *
-        100,
+      ((turnoActivo?.fondo_inicial || 0) + (m?.efectivo || 0) - pagadas) * 100,
     ) / 100;
+  const esperadoEnCaja = esperadoCon(metricas, propinasPagadas);
 
   // La diferencia sale del DESGLOSE, nunca de un número tecleado. Y mientras no
   // se haya contado es `null`, no cero: un cero diría que la caja cuadra, que
@@ -121,6 +150,39 @@ export default function CierreTurnoModal({ onClose }) {
     }
 
     setIsSubmitting(true);
+
+    // ── LA FIRMA ES SOBRE LO QUE HAY AHORA ──────────────────────────────
+    // Contar la caja toma minutos y en ese rato se puede cobrar desde un
+    // teléfono. Si algo del corte cambió, se enseña y se vuelve a firmar.
+    const frescas = await ventasDelTurno(turnoId);
+    const { ventas: todas } = mezclarVentas(
+      useAppStore.getState(),
+      frescas.filas,
+    );
+    const nuevas = calcularTotalesTurno(todas, turnoActivo, parseUTC);
+    const cambio = [
+      'efectivo',
+      'tarjeta',
+      'transferencia',
+      'propinas',
+      'totalVentas',
+      'ticketsCount',
+    ].some((k) => nuevas[k] !== metricas[k]);
+    const seFueLaRed = alDia !== false && !frescas.alDia;
+    if (cambio || seFueLaRed || sinRevisar(todas) > 0) {
+      ponerVentas?.(frescas.filas);
+      setAlDia(frescas.alDia);
+      setPin('');
+      setIsSubmitting(false);
+      return showToast(
+        sinRevisar(todas) > 0
+          ? 'Hay un cobro repetido sin revisar. Resuélvelo para cerrar.'
+          : cambio
+            ? `Entraron ventas mientras contabas. Ahora el sistema espera ${formatoDinero(esperadoCon(nuevas, propinasPagadas))}. Revisa y firma otra vez.`
+            : 'Se fue la conexión: pueden faltar ventas de otros aparatos. Si aun así quieres cerrar, firma otra vez.',
+        'error',
+      );
+    }
 
     // ── EL CAJÓN NO PUEDE BLOQUEAR EL CIERRE ────────────────────────────
     // `abrirCajon` no reintenta y puede fallar: hub apagado, impresora sin
@@ -210,6 +272,17 @@ export default function CierreTurnoModal({ onClose }) {
               </p>
             </div>
           </div>
+        )}
+
+        <AvisoRepetidos turnoId={turnoActivo.id} />
+
+        {alDia === false && (
+          <p
+            role="status"
+            className="px-8 py-3 bg-adm-warn/10 border-b border-adm-warn/20 text-sm font-bold text-adm-warn"
+          >
+            Sin conexión: pueden faltar ventas de otros aparatos.
+          </p>
         )}
 
         {/* ── EL CUADRO TIENE QUE CABER EN LA PANTALLA ──────────────────
@@ -420,7 +493,12 @@ export default function CierreTurnoModal({ onClose }) {
           <button
             onClick={handleConfirmarCierre}
             disabled={
-              isSubmitting || !conto || pin === '' || mesasAbiertas.length > 0
+              isSubmitting ||
+              !conto ||
+              pin === '' ||
+              mesasAbiertas.length > 0 ||
+              repetidos > 0 ||
+              alDia === null
             }
             className="flex-1 py-4 rounded-ui font-black text-adm-danger-fg bg-adm-danger shadow-lg shadow-adm-danger/30 transition-transform active:scale-95 flex items-center justify-center gap-2 disabled:opacity-50"
           >

@@ -19,6 +19,7 @@ const h = vi.hoisted(() => ({
   auditoria: [],
   abrio: { ok: true },
   repartos: [],
+  enBase: [],
 }));
 
 vi.mock('../../store/useAppStore', () => ({
@@ -45,6 +46,12 @@ vi.mock('../../lib/Hub', () => ({
 vi.mock('../../api/repartosDelTurno', () => ({
   repartosDelTurno: async () => h.repartos,
 }));
+
+// Las ventas del turno en la base (H64). Vacía: lo que hay es lo local.
+vi.mock('../../api/ventasDelTurno', () => ({
+  ventasDelTurno: async () => h.enBase.shift() ?? { filas: [], alDia: true },
+}));
+vi.mock('../../api/cobroRepetido', () => ({ resolverCobroRepetido: vi.fn() }));
 
 import CierreTurnoModal from './CierreTurnoModal';
 
@@ -74,7 +81,7 @@ const ROLES = [
   { rol: 'Cajero', capacidades: { autoriza_arqueo: false, abre_cajon: true } },
 ];
 
-const montar = (mesas = []) => {
+const montar = (mesas = [], extra = {}) => {
   Object.assign(h.app, {
     mesas,
     ventas: [],
@@ -85,6 +92,8 @@ const montar = (mesas = []) => {
     cerrarTurno: async (d) => h.cierres.push(d),
     showToast: (m) => h.avisos.push(m),
     registrarAuditoria: (f) => h.auditoria.push(f),
+    ponerVentas: () => {},
+    ...extra,
   });
   render(<CierreTurnoModal onClose={() => {}} />);
 };
@@ -109,6 +118,7 @@ beforeEach(() => {
   h.auditoria.length = 0;
   h.abrio = { ok: true };
   h.repartos = [];
+  h.enBase = [];
   for (const k of Object.keys(h.app)) delete h.app[k];
 });
 
@@ -251,5 +261,83 @@ describe('CierreTurnoModal · las propinas pagadas salen del cajón (D8, 06-dic)
     montar();
     await Promise.resolve();
     expect(screen.queryByText('Propinas pagadas')).toBeNull();
+  });
+});
+
+// H64 (0.3.17): el corte sumaba sólo lo que la caja tenía en memoria.
+describe('H64 · el corte suma las ventas de todos los aparatos', () => {
+  const venta = (id, extra = {}) => ({
+    id,
+    turno_id: 'T1',
+    folio: `V${id}`,
+    total: 200,
+    efectivo: 200,
+    metodo_pago: 'efectivo',
+    usuario: 'Diego',
+    fecha: '2026-09-06T15:00:00.000Z',
+    ...extra,
+  });
+  // Una caja de verdad: lo que llega de la base se ve en pantalla.
+  const montarViva = () =>
+    montar([], {
+      ponerVentas: (filas) => {
+        h.app.ventas = [
+          ...h.app.ventas.filter((v) => !filas.some((f) => f.id === v.id)),
+          ...filas,
+        ];
+      },
+    });
+
+  it('lo cobrado en un teléfono está en el esperado', async () => {
+    h.enBase = [
+      { filas: [venta(1)], alDia: true },
+      { filas: [venta(1)], alDia: true },
+    ];
+    montarViva();
+    const user = userEvent.setup();
+    await contar(user, '$1,000', 1);
+    await contar(user, '$200', 1);
+    await firmar(user, '1111');
+    // Con la 0.3.16 el esperado era 1000 y salían $200 "sobrantes".
+    expect(h.cierres[0].efectivo_esperado).toBe(1200);
+    expect(h.cierres[0].diferencia).toBe(0);
+  });
+
+  it('si entró una venta mientras contaban, no cierra: enseña y pide otra firma', async () => {
+    h.enBase = [
+      { filas: [], alDia: true },
+      { filas: [venta(1)], alDia: true },
+    ];
+    montarViva();
+    const user = userEvent.setup();
+    await contar(user, '$1,000', 1);
+    await firmar(user, '1111');
+    expect(h.cierres).toEqual([]);
+    expect(h.avisos.at(-1)).toMatch(/Ahora el sistema espera \$1,200\.00/);
+  });
+
+  it('sin conexión lo dice, y deja cerrar', async () => {
+    h.enBase = [
+      { filas: [], alDia: false },
+      { filas: [], alDia: false },
+    ];
+    montarViva();
+    const user = userEvent.setup();
+    expect(
+      await screen.findByText(/pueden faltar ventas de otros aparatos/),
+    ).toBeTruthy();
+    await contar(user, '$1,000', 1);
+    await firmar(user, '1111');
+    expect(h.cierres).toHaveLength(1);
+  });
+
+  it('con un cobro repetido sin revisar no hay corte', async () => {
+    const repetida = venta(2, { repetida_de: 1, repetida_estado: 'pendiente' });
+    montar([], { ventas: [venta(1), repetida] });
+    const user = userEvent.setup();
+    await contar(user, '$1,000', 1);
+    expect(screen.getByText(/Cobro repetido de \$200\.00/)).toBeTruthy();
+    await firmar(user, '1111');
+    expect(h.cierres).toEqual([]);
   });
 });

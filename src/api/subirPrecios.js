@@ -38,7 +38,7 @@ function conexionAparte() {
 }
 
 /** Llama a `funcion` con la contraseña recién puesta. */
-async function conContrasena(contrasena, funcion, datos) {
+export async function conContrasena(contrasena, funcion, datos) {
   const email = useAuthStore.getState().session?.user?.email;
   if (!email) return { ok: false, error: 'Entra otra vez con tu cuenta.' };
   const aparte = conexionAparte();

@@ -8,6 +8,7 @@ import { camposQueCambiaron, conCambiosEnCola } from '../lib/Payload';
 import { nuevoUuid } from '../lib/Uuid';
 import { mesasAbiertas } from '../lib/Franjas';
 import { asignacionesParaTurnoNuevo } from '../lib/ZonasDelTurno';
+import { separarVentas, ponerVentas } from '../lib/Cuenta';
 import { COLUMNAS_STAFF, COLUMNAS_USUARIOS, sinPin } from '../lib/Columnas';
 import {
   agregarAviso,
@@ -83,7 +84,8 @@ export const useAppStore = create((set, get) => ({
   productos: [],
   recetas: [],
   mesas: [],
-  ventas: [],
+  ventas: [], // las que cuentan; ver `separarVentas` en lib/Cuenta
+  ventas_anuladas: [], // cobros repetidos que no fueron dinero (0.3.17)
   proveedores: [],
   // Empaques de compra por pareja proveedor-producto («1 arpilla = 30 kg»).
   proveedorProducto: [],
@@ -167,7 +169,7 @@ export const useAppStore = create((set, get) => ({
           productos: await localDB.productos.toArray(),
           recetas: await localDB.recetas.toArray(),
           mesas: await localDB.mesas.toArray(),
-          ventas: await localDB.ventas.toArray(),
+          ...separarVentas(await localDB.ventas.toArray()),
           proveedores: await localDB.proveedores.toArray(),
           proveedorProducto: await localDB.proveedor_producto.toArray(),
           usuarios: await localDB.usuarios.toArray(),
@@ -406,7 +408,7 @@ export const useAppStore = create((set, get) => ({
         productos: prodData || [],
         recetas: recData || [],
         mesas: mesasData || [],
-        ventas: ventasData || [],
+        ...separarVentas(ventasData),
         proveedores: provData || [],
         proveedorProducto: empaquesData || [],
         usuarios: usersData || [],
@@ -519,6 +521,22 @@ export const useAppStore = create((set, get) => ({
     } finally {
       set({ isLoading: false, _fetchEnCurso: false });
     }
+  },
+
+  /** Ventas leídas de la base: del canal, del corte o de una revisión. */
+  ponerVentas: (filas) => {
+    if (!filas?.length) return;
+    set((state) => ponerVentas(state, filas));
+    // A la copia local va la fila ya mezclada: un aviso de realtime no trae las
+    // columnas largas que no cambiaron, y guardarlo tal cual borraría `items`.
+    const { ventas, ventas_anuladas } = get();
+    const tocadas = new Set(filas.map((v) => String(v.id)));
+    const completas = [...ventas, ...ventas_anuladas].filter((v) =>
+      tocadas.has(String(v.id)),
+    );
+    void Promise.resolve(localDB.ventas?.bulkPut?.(completas)).catch(() => {
+      // La copia local se repone en la siguiente carga.
+    });
   },
 
   // ─── 2b. EL CATÁLOGO, AL DÍA (H57) ──────────────────────────────────────
@@ -838,6 +856,15 @@ export const useAppStore = create((set, get) => ({
             }
             return { clientes: [cliente, ...(state.clientes || [])] };
           });
+        },
+      )
+      // Las ventas de los demás aparatos (H64, 0.3.17). Sin esto la caja sólo
+      // conocía las suyas y las que leyó al entrar, y el corte sumaba eso.
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'ventas' },
+        (payload) => {
+          if (payload.new?.id != null) get().ponerVentas([payload.new]);
         },
       )
       // El aviso sólo sirve de señal: se relee el catálogo completo.

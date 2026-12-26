@@ -37,6 +37,8 @@ import { aISOLocal } from '../../lib/Fechas';
 import { dineroPorMetodo } from '../../lib/Metricas';
 import { FRANJAS, soloDeFranja, cuantasSinFranja } from '../../lib/Franjas';
 import { foliosSinVenta } from '../../lib/Folio';
+import { estaAnulada, repetidoCon } from '../../lib/Cuenta';
+import RevisarRepetido from '../dashboard/RevisarRepetido';
 import { supabase } from '../../api/supabase';
 import { formatoDinero } from '../../lib/Dinero';
 import {
@@ -95,6 +97,7 @@ const TABS = [
 export default function ReportesScreen() {
   const {
     ventas,
+    ventas_anuladas,
     ordenesCompra,
     nominas,
     turnos,
@@ -362,12 +365,16 @@ export default function ReportesScreen() {
   // así que esto NO es una alarma: es una lista para mirar al cerrar. Lo que no
   // puede pasar es que nadie sepa que existe.
   const huecos = useMemo(
-    () => foliosSinVenta(reservas, ventas || []),
-    [reservas, ventas],
+    // Una venta anulada sí usó su folio: sin ella saldría como un hueco.
+    () =>
+      foliosSinVenta(reservas, [...(ventas || []), ...(ventas_anuladas || [])]),
+    [reservas, ventas, ventas_anuladas],
   );
 
   // ── Z-Cut: ventas del turno seleccionado ────────────────────────────────────
-  const ventasTurno = useMemo(() => {
+  // `ticketsTurno` es la lista que se enseña, con los cobros anulados; todo lo
+  // que suma usa `ventasTurno`, que no los trae.
+  const ticketsTurno = useMemo(() => {
     if (!turnoSeleccionado) return [];
     const t = turnosPeriodo.find(
       (x) => String(x.id) === String(turnoSeleccionado),
@@ -375,11 +382,18 @@ export default function ReportesScreen() {
     if (!t) return [];
     const apertura = parseUTC(t.fecha_apertura);
     const cierre = t.fecha_cierre ? parseUTC(t.fecha_cierre) : horaBase();
-    return (ventas || []).filter((v) => {
-      const f = parseUTC(v.fecha || v.created_at);
-      return f && f >= apertura && f <= cierre;
-    });
-  }, [turnoSeleccionado, turnosPeriodo, ventas]);
+    return [...(ventas || []), ...(ventas_anuladas || [])]
+      .filter((v) => {
+        const f = parseUTC(v.fecha || v.created_at);
+        return f && f >= apertura && f <= cierre;
+      })
+      .sort((a, b) => parseUTC(b.fecha) - parseUTC(a.fecha));
+  }, [turnoSeleccionado, turnosPeriodo, ventas, ventas_anuladas]);
+  const ventasTurno = useMemo(
+    () => ticketsTurno.filter((v) => !estaAnulada(v)),
+    [ticketsTurno],
+  );
+  const [revisando, setRevisando] = useState(null);
 
   // ── Reimprimir el ticket de una venta ya cobrada ────────────────────────────
   //
@@ -1012,17 +1026,17 @@ export default function ReportesScreen() {
                           Tickets del turno
                         </p>
                         <div className="max-h-[220px] overflow-y-auto space-y-2 pr-1">
-                          {ventasTurno.length === 0 ? (
+                          {ticketsTurno.length === 0 ? (
                             <p className="text-center text-adm-muted font-bold py-6 text-sm">
                               Sin tickets en este turno.
                             </p>
                           ) : (
-                            ventasTurno.map((v) => (
+                            ticketsTurno.map((v) => (
                               <div
                                 key={v.id}
                                 className="flex items-center justify-between p-3 bg-adm-bg rounded-ui border border-adm-border"
                               >
-                                <div className="flex items-center gap-3">
+                                <div className="flex flex-wrap items-center gap-3">
                                   <span className="font-black text-xs text-adm-muted dark:text-adm-ink">
                                     {v.folio}
                                   </span>
@@ -1064,9 +1078,43 @@ export default function ReportesScreen() {
                                       Cuadra mal
                                     </span>
                                   )}
+                                  {estaAnulada(v) && (
+                                    <span className="text-xs font-bold text-adm-danger">
+                                      Anulada por cobro repetido
+                                      {v.repetida_nota
+                                        ? ` (${v.repetida_nota})`
+                                        : ''}
+                                    </span>
+                                  )}
+                                  {/* La decisión se cambia desde el cobro
+                                      marcado, aunque el anulado sea el otro. */}
+                                  {v.repetida_de != null && (
+                                    <button
+                                      type="button"
+                                      className="text-xs font-bold text-adm-accent underline"
+                                      onClick={() =>
+                                        setRevisando(
+                                          repetidoCon(v, [
+                                            ...(ventas || []),
+                                            ...(ventas_anuladas || []),
+                                          ]),
+                                        )
+                                      }
+                                    >
+                                      {v.repetida_estado === 'pendiente'
+                                        ? 'Revisar cobro repetido'
+                                        : 'Cambiar decisión'}
+                                    </button>
+                                  )}
                                 </div>
                                 <div className="flex items-center gap-3">
-                                  <span className="font-black text-sm text-adm-ok">
+                                  <span
+                                    className={`font-black text-sm ${
+                                      estaAnulada(v)
+                                        ? 'line-through text-adm-muted'
+                                        : 'text-adm-ok'
+                                    }`}
+                                  >
                                     {formatoDinero(v.total)}
                                   </span>
                                   {/* El botón vive aquí y no en una pantalla
@@ -1076,7 +1124,9 @@ export default function ReportesScreen() {
                                   <button
                                     type="button"
                                     onClick={() => reimprimirTicket(v)}
-                                    disabled={reimprimiendo === v.id}
+                                    disabled={
+                                      reimprimiendo === v.id || estaAnulada(v)
+                                    }
                                     title={`Imprimir otra copia del folio ${v.folio}`}
                                     className="p-2 rounded-ui border-2 border-adm-border text-adm-muted hover:text-adm-ink hover:border-adm-muted disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                                   >
@@ -1450,6 +1500,12 @@ export default function ReportesScreen() {
           </div>
         )}
       </div>
+      {revisando && (
+        <RevisarRepetido
+          repetido={revisando}
+          onCerrar={() => setRevisando(null)}
+        />
+      )}
     </PageShell>
   );
 }
