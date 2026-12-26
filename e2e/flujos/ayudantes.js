@@ -138,8 +138,14 @@ export async function hayCajaAbierta(page) {
 }
 
 export async function abrirCaja(page, fondo = '500') {
-  await page.getByPlaceholder('0.00').fill(fondo);
   await page.getByRole('button', { name: /abrir caja/i }).click();
+  // Desde la 0.3.19 el fondo se cuenta también aquí. Si el turno anterior se
+  // cerró solo, primero se cuenta lo suyo: eso lo prueba el flujo 21.
+  const cuadro = page
+    .locator('div.fixed')
+    .filter({ has: page.getByRole('heading', { name: 'Abrir Turno' }) });
+  await contarEfectivo(cuadro, Number(fondo));
+  await cuadro.getByRole('button', { name: /iniciar turno/i }).click();
   await expect(page.getByRole('button', { name: /cerrar turno/i })).toBeVisible(
     { timeout: 15_000 },
   );
