@@ -34,6 +34,8 @@ import {
 } from 'lucide-react';
 import { formatoDinero } from '../../lib/Dinero';
 import { horaBaseMs, formatoLocal } from '../../lib/Reloj';
+import { hayHorario, problemaDelHorario } from '../../lib/CierreAutomatico';
+import HorarioSemanal from './HorarioSemanal';
 
 // (Proyecto D) Temas de color por tenant — swatches para el selector.
 const TEMAS_COLOR = [
@@ -183,9 +185,10 @@ export default function ConfiguracionScreen() {
     showToast,
     temaColor,
     aplicarTemaColor,
+    registrarAuditoria,
   } = useAppStore();
   const { user } = useAuthStore();
-  const { flag: flagOperador } = usePermisos();
+  const { flag: flagOperador, persona } = usePermisos();
 
   const conf = configuracion || {};
   const [tab, setTab] = useState('restaurante');
@@ -485,8 +488,20 @@ export default function ConfiguracionScreen() {
     zona: 'cocina',
   });
 
+  // El horario (0.3.19). Aparte del formulario: `null` es "nadie lo ha
+  // capturado", y entonces nada se cierra solo.
+  const puedeHorario = flagOperador('gestion');
+  const [horario, setHorario] = useState(conf.horario ?? null);
+
   const guardar = (e) => {
     e.preventDefault();
+
+    const problema = puedeHorario && problemaDelHorario(horario);
+    if (problema) {
+      setTab('turnos');
+      showToast(`No se guardó. ${problema}`, 'error');
+      return;
+    }
 
     // Mapeamos al schema real de tabla 'configuracion'
     // Los campos extra (impresoras, tickets, turnos) van en cfdi_config jsonb
@@ -506,6 +521,7 @@ export default function ConfiguracionScreen() {
       franjas_activas: !!form.franjas_activas,
       franja_corte: form.franja_corte || '16:00',
       franja_por_corte: !!form.franja_por_corte,
+      horario: puedeHorario ? horario : (conf.horario ?? null),
       // Los tres van juntos o no van: un bitmap sin sus medidas es basura que
       // el hub descartaría, y unas medidas sin bitmap no imprimen nada.
       logo_bitmap: form.logo_bitmap || null,
@@ -554,6 +570,19 @@ export default function ConfiguracionScreen() {
     };
 
     updateConfiguracion(payload);
+    if (
+      JSON.stringify(payload.horario) !== JSON.stringify(conf.horario ?? null)
+    ) {
+      registrarAuditoria?.({
+        usuario: persona?.nombre || user?.nombre || 'Sin identificar',
+        accion: 'HORARIO_CAMBIADO',
+        modulo: 'CONFIGURACION',
+        nivel: 'warning',
+        detalles: hayHorario(payload.horario)
+          ? 'Se cambió el horario del local, que decide cuándo se cierra solo el turno.'
+          : 'Se quitó el horario del local: el turno ya no se cierra solo.',
+      });
+    }
     showToast('Configuración guardada', 'success');
   };
 
@@ -1774,6 +1803,15 @@ export default function ConfiguracionScreen() {
             {tab === 'turnos' && (
               <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-media">
                 <p className="text-[10px] font-black text-adm-muted uppercase tracking-widest">
+                  Horario y cierre automático
+                </p>
+                <HorarioSemanal
+                  horario={horario}
+                  onCambiar={setHorario}
+                  editable={puedeHorario}
+                />
+
+                <p className="text-[10px] font-black text-adm-muted uppercase tracking-widest pt-4 border-t border-adm-border">
                   Separar la mañana de la tarde en los reportes
                 </p>
 
@@ -1794,19 +1832,31 @@ export default function ConfiguracionScreen() {
                       form={form}
                       setForm={setForm}
                     />
-                    <div className="grid grid-cols-2 gap-5">
-                      <Field
-                        label={
-                          form.franja_por_corte
-                            ? 'Si no hay corte, la tarde empieza a las'
-                            : 'Hora en que empieza la tarde'
-                        }
-                        field="franja_corte"
-                        type="time"
-                        form={form}
-                        setForm={setForm}
-                      />
-                    </div>
+                    {/* Con horario, la tarde empieza con el segundo turno de
+                        cada día (D12): dos horas para lo mismo acabarían
+                        diciendo cosas distintas. */}
+                    {hayHorario(horario) ? (
+                      <p className="text-sm font-bold text-adm-muted">
+                        {form.franja_por_corte
+                          ? 'Si no hay corte, la tarde empieza cuando abre el segundo turno del día.'
+                          : 'La tarde empieza cuando abre el segundo turno del día.'}{' '}
+                        Los días sin segundo turno, a las {form.franja_corte}.
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-5">
+                        <Field
+                          label={
+                            form.franja_por_corte
+                              ? 'Si no hay corte, la tarde empieza a las'
+                              : 'Hora en que empieza la tarde'
+                          }
+                          field="franja_corte"
+                          type="time"
+                          form={form}
+                          setForm={setForm}
+                        />
+                      </div>
+                    )}
 
                     {/* Lo que este ajuste NO hace, dicho aquí y no en un
                         documento que nadie abre. Un letrero que promete de más

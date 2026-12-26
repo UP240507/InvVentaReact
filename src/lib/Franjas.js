@@ -28,6 +28,7 @@
 // 23:20 se sellaba con el día siguiente y desaparecía del periodo.
 
 import { horaBase, partesDelLocal, diaDelLocal } from './Reloj';
+import { inicioDeLaTarde } from './CierreAutomatico';
 export const MATUTINO = 'matutino';
 export const VESPERTINO = 'vespertino';
 
@@ -96,6 +97,20 @@ export function franjaDe(fecha, corte) {
 }
 
 /**
+ * La hora en que empieza la tarde ese día si no hay corte que lo diga (D12,
+ * 0.3.19): la apertura del segundo turno del horario. El día que no tiene
+ * segundo turno, o sin horario capturado, la hora única de siempre.
+ */
+export function corteDelReloj(configuracion, fecha = horaBase()) {
+  const d = aFecha(fecha);
+  return (
+    (d && inicioDeLaTarde(configuracion?.horario, d)) ||
+    configuracion?.franja_corte ||
+    CORTE_POR_DEFECTO
+  );
+}
+
+/**
  * La franja que hay que guardar en la fila que se está escribiendo.
  *
  * **Ésta es la que se llama desde el POS, el inventario y los gastos**, y no
@@ -114,7 +129,7 @@ export function franjaAlEscribir(
   turnos = null,
 ) {
   if (!configuracion?.franjas_activas) return null;
-  const corte = configuracion?.franja_corte || CORTE_POR_DEFECTO;
+  const corte = corteDelReloj(configuracion, fecha);
   if (configuracion?.franja_por_corte) {
     return franjaPorCorte(fecha, turnos, corte);
   }
@@ -156,8 +171,8 @@ export function aFecha(v) {
  *
  * Sólo cuentan los turnos ABIERTOS Y CERRADOS ese mismo día: el turno de la
  * tarde que se cierra a las 0:30 es un corte de «hoy», pero de la jornada de
- * ayer, y contarlo pondría todo el día siguiente en la tarde. Tampoco cuentan
- * los `cerrado_forzado` (un turno huérfano que se cerró solo al abrir otro).
+ * ayer, y contarlo pondría todo el día siguiente en la tarde. El que se cerró
+ * solo sí cuenta (D6, 0.3.19): es el cambio de turno, aunque falte contarlo.
  */
 export function primerCorteDelDia(turnos, fecha = horaBase()) {
   const ahora = aFecha(fecha);

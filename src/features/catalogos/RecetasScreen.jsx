@@ -1,6 +1,7 @@
 import { useRef, useState, useMemo } from 'react';
 import { useAppStore } from '../../store/useAppStore';
 import { useCierreConEscape } from '../../hooks/useCierreConEscape';
+import { corteDelReloj } from '../../lib/Franjas';
 import { categoriasDeMenu } from '../../lib/Catalogo';
 import {
   PageShell,
@@ -1046,10 +1047,7 @@ export default function RecetasScreen() {
                         )}
                         <p className="col-span-2 text-xs font-bold text-adm-muted px-2">
                           La tarde empieza a las{' '}
-                          {String(configuracion?.franja_corte || '16:00').slice(
-                            0,
-                            5,
-                          )}{' '}
+                          {corteDelReloj(configuracion).slice(0, 5)}{' '}
                           (Configuración → Turnos). La caja sólo enseña lo que
                           se vende a esa hora, y cada producto se cobra con el
                           precio de la hora en que se pide.

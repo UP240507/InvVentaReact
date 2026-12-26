@@ -109,6 +109,11 @@ export const ACCIONES = {
     autoriza: 'flag:autoriza_arqueo',
     audita: true,
   },
+  HORARIO_CAMBIADO: {
+    clase: 'administrativa',
+    autoriza: 'flag:gestion',
+    audita: true,
+  },
   CAJON_ABIERTO: {
     clase: 'administrativa',
     autoriza: 'flag:abre_cajon',

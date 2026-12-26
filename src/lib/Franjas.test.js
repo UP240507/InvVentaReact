@@ -316,3 +316,43 @@ describe('mesasAbiertas — lo que impide el corte', () => {
     expect(mesasAbiertas(null)).toEqual([]);
   });
 });
+
+describe('la hora de respaldo sale del horario (D12, 0.3.19)', () => {
+  const horario = {
+    0: [
+      { abre: '08:30', sale: '14:00' },
+      { abre: '14:00', sale: '18:00' },
+    ],
+    1: [{ abre: '09:00', sale: '15:00' }],
+  };
+  const conf = {
+    franjas_activas: true,
+    franja_por_corte: true,
+    franja_corte: '16:00',
+    horario,
+  };
+  const domingo = (h) => new Date(2026, 11, 20, h, 5);
+  const lunes = (h) => new Date(2026, 11, 21, h, 5);
+
+  it('el domingo la tarde empieza a las 2, no a las 4', () => {
+    expect(franjaAlEscribir(conf, domingo(13), [])).toBe(MATUTINO);
+    expect(franjaAlEscribir(conf, domingo(14), [])).toBe(VESPERTINO);
+  });
+
+  it('un día sin segundo turno usa la hora única', () => {
+    expect(franjaAlEscribir(conf, lunes(14), [])).toBe(MATUTINO);
+    expect(franjaAlEscribir(conf, lunes(16), [])).toBe(VESPERTINO);
+  });
+
+  it('el turno que se cerró solo también cambia la carta (D6)', () => {
+    const solo = {
+      estado: 'cerrado',
+      cierre_automatico: true,
+      fecha_apertura: new Date(2026, 11, 20, 8, 20).toISOString(),
+      fecha_cierre: new Date(2026, 11, 20, 13, 30).toISOString(),
+    };
+    expect(franjaAlEscribir(conf, new Date(2026, 11, 20, 13, 40), [solo])).toBe(
+      VESPERTINO,
+    );
+  });
+});
