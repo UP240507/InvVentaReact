@@ -206,6 +206,18 @@ export default function SidebarLayout() {
 
   useAtajos('global', atajosGlobales, { titulo: 'Generales' });
 
+  const avisoSinRed = (
+    <>
+      <WifiOff className="w-4 h-4 text-adm-warn shrink-0" />
+      <span className="text-sm font-bold">Modo Offline</span>
+      {pendingTasks > 0 && (
+        <span className="bg-adm-warn text-adm-bg text-[10px] font-black px-2 py-0.5 rounded-full">
+          {pendingTasks} pendiente{pendingTasks !== 1 ? 's' : ''}
+        </span>
+      )}
+    </>
+  );
+
   return (
     <div className="flex h-screen font-sans overflow-hidden relative">
       {/* POPUP GLOBAL */}
@@ -247,30 +259,13 @@ export default function SidebarLayout() {
       {/* Los recados entre meseros (0.3.8): encima de cualquier pantalla. */}
       <BandejaRecados />
 
-      {/* INDICADOR OFFLINE
-          Sube por encima de la barra de pestañas cuando la hay. `bottom-12`
-          son 48 px y las pestañas miden ~56 más la franja del gesto: el aviso
-          quedaba detrás justo de lo que se toca.
-
-          Este aviso es además el motivo de que la barra de estado pueda
-          desaparecer en teléfono sin perder nada urgente: lo único de allí que
-          no puede esperar —estar sin red, en una app que presume de seguir
-          cobrando sin ella— se avisa aquí, y este banner no depende de aquella
-          barra. */}
-      {isOffline && (
-        <div
-          className={`fixed left-1/2 -translate-x-1/2 z-[100] animate-in slide-in-from-bottom-4 fade-in duration-media ${
-            acoplado ? 'bottom-12' : 'bottom-24'
-          }`}
-        >
+      {/* INDICADOR OFFLINE, con ancho. En el teléfono es una franja arriba (más
+          abajo, sobre el contenido). Deja pasar el toque: flotando se comía el
+          de lo que quedara debajo. */}
+      {isOffline && acoplado && (
+        <div className="fixed left-1/2 -translate-x-1/2 bottom-12 z-[100] pointer-events-none animate-in slide-in-from-bottom-4 fade-in duration-media">
           <div className="bg-adm-ink dark:bg-adm-panel text-adm-bg px-5 py-3 rounded-ui shadow-2xl flex items-center gap-3 border border-adm-border">
-            <WifiOff className="w-4 h-4 text-adm-warn shrink-0" />
-            <span className="text-sm font-bold">Modo Offline</span>
-            {pendingTasks > 0 && (
-              <span className="bg-adm-warn text-adm-bg text-[10px] font-black px-2 py-0.5 rounded-full">
-                {pendingTasks} pendiente{pendingTasks !== 1 ? 's' : ''}
-              </span>
-            )}
+            {avisoSinRed}
           </div>
         </div>
       )}
@@ -518,6 +513,20 @@ export default function SidebarLayout() {
       <div
         className={`flex-1 h-full flex flex-col min-h-0 min-w-0 ${isFullScreenRoute ? 'w-full' : ''}`}
       >
+        {/* ── SIN RED, EN EL TELÉFONO: ARRIBA Y SIN FLOTAR (0.3.18) ──────────
+            Hasta la 0.3.17 flotaba a 96 px del borde de abajo, que en el POS
+            es justo donde quedan "A Producción" y "Pedir Cuenta": sin red no
+            se podían tocar. En su propio renglón no tapa nada. El `z` lo deja
+            a la vista con la comanda abierta (la hoja y su velo son z-40). Aquí
+            tiene que verse: en el teléfono no hay barra de estado. */}
+        {isOffline && !acoplado && (
+          <div
+            role="status"
+            className="relative z-[45] shrink-0 bg-adm-ink dark:bg-adm-panel text-adm-bg px-4 py-1.5 flex items-center justify-center gap-3"
+          >
+            {avisoSinRed}
+          </div>
+        )}
         {!isFullScreenRoute && <Topbar />}
         {/* También en La Caja, que es pantalla completa: ahí está quien cobró. */}
         {(esGestion || puedeCerrarCaja) && <AvisoRepetidos />}

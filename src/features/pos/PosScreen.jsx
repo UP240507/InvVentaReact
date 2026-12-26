@@ -2457,6 +2457,120 @@ export default function PosScreen() {
       ? nombreMesa
       : `Mesa ${nombreMesa}`;
 
+  // ── EN EL TELÉFONO, LO QUE CRECE NO EMPUJA LOS BOTONES ───────────────────
+  // La hoja mide lo que mide la pantalla. Las rondas y las cuentas impresas
+  // eran bloques fijos junto a los botones: con dos rondas "Pedir Cuenta" y
+  // "Cerrar Mesa y Cobrar" ya quedaban abajo de la pantalla, sin forma de
+  // llegar a ellos (Chris, 25-dic, barrida de la 0.3.17). Ahora todo eso se
+  // desliza junto con la comanda, y el total y los botones no se mueven. En la
+  // caja, donde el carrito es columna, queda como estaba.
+  const avisosDeCuenta = isMesa && (
+    <>
+      {/* La cuenta ya está en la mesa: se dice, y se ofrece la salida.
+          Un botón que simplemente no responde se lee como una app rota;
+          un aviso con su llave al lado se lee como una regla. */}
+      {cuentaCerrada && (
+        <div className="mb-3 p-3 rounded-ui border-2 border-ops-warn bg-ops-warn/10">
+          <p className="text-xs font-black text-ops-ink mb-2">
+            Cuenta impresa y entregada
+            {mesaActual?.orden_actual?.folio
+              ? ` · ${mesaActual.orden_actual.folio}`
+              : ''}
+          </p>
+          <p className="text-[11px] font-bold text-ops-muted mb-3">
+            No se puede agregar hasta cobrarla. Si el cliente pidió algo más,
+            reábrela. Si sólo quiere el papel otra vez, imprímele una copia.
+          </p>
+          {/* Las dos salidas, y en este orden. Reabrir es la que
+                cambia algo —pide PIN y desbloquea la cuenta—; la copia
+                no mueve nada. Sin ella, «se me cayó el papel» obligaba
+                a reabrir, y una operación privilegiada usada por
+                costumbre deja de proteger lo que protege. */}
+          <div className="flex flex-wrap gap-2">
+            <OpsButton tamano="sm" onClick={intentarReabrir}>
+              Reabrir cuenta
+            </OpsButton>
+            <OpsButton
+              tamano="sm"
+              icono={ReceiptText}
+              onClick={reimprimirCuenta}
+              disabled={reimprimiendoCuenta || !mesaActual?.orden_actual?.folio}
+            >
+              Imprimir copia
+            </OpsButton>
+          </div>
+        </div>
+      )}
+
+      {/* ── CUENTAS YA IMPRESAS DE ESTA MESA (§F) ────────────────
+            Se derivan del carrito: cada línea lleva su folio. No hay
+            una lista guardada aparte, que sería una segunda versión de
+            lo mismo y acabaría discrepando. */}
+      {foliosDelCarrito(carrito).map((folio) => (
+        <div
+          key={folio}
+          className="mb-3 p-3 rounded-ui border-2 border-ops-accent/40 bg-ops-accent/5"
+        >
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <p className="text-xs font-black text-ops-ink">Cuenta {folio}</p>
+            <p className="text-sm font-black text-ops-ink">
+              {totalDeCuenta(folio).toLocaleString('es-MX', {
+                style: 'currency',
+                currency: 'MXN',
+              })}
+            </p>
+          </div>
+          <p className="text-[11px] font-bold text-ops-muted mb-2">
+            {lineasDeCuenta(carrito, folio).length} renglón(es) impresos. Se
+            cobra exactamente lo que dice ese papel.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <OpsButton
+              tamano="sm"
+              variante="cobro"
+              icono={CreditCard}
+              onClick={() => cobrarCuenta(folio)}
+              disabled={isProcessing}
+            >
+              Cobrar esta
+            </OpsButton>
+            <OpsButton
+              tamano="sm"
+              onClick={() => deshacerCuentaParcial(folio)}
+              disabled={isProcessing}
+            >
+              Deshacer
+            </OpsButton>
+          </div>
+        </div>
+      ))}
+
+      {/* Dividir sólo tiene sentido con `ticket_final`: en el flujo
+            de dos papeles la pre-cuenta no lleva número, así que no
+            habría nada que conciliar. */}
+      {(configuracion?.flujo_cuenta || '') === 'ticket_final' &&
+        quedaPorFacturar(carrito) && (
+          <OpsButton
+            tamano="sm"
+            icono={ReceiptText}
+            onClick={abrirParcial}
+            disabled={carrito.length === 0}
+            className="w-full mb-3"
+          >
+            Cuenta aparte para unos cuantos
+          </OpsButton>
+        )}
+    </>
+  );
+
+  const rondasDeLaMesa = isMesa && (
+    <PanelRondas
+      mesaId={mesaActual.id}
+      onRondaEntregada={marcarRondaEntregada}
+      onRondaCancelada={marcarRondaCancelada}
+    />
+  );
+
   return (
     // `h-full` y no `h-screen`: el aviso de cobro repetido va encima, y con el
     // alto de la ventana el botón de cobrar quedaba fuera de la pantalla.
@@ -2650,6 +2764,7 @@ export default function PosScreen() {
         )}
 
         <div className="flex-1 overflow-y-auto p-5 space-y-3 custom-scrollbar bg-ops-panel-2/50 transition-colors duration-lenta">
+          {!acoplado && avisosDeCuenta}
           {carrito.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-ops-muted">
               <ReceiptText className="w-20 h-20 mb-6 opacity-30" />
@@ -2839,138 +2954,57 @@ export default function PosScreen() {
               </div>
             ))
           )}
+          {!acoplado && isMesa && (
+            <div className="-mx-5 border-t border-ops-border">
+              {rondasDeLaMesa}
+            </div>
+          )}
         </div>
 
         {/* Panel de Rondas: estado dinámico de las comandas enviadas a producción */}
-        {isMesa && (
+        {isMesa && acoplado && (
           <div className="border-t border-ops-border bg-ops-panel max-h-[40dvh] overflow-y-auto custom-scrollbar shrink-0">
-            <PanelRondas
-              mesaId={mesaActual.id}
-              onRondaEntregada={marcarRondaEntregada}
-              onRondaCancelada={marcarRondaCancelada}
-            />
+            {rondasDeLaMesa}
           </div>
         )}
 
-        <div className="p-6 bg-ops-panel border-t border-ops-border transition-colors duration-lenta">
-          <div className="space-y-3 mb-6">
-            <div className="flex justify-between text-ops-muted font-bold text-sm">
-              <span>Subtotal</span>
-              <span>{formatoDinero(subtotal)}</span>
+        <div
+          className={`${acoplado ? 'p-6' : 'px-5 py-4'} shrink-0 bg-ops-panel border-t border-ops-border transition-colors duration-lenta`}
+        >
+          {acoplado ? (
+            <div className="space-y-3 mb-6">
+              <div className="flex justify-between text-ops-muted font-bold text-sm">
+                <span>Subtotal</span>
+                <span>{formatoDinero(subtotal)}</span>
+              </div>
+              <div className="flex justify-between text-ops-muted font-bold text-sm">
+                <span>IVA ({ivaRaw * 100}%)</span>
+                <span>{formatoDinero(totalIva)}</span>
+              </div>
+              <div className="flex justify-between text-ops-ink font-black text-3xl pt-4 border-t border-ops-border border-dashed">
+                <span>Total</span>
+                <span className="text-ops-ok">{formatoDinero(granTotal)}</span>
+              </div>
             </div>
-            <div className="flex justify-between text-ops-muted font-bold text-sm">
-              <span>IVA ({ivaRaw * 100}%)</span>
-              <span>{formatoDinero(totalIva)}</span>
+          ) : (
+            <div className="mb-3">
+              <p className="flex justify-between text-ops-muted font-bold text-xs">
+                <span>Subtotal {formatoDinero(subtotal)}</span>
+                <span>
+                  IVA ({ivaRaw * 100}%) {formatoDinero(totalIva)}
+                </span>
+              </p>
+              <p className="flex justify-between text-ops-ink font-black text-2xl">
+                <span>Total</span>
+                <span className="text-ops-ok">{formatoDinero(granTotal)}</span>
+              </p>
             </div>
-            <div className="flex justify-between text-ops-ink font-black text-3xl pt-4 border-t border-ops-border border-dashed">
-              <span>Total</span>
-              <span className="text-ops-ok">{formatoDinero(granTotal)}</span>
-            </div>
-          </div>
+          )}
 
           <div className="grid grid-cols-1 gap-3">
             {isMesa && (
               <>
-                {/* La cuenta ya está en la mesa: se dice, y se ofrece la salida.
-                  Un botón que simplemente no responde se lee como una app rota;
-                  un aviso con su llave al lado se lee como una regla. */}
-                {cuentaCerrada && (
-                  <div className="mb-3 p-3 rounded-ui border-2 border-ops-warn bg-ops-warn/10">
-                    <p className="text-xs font-black text-ops-ink mb-2">
-                      Cuenta impresa y entregada
-                      {mesaActual?.orden_actual?.folio
-                        ? ` · ${mesaActual.orden_actual.folio}`
-                        : ''}
-                    </p>
-                    <p className="text-[11px] font-bold text-ops-muted mb-3">
-                      No se puede agregar hasta cobrarla. Si el cliente pidió
-                      algo más, reábrela. Si sólo quiere el papel otra vez,
-                      imprímele una copia.
-                    </p>
-                    {/* Las dos salidas, y en este orden. Reabrir es la que
-                        cambia algo —pide PIN y desbloquea la cuenta—; la copia
-                        no mueve nada. Sin ella, «se me cayó el papel» obligaba
-                        a reabrir, y una operación privilegiada usada por
-                        costumbre deja de proteger lo que protege. */}
-                    <div className="flex flex-wrap gap-2">
-                      <OpsButton tamano="sm" onClick={intentarReabrir}>
-                        Reabrir cuenta
-                      </OpsButton>
-                      <OpsButton
-                        tamano="sm"
-                        icono={ReceiptText}
-                        onClick={reimprimirCuenta}
-                        disabled={
-                          reimprimiendoCuenta ||
-                          !mesaActual?.orden_actual?.folio
-                        }
-                      >
-                        Imprimir copia
-                      </OpsButton>
-                    </div>
-                  </div>
-                )}
-
-                {/* ── CUENTAS YA IMPRESAS DE ESTA MESA (§F) ────────────────
-                    Se derivan del carrito: cada línea lleva su folio. No hay
-                    una lista guardada aparte, que sería una segunda versión de
-                    lo mismo y acabaría discrepando. */}
-                {foliosDelCarrito(carrito).map((folio) => (
-                  <div
-                    key={folio}
-                    className="mb-3 p-3 rounded-ui border-2 border-ops-accent/40 bg-ops-accent/5"
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-2">
-                      <p className="text-xs font-black text-ops-ink">
-                        Cuenta {folio}
-                      </p>
-                      <p className="text-sm font-black text-ops-ink">
-                        {totalDeCuenta(folio).toLocaleString('es-MX', {
-                          style: 'currency',
-                          currency: 'MXN',
-                        })}
-                      </p>
-                    </div>
-                    <p className="text-[11px] font-bold text-ops-muted mb-2">
-                      {lineasDeCuenta(carrito, folio).length} renglón(es)
-                      impresos. Se cobra exactamente lo que dice ese papel.
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      <OpsButton
-                        tamano="sm"
-                        variante="cobro"
-                        icono={CreditCard}
-                        onClick={() => cobrarCuenta(folio)}
-                        disabled={isProcessing}
-                      >
-                        Cobrar esta
-                      </OpsButton>
-                      <OpsButton
-                        tamano="sm"
-                        onClick={() => deshacerCuentaParcial(folio)}
-                        disabled={isProcessing}
-                      >
-                        Deshacer
-                      </OpsButton>
-                    </div>
-                  </div>
-                ))}
-
-                {/* Dividir sólo tiene sentido con `ticket_final`: en el flujo
-                    de dos papeles la pre-cuenta no lleva número, así que no
-                    habría nada que conciliar. */}
-                {(configuracion?.flujo_cuenta || '') === 'ticket_final' &&
-                  quedaPorFacturar(carrito) && (
-                    <OpsButton
-                      tamano="sm"
-                      icono={ReceiptText}
-                      onClick={abrirParcial}
-                      disabled={carrito.length === 0}
-                      className="w-full mb-3"
-                    >
-                      Cuenta aparte para unos cuantos
-                    </OpsButton>
-                  )}
+                {acoplado && avisosDeCuenta}
 
                 <div className="grid grid-cols-2 gap-3">
                   <OpsButton
