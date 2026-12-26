@@ -46,10 +46,18 @@ export const ACCIONES = {
   TRASPASO_MESA: {
     clase: 'operativa',
     audita: true,
-    deuda: 'Pasa por encima de una cuenta impresa sin PIN (H1): fase 3.',
   },
   // Sólo con la cuenta en $0 y sin rondas en camino (H46).
   MESA_LIBERADA: { clase: 'operativa', audita: true },
+  // Una ronda que mandó un aparato atrasado sí es de la gente que está en la
+  // mesa (0.3.17). Quitarla es administrativo: ya salió de cocina.
+  RONDA_ATRASADA_CONFIRMADA: { clase: 'operativa', audita: true },
+  RONDA_ATRASADA_QUITADA: {
+    clase: 'administrativa',
+    autoriza: 'flag:autoriza_descuentos',
+    motivo: true,
+    audita: true,
+  },
   VALE_PROPINA_IMPRESO: { clase: 'operativa', audita: true },
   // Decidida operativa el 23-oct (censo §3.2): los clientes cambian de idea.
   CUENTA_PARCIAL_DESHECHA: { clase: 'operativa', audita: true },
@@ -250,4 +258,7 @@ export const ACCIONES = {
   // Ni `SUBIDA_PRECIOS` ni `SUBIDA_PRECIOS_DESHECHA`: las escriben
   // `subir_precios` y `deshacer_subida_precios`, que piden la cuenta del dueño,
   // su contraseña recién puesta y un motivo.
+  // Ni `COBRO_REPETIDO`, `COBRO_REPETIDO_RESUELTO` ni `RONDA_ATRASADA` (0.3.17):
+  // las escribe la migración `cuenta_por_mesa`. Resolver pide PIN de gestión, o
+  // la contraseña del dueño, y motivo.
 };

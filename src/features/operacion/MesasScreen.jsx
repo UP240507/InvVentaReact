@@ -6,7 +6,12 @@ import { useSyncStore } from '../../store/useSyncStore';
 import { useSessionStore } from '../../store/useSessionStore';
 import { useAuthStore } from '../auth/useAuthStore';
 import { totalesDeOrden } from '../../lib/Fiscal';
-import { puedeLiberar, puedeTraspasar } from '../../lib/OrdenMesa';
+import {
+  puedeLiberar,
+  puedeRecibirTraspaso,
+  puedeTraspasar,
+} from '../../lib/OrdenMesa';
+import { conCuenta, soltarCuenta } from '../../lib/Cuenta';
 import {
   asignacionesVigentes,
   puedeTocarMesa,
@@ -529,6 +534,11 @@ export default function MesasScreen() {
 
     const destino = mesas.find((m) => String(m.id) === String(mesaDestinoId));
     if (!destino) return showToast('Mesa destino no encontrada', 'error');
+    if (!puedeRecibirTraspaso(destino))
+      return showToast(
+        `${destino.nombre} ya tiene la cuenta impresa: reábrela con PIN en La Caja para traspasarle`,
+        'error',
+      );
 
     const itemsOriginales = mesaOrigen.orden_actual?.items || [];
     const itemsParaMover = itemsOriginales.filter((_, idx) =>
@@ -543,36 +553,41 @@ export default function MesasScreen() {
       (_, idx) => !itemsSeleccionados.includes(idx),
     );
 
-    // Totales vía motor fiscal (sin doble IVA). orden_actual unificado: {items, subtotal, total}.
-    const fOrigen = totalDeItems(itemsRestantes);
-    const payloadOrigen = {
-      ...mesaOrigen,
-      estado: itemsRestantes.length === 0 ? 'libre' : mesaOrigen.estado,
-      comensales_reales:
-        itemsRestantes.length === 0 ? 0 : mesaOrigen.comensales_reales,
-      orden_actual:
-        itemsRestantes.length === 0
-          ? null
-          : {
-              items: itemsRestantes,
-              subtotal: fOrigen.subtotal,
-              total: fOrigen.total,
-            },
-    };
+    // Totales vía motor fiscal (sin doble IVA).
+    const vaTodo = itemsRestantes.length === 0;
+    const payloadOrigen = vaTodo
+      ? soltarCuenta(mesaOrigen)
+      : {
+          ...mesaOrigen,
+          orden_actual: {
+            // Lo que se queda es la misma cuenta, con su folio.
+            ...conCuenta(mesaOrigen.orden_actual, { usuario: quienActua() }),
+            items: itemsRestantes,
+            ...totalDeItems(itemsRestantes),
+          },
+        };
 
+    // ── CON QUÉ CUENTA SE QUEDA EL DESTINO (D5, 0.3.17) ───────────────────
+    // La suya si ya tiene. Si estaba libre y se mueve todo, la cuenta se muda
+    // completa: es la misma gente en otra mesa, con su papel y su hora de
+    // llegada. Si se mueve una parte, estrena.
+    const seMuda = vaTodo && !destino.orden_actual?.items?.length;
     const nuevosItemsDestino = [
       ...(destino.orden_actual?.items || []),
       ...itemsParaMover,
     ];
-    const fDestino = totalDeItems(nuevosItemsDestino);
     const payloadDestino = {
       ...destino,
       estado: 'ocupada',
-      comensales_reales: Math.max(destino.comensales_reales || 1, 1),
+      comensales_reales: seMuda
+        ? mesaOrigen.comensales_reales || 1
+        : Math.max(destino.comensales_reales || 1, 1),
       orden_actual: {
+        ...conCuenta(seMuda ? mesaOrigen.orden_actual : destino.orden_actual, {
+          usuario: quienActua(),
+        }),
         items: nuevosItemsDestino,
-        subtotal: fDestino.subtotal,
-        total: fDestino.total,
+        ...totalDeItems(nuevosItemsDestino),
       },
     };
 
@@ -1711,9 +1726,17 @@ export default function MesasScreen() {
                         esTocable(m),
                     )
                     .map((m) => (
-                      <option key={m.id} value={m.id}>
+                      <option
+                        key={m.id}
+                        value={m.id}
+                        disabled={!puedeRecibirTraspaso(m)}
+                      >
                         {m.nombre} ({m.zona || 'Sin Área'}){' '}
-                        {m.estado !== 'libre' ? '- Ocupada' : ''}
+                        {m.estado === 'por_cobrar'
+                          ? '- Cuenta impresa'
+                          : m.estado !== 'libre'
+                            ? '- Ocupada'
+                            : ''}
                       </option>
                     ))}
                 </select>

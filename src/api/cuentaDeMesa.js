@@ -1,34 +1,44 @@
-// Lo que la base tiene en la cuenta de una mesa, antes de soltarla (H46).
+// Lo que la base sabe de la cuenta de una mesa, antes de cobrarla, de mandarle
+// una ronda (H42) o de soltarla (H46).
 //
-// Un aparato que perdió un aviso de realtime (H49) puede ver vacía una mesa que
-// otro acaba de comandar. Liberarla borraría esa cuenta, así que se pregunta.
+// Un aparato que perdió un aviso de realtime (H49) puede ver viva una cuenta
+// que otro ya cobró, o vacía una mesa que otro acaba de comandar.
 import { supabase } from './supabase';
 
 const ESPERA_MS = 3_000;
 
 /**
- * La `orden_actual` guardada, o `undefined` si no se pudo saber. Sin red no se
- * detiene la operación: manda lo que ve el aparato, como al cobrar.
+ * `{ mesa, ventas }`, o `null` si no se pudo saber. Sin red no se detiene la
+ * operación: manda lo que ve el aparato.
  */
-export async function cuentaEnLaBase(mesaId) {
-  if (!navigator.onLine) return undefined;
+export async function leerCuenta(mesaId, cuentaId = null) {
+  if (!navigator.onLine) return null;
   let reloj;
   const vencida = new Promise((ok) => {
-    reloj = setTimeout(ok, ESPERA_MS);
+    reloj = setTimeout(() => ok(null), ESPERA_MS);
   });
-  const lectura = Promise.resolve(
-    supabase
-      .from('mesas')
-      .select('orden_actual')
-      .eq('id', mesaId)
-      .maybeSingle(),
-  ).then(
-    ({ data, error }) => (error || !data ? undefined : data.orden_actual),
-    () => undefined,
-  );
+  const leer = async () => {
+    const [m, v] = await Promise.all([
+      supabase.from('mesas').select('*').eq('id', mesaId).maybeSingle(),
+      cuentaId
+        ? supabase
+            .from('ventas')
+            .select('id, folio, total, usuario, fecha, repetida_estado')
+            .eq('cuenta_id', cuentaId)
+        : { data: [] },
+    ]);
+    if (m.error || v.error || !m.data) return null;
+    return { mesa: m.data, ventas: v.data || [] };
+  };
   try {
-    return await Promise.race([lectura, vencida]);
+    return await Promise.race([leer().catch(() => null), vencida]);
   } finally {
     clearTimeout(reloj);
   }
+}
+
+/** La `orden_actual` guardada, o `undefined` si no se pudo saber. */
+export async function cuentaEnLaBase(mesaId) {
+  const r = await leerCuenta(mesaId);
+  return r ? r.mesa.orden_actual : undefined;
 }

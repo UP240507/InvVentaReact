@@ -22,6 +22,7 @@
 
 import { entregadas, repartirEntregadas } from './Entregas';
 import { horaBaseMs } from './Reloj';
+import { soltarCuenta } from './Cuenta';
 
 const num = (v) => {
   const n = Number(v);
@@ -208,11 +209,12 @@ export function mesasLiberadas(mesas = [], mesaId) {
   const id = String(mesaId);
   return mesas
     .filter((m) => String(m.id) === id || String(m.mesa_principal_id) === id)
-    .map((m) => ({
-      ...m,
-      estado: 'libre',
-      mesa_principal_id: null,
-      comensales_reales: 0,
-      orden_actual: null,
-    }));
+    .map(soltarCuenta);
+}
+
+// ── ¿SE LE PUEDE TRASPASAR ALGO? (H1, 0.3.17) ───────────────────────────────
+// Con la cuenta impresa el cliente ya tiene un papel con un total. Se reabre
+// con PIN en La Caja, como para sacarle líneas.
+export function puedeRecibirTraspaso(mesa) {
+  return !!mesa && mesa.estado !== 'por_cobrar';
 }

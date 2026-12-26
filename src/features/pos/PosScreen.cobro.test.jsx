@@ -12,10 +12,10 @@
 // cambia en el almacén y la pantalla se rehace desde ella.
 // ─────────────────────────────────────────────────────────────────────────────
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, act, within } from '@testing-library/react';
+import { render, screen, act, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { construirTicket } from '../../lib/Comanda';
@@ -49,10 +49,17 @@ vi.mock('../../store/useAppStore', async () => {
   return { useAppStore, parseUTC: (s) => (s ? new Date(s) : null) };
 });
 vi.mock('../../store/useSyncStore', () => ({
-  useSyncStore: () => ({
-    enqueueAction: (...a) => h.enqueued.push(a),
-    descontarStockVenta: () => {},
-  }),
+  useSyncStore: Object.assign(
+    () => ({
+      enqueueAction: (...a) => h.enqueued.push(a),
+      descontarStockVenta: () => {},
+    }),
+    { getState: () => ({ pendingTasks: 0 }) },
+  ),
+}));
+// Lo que la base sabe de la mesa (0.3.17). `null`: sin respuesta, se sigue.
+vi.mock('../../api/cuentaDeMesa', () => ({
+  leerCuenta: async () => h.enBase ?? null,
 }));
 vi.mock('../auth/useAuthStore', () => ({
   useAuthStore: Object.assign(() => ({ user: { nombre: 'Cajero Test' } }), {
@@ -93,6 +100,7 @@ const GERENTE = { id: 50, nombre: 'Sairi', rol: 'Gerente', pin: '9876' };
 
 beforeEach(() => {
   h.enqueued.length = 0;
+  h.enBase = null;
   h.tickets.length = 0;
   h.auditoria.length = 0;
   h.estado.s = {
@@ -428,6 +436,7 @@ describe('H3 · la cortesía se guarda en la mesa al aplicarla', () => {
     await user.click(
       screen.getByRole('button', { name: /Confirmar y Cerrar Cuenta/ }),
     );
+    await waitFor(() => expect(ventaEncolada()).toBeTruthy());
     const venta = ventaEncolada();
     expect(venta.total).toBe(40); // con 71f8522: 0 (los dos en cortesía)
     expect(venta.items).toHaveLength(2);
@@ -522,7 +531,22 @@ const COLUMNAS_DE_VENTAS = (() => {
   );
   const inicio = sql.indexOf('CREATE TABLE IF NOT EXISTS "public"."ventas" (');
   const cuerpo = sql.slice(inicio, sql.indexOf('\n);', inicio));
-  return new Set([...cuerpo.matchAll(/^\s+"([a-z_]+)" /gm)].map((m) => m[1]));
+  // Y las que llegaron después del volcado, estén ya en AZUL o en borrador.
+  const nuevas = ['migrations', 'borradores']
+    .map((d) =>
+      resolve(dirname(fileURLToPath(import.meta.url)), '../../../supabase', d),
+    )
+    .filter((d) => existsSync(d))
+    .flatMap((d) =>
+      readdirSync(d)
+        .filter((f) => f.endsWith('.sql'))
+        .map((f) => readFileSync(resolve(d, f), 'utf8')),
+    )
+    .flatMap((s) => [...s.matchAll(/alter table public\.ventas\b[^;]*;/g)])
+    .flatMap(([s]) => [...s.matchAll(/add column if not exists (\w+)/g)]);
+  return new Set(
+    [...cuerpo.matchAll(/^\s+"([a-z_]+)" /gm), ...nuevas].map((m) => m[1]),
+  );
 })();
 
 describe('H29 · reimprimir el ticket de cobro sube sólo columnas de la base', () => {
@@ -752,7 +776,7 @@ describe('El aviso de inventario al mandar a producción', () => {
     );
     await user.click(screen.getByRole('button', { name: /A Producción/ }));
 
-    expect(screen.getByText('Revisión de inventario')).toBeTruthy();
+    expect(await screen.findByText('Revisión de inventario')).toBeTruthy();
     expect(
       screen.getByRole('button', { name: 'Mandar de todas formas' }),
     ).toBeTruthy();
@@ -939,5 +963,125 @@ describe('H38 · sin caja abierta no se cobra', () => {
     );
 
     expect(ventaEncolada().turno_id).toBe('T-abierto');
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// H42 (0.3.17): el aparato que se quedó con la mesa de hace un rato.
+// ─────────────────────────────────────────────────────────────────────────────
+describe('H42 · la cuenta que otro aparato ya cobró', () => {
+  const conCuentaViva = (items) =>
+    mesaConJugos({
+      orden_actual: {
+        cuenta_id: 'c1',
+        cobros: [],
+        items: items ?? mesaConJugos().orden_actual.items,
+        total: 80,
+      },
+    });
+  const cobrada = {
+    mesa: { ...mesaConJugos(), estado: 'libre', orden_actual: null },
+    ventas: [
+      { id: 90, usuario: 'Diego', total: 80, fecha: '2026-12-25T18:10:00Z' },
+    ],
+  };
+  const cobrar = async (user) => {
+    await user.click(
+      screen.getByRole('button', { name: /Cerrar Mesa y Cobrar/ }),
+    );
+    await user.click(
+      await screen.findByRole('button', { name: /Pagar Restante/ }),
+    );
+    await user.click(
+      screen.getByRole('button', { name: /Confirmar y Cerrar Cuenta/ }),
+    );
+  };
+
+  it('no se cobra otra vez, y dice quién la cobró', async () => {
+    const user = userEvent.setup();
+    montarMesa(conCuentaViva());
+    h.enBase = cobrada;
+    await cobrar(user);
+    expect(
+      await screen.findByText(/ya la cobró Diego a las .*\$80\.00/),
+    ).toBeTruthy();
+    // Con la 0.3.16 aquí ya había una segunda venta de $80.
+    expect(ventaEncolada()).toBeUndefined();
+    expect(useAppStore.getState().mesas[0].orden_actual).toBeNull();
+  });
+
+  it('sin respuesta de la base se cobra, y la venta lleva su cuenta', async () => {
+    const user = userEvent.setup();
+    montarMesa(conCuentaViva());
+    await cobrar(user);
+    await waitFor(() => expect(ventaEncolada()).toBeTruthy());
+    expect(ventaEncolada()).toMatchObject({
+      cuenta_id: 'c1',
+      cobros_previos: [],
+    });
+    expect(mesaGuardada()).toMatchObject({
+      orden_actual: null,
+      cuenta_soltada: 'c1',
+    });
+  });
+
+  it('si la cobran con el cuadro abierto, no se confirma un cobro de $0', async () => {
+    const user = userEvent.setup();
+    montarMesa(conCuentaViva());
+    await user.click(
+      screen.getByRole('button', { name: /Cerrar Mesa y Cobrar/ }),
+    );
+    await user.click(
+      await screen.findByRole('button', { name: /Pagar Restante/ }),
+    );
+    // Llega por realtime, y la base no contesta a tiempo.
+    act(() => useAppStore.setState(() => ({ mesas: [cobrada.mesa] })));
+    await user.click(
+      screen.getByRole('button', { name: /Confirmar y Cerrar Cuenta/ }),
+    );
+    expect(await screen.findByText(/cambió en otro aparato/)).toBeTruthy();
+    expect(ventaEncolada()).toBeUndefined();
+  });
+
+  it('una ronda no se manda a la cuenta cobrada: se queda en pantalla', async () => {
+    const user = userEvent.setup();
+    montarMesa(conCuentaViva());
+    h.enBase = cobrada;
+    await user.click(screen.getByRole('button', { name: /^Galleta/ }));
+    await user.click(screen.getByRole('button', { name: /A Producción/ }));
+    expect(
+      await screen.findByText(/Lo que no has mandado sigue aquí/),
+    ).toBeTruthy();
+    expect(mesaGuardada()).toBeUndefined();
+    expect(screen.getAllByText('Galleta').length).toBeGreaterThan(1);
+  });
+
+  it('lo que está por confirmar no se cobra hasta decir si es de esta mesa', async () => {
+    const user = userEvent.setup();
+    const jugo = mesaConJugos().orden_actual.items[0];
+    montarMesa(
+      conCuentaViva([
+        jugo,
+        { ...jugo, id: '4@c0', cantidad: 1, por_confirmar: true },
+      ]),
+    );
+    await user.click(
+      screen.getByRole('button', { name: /Cerrar Mesa y Cobrar/ }),
+    );
+    expect(screen.queryByRole('button', { name: /Pagar Restante/ })).toBeNull();
+
+    // "No es" lleva motivo y PIN.
+    await user.click(screen.getByRole('button', { name: 'No es' }));
+    await user.type(screen.getByLabelText('Motivo'), 'Era de la mesa 4');
+    await user.type(
+      screen.getByLabelText('PIN de quien autoriza'),
+      GERENTE.pin,
+    );
+    await user.click(screen.getByRole('button', { name: 'Quitar' }));
+    await waitFor(() =>
+      expect(h.auditoria.at(-1)?.accion).toBe('RONDA_ATRASADA_QUITADA'),
+    );
+    expect(mesaGuardada().orden_actual.items.map((i) => i.id)).toEqual([4]);
+    expect(mesaGuardada().orden_actual.cuenta_id).toBe('c1');
   });
 });

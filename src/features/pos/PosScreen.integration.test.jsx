@@ -4,7 +4,7 @@
 // de venta encolado para probar que IVA/subtotal salen del motor y la propina
 // queda FUERA de la base gravable (regresión D4 en el flujo completo).
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -19,10 +19,17 @@ vi.mock('../../store/useAppStore', () => ({
   parseUTC: (s) => (s ? new Date(s) : null),
 }));
 vi.mock('../../store/useSyncStore', () => ({
-  useSyncStore: () => ({
-    enqueueAction: (...a) => h.enqueued.push(a),
-    descontarStockVenta: () => {},
-  }),
+  useSyncStore: Object.assign(
+    () => ({
+      enqueueAction: (...a) => h.enqueued.push(a),
+      descontarStockVenta: () => {},
+    }),
+    { getState: () => ({ pendingTasks: 0 }) },
+  ),
+}));
+// Lo que la base sabe de la mesa (0.3.17). `null`: sin respuesta, se sigue.
+vi.mock('../../api/cuentaDeMesa', () => ({
+  leerCuenta: async () => h.enBase ?? null,
 }));
 vi.mock('../auth/useAuthStore', () => ({
   useAuthStore: Object.assign(() => ({ user: { nombre: 'Cajero Test' } }), {
@@ -225,8 +232,8 @@ describe('Integración · cuenta parcial en mesa → cobro', () => {
       screen.getByRole('button', { name: /Confirmar y Cerrar Cuenta/ }),
     );
 
+    await waitFor(() => expect(ventaEncolada()).toBeTruthy());
     const venta = ventaEncolada();
-    expect(venta).toBeTruthy();
     // ── LA AFIRMACIÓN, Y SU CONTROL NEGATIVO ─────────────────────────────
     expect(venta.folio).toBe(reserva.id); // el folio DEL PAPEL
     expect(venta.total).toBe(100); // lo que dice el papel…
@@ -260,6 +267,7 @@ describe('Integración · cuenta parcial en mesa → cobro', () => {
       screen.getByRole('button', { name: /Confirmar y Cerrar Cuenta/ }),
     );
 
+    await waitFor(() => expect(ventaEncolada()).toBeTruthy());
     const mesa = mesaGuardada();
     expect(mesa.estado).toBe('ocupada');
     expect(mesa.orden_actual.items).toHaveLength(1);

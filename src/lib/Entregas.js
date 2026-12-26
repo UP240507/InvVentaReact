@@ -109,7 +109,12 @@ export function familiaDeLinea(lineas = [], idOrigen) {
   for (const l of Array.isArray(lineas) ? lineas : []) {
     const id = String(l?.id);
     if (id === base) exacta.push(l);
-    else if (id.startsWith(`${base}::desc-`) || id.startsWith(`${base}#`))
+    else if (
+      id.startsWith(`${base}::desc-`) ||
+      id.startsWith(`${base}#`) ||
+      // La que mandó un aparato atrasado (`cuidar_cuenta_de_mesa`, 0.3.17).
+      id.startsWith(`${base}@`)
+    )
       partes.push(l);
   }
   return [...exacta, ...partes];
