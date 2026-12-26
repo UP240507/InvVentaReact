@@ -143,6 +143,11 @@ const FLAGS_SISTEMA = [
     desc: 'Puede abrir el turno desde Espera y hacer el corte',
   },
   {
+    id: 'pospone_cierre',
+    nombre: 'Pospone el cierre automático',
+    desc: 'Puede aplazar 30 minutos el cierre del turno, y reabrirlo si se cerró solo',
+  },
+  {
     id: 'autoriza_salidas',
     nombre: 'Autoriza salidas',
     desc: 'Su PIN autoriza salidas anticipadas en el checador',

@@ -42,6 +42,12 @@
 //                                       hasta instalar la 0.3.8 (Chris, 04-dic)
 //   checa                    bool     — marca en el reloj; todos salvo el Admin
 //
+// De la 0.3.19, con relleno en la migración `cierre_automatico`:
+//   pospone_cierre           bool     — su PIN pospone el cierre automático y
+//                                       reabre un turno que se cerró solo.
+//                                       Aparte de `abre_caja`, que el Capitán
+//                                       tiene y no debe posponer (Chris, 14-nov)
+//
 // ── POR QUÉ LOS DOS ÚLTIMOS SON RESTRICCIONES Y NO PERMISOS ─────────────────
 // Es la diferencia entre añadir una capacidad sin romper nada y romper el KDS
 // de todos los locales a la vez. `getCapacidades` **reemplaza**: si el rol tiene
@@ -78,6 +84,7 @@ export const CAPACIDADES_BASE = {
     recibe_recados_escalados: true,
     purga_estaciones: ['Barra'],
     checa: false,
+    pospone_cierre: true,
   },
   Gerente: {
     rutas: [
@@ -123,6 +130,7 @@ export const CAPACIDADES_BASE = {
     recibe_recados_escalados: true,
     purga_estaciones: ['Barra'],
     checa: true,
+    pospone_cierre: true,
   },
   Cajero: {
     rutas: ['pos', 'mesas', 'propinas', 'facturas', 'reportes', 'perfil'],
@@ -145,6 +153,7 @@ export const CAPACIDADES_BASE = {
     recibe_recados_escalados: false,
     purga_estaciones: [],
     checa: true,
+    pospone_cierre: true,
   },
   Mesero: {
     rutas: ['mesas', 'pos', 'perfil'],
@@ -167,6 +176,7 @@ export const CAPACIDADES_BASE = {
     recibe_recados_escalados: false,
     purga_estaciones: [],
     checa: true,
+    pospone_cierre: false,
   },
   Chef: {
     rutas: ['kds', 'perfil'],
@@ -189,6 +199,7 @@ export const CAPACIDADES_BASE = {
     recibe_recados_escalados: false,
     purga_estaciones: ['Cocina'],
     checa: true,
+    pospone_cierre: false,
   },
   Barista: {
     rutas: ['kds', 'perfil'],
@@ -211,6 +222,7 @@ export const CAPACIDADES_BASE = {
     recibe_recados_escalados: false,
     purga_estaciones: ['Barra'],
     checa: true,
+    pospone_cierre: false,
   },
 };
 

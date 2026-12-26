@@ -48,7 +48,8 @@ insert into public.roles_permisos (restaurante_id, rol, capacidades) values
   "admin_config": true, "exento_turno": true, "exento_jornada": true,
   "autoriza_salidas": true, "autoriza_descuentos": true,
   "cobra": true, "limita_a_su_zona": false, "asigna_zonas": true,
-  "recibe_recados_escalados": true, "purga_estaciones": ["Barra"], "checa": false }'::jsonb),
+  "recibe_recados_escalados": true, "purga_estaciones": ["Barra"], "checa": false,
+  "pospone_cierre": true }'::jsonb),
 
 (:rid, 'Gerente', '{
   "rutas": ["dashboard","mesas","pos","kds","propinas","ingredientes","compras",
@@ -60,7 +61,8 @@ insert into public.roles_permisos (restaurante_id, rol, capacidades) values
   "admin_config": false, "exento_turno": true, "exento_jornada": false,
   "autoriza_salidas": false, "autoriza_descuentos": true,
   "cobra": true, "limita_a_su_zona": false, "asigna_zonas": true,
-  "recibe_recados_escalados": true, "purga_estaciones": ["Barra"], "checa": true }'::jsonb),
+  "recibe_recados_escalados": true, "purga_estaciones": ["Barra"], "checa": true,
+  "pospone_cierre": true }'::jsonb),
 
 (:rid, 'Capitán de Meseros', '{
   "rutas": ["dashboard","mesas","pos","propinas","asistencias",
@@ -70,7 +72,8 @@ insert into public.roles_permisos (restaurante_id, rol, capacidades) values
   "admin_config": false, "exento_turno": true, "exento_jornada": true,
   "autoriza_salidas": true, "autoriza_descuentos": true,
   "cobra": true, "limita_a_su_zona": false, "asigna_zonas": false,
-  "recibe_recados_escalados": false, "purga_estaciones": [], "checa": true }'::jsonb),
+  "recibe_recados_escalados": false, "purga_estaciones": [], "checa": true,
+  "pospone_cierre": false }'::jsonb),
 
 (:rid, 'Cajero', '{
   "rutas": ["pos","mesas","propinas","perfil"], "ruta_inicial": "/mesas",
@@ -78,7 +81,8 @@ insert into public.roles_permisos (restaurante_id, rol, capacidades) values
   "admin_config": false, "exento_turno": false, "exento_jornada": false,
   "autoriza_salidas": false, "autoriza_descuentos": false,
   "cobra": true, "limita_a_su_zona": false, "asigna_zonas": false,
-  "recibe_recados_escalados": false, "purga_estaciones": [], "checa": true }'::jsonb),
+  "recibe_recados_escalados": false, "purga_estaciones": [], "checa": true,
+  "pospone_cierre": true }'::jsonb),
 
 (:rid, 'Mesero', '{
   "rutas": ["mesas","pos","perfil"], "ruta_inicial": "/mesas",
@@ -86,7 +90,8 @@ insert into public.roles_permisos (restaurante_id, rol, capacidades) values
   "admin_config": false, "exento_turno": false, "exento_jornada": false,
   "autoriza_salidas": false, "autoriza_descuentos": false,
   "cobra": false, "limita_a_su_zona": true, "asigna_zonas": false,
-  "recibe_recados_escalados": false, "purga_estaciones": [], "checa": true }'::jsonb),
+  "recibe_recados_escalados": false, "purga_estaciones": [], "checa": true,
+  "pospone_cierre": false }'::jsonb),
 
 (:rid, 'Chef', '{
   "rutas": ["kds","perfil"], "ruta_inicial": "/kds",
@@ -95,7 +100,8 @@ insert into public.roles_permisos (restaurante_id, rol, capacidades) values
   "autoriza_salidas": false, "autoriza_descuentos": false,
   "purga_kds": true,
   "cobra": false, "limita_a_su_zona": false, "asigna_zonas": false,
-  "recibe_recados_escalados": false, "purga_estaciones": ["Cocina"], "checa": true }'::jsonb),
+  "recibe_recados_escalados": false, "purga_estaciones": ["Cocina"], "checa": true,
+  "pospone_cierre": false }'::jsonb),
 
 (:rid, 'Barista', '{
   "rutas": ["kds","perfil"], "ruta_inicial": "/kds",
@@ -104,7 +110,8 @@ insert into public.roles_permisos (restaurante_id, rol, capacidades) values
   "autoriza_salidas": false, "autoriza_descuentos": false,
   "purga_kds": true,
   "cobra": false, "limita_a_su_zona": false, "asigna_zonas": false,
-  "recibe_recados_escalados": false, "purga_estaciones": ["Barra"], "checa": true }'::jsonb);
+  "recibe_recados_escalados": false, "purga_estaciones": ["Barra"], "checa": true,
+  "pospone_cierre": false }'::jsonb);
 
 -- ── 2 · La configuracion ────────────────────────────────────────────────────
 --
