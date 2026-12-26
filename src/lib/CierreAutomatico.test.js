@@ -33,12 +33,20 @@ const AZUL = {
 const en = (dia, hora) =>
   instanteDelLocal(2026, 12, 20 + dia, ...hora.split(':').map(Number));
 
-const decide = ({ abre, mov = null, ahora, mesas = 0, ...turno }) => {
+const decide = ({
+  abre,
+  mov = null,
+  ahora,
+  mesas = 0,
+  volvioLaRed,
+  ...turno
+}) => {
   const r = decidirCierre({
     horario: AZUL,
     turno: { fecha_apertura: abre.toISOString(), ...turno },
     movimiento: mov,
     mesas,
+    volvioLaRed,
     ahora,
   });
   return [r.que, r.hora ?? r.toca];
@@ -149,6 +157,36 @@ describe('las mesas y el tope', () => {
   it('el tope del domingo es el martes: el lunes descansa', () => {
     expect(topeDelTurno(AZUL, en(0, '14:05'))).toBe(en(2, '08:30').getTime());
     expect(topeDelTurno(AZUL, en(6, '15:50'))).toBe(en(7, '08:30').getTime());
+  });
+});
+
+describe('cuando vuelve el internet', () => {
+  const t = { abre: en(2, '15:50'), mov: en(2, '21:40') };
+
+  it('espera 5 minutos a los teléfonos y conserva la hora que tocaba', () => {
+    const volvio = en(2, '23:20');
+    expect(
+      decide({ ...t, volvioLaRed: volvio, ahora: en(2, '23:24') }),
+    ).toEqual(['avisar', en(2, '23:00').getTime()]);
+    expect(
+      decide({ ...t, volvioLaRed: volvio, ahora: en(2, '23:25') }),
+    ).toEqual(cierra(en(2, '23:00')));
+  });
+
+  it('va dentro de la espera: si le falta más, no agrega nada', () => {
+    expect(
+      decide({ ...t, volvioLaRed: en(2, '22:51'), ahora: en(2, '23:00') }),
+    ).toEqual(cierra(en(2, '23:00')));
+  });
+
+  it('también después de que abrió el día siguiente', () => {
+    const volvio = en(3, '08:40');
+    expect(
+      decide({ ...t, volvioLaRed: volvio, ahora: en(3, '08:41') }),
+    ).toEqual(['avisar', en(3, '08:30').getTime()]);
+    expect(
+      decide({ ...t, volvioLaRed: volvio, ahora: en(3, '08:45') }),
+    ).toEqual(cierra(en(3, '08:30')));
   });
 });
 

@@ -16,6 +16,7 @@ import {
   partesDelLocal,
   instanteDelLocal,
   diaDelLocal,
+  formatoLocal,
 } from './Reloj';
 
 const MIN = 60_000;
@@ -25,6 +26,12 @@ export const GRACIA_MIN = 60;
 export const QUIETO_MIN = 30;
 /** Con cuánta anticipación se avisa. */
 export const AVISO_MIN = 10;
+/**
+ * Cuánto se espera cuando la caja vuelve a leer la base después de un corte de
+ * internet. Un teléfono que también estaba sin red necesita ese rato para subir
+ * lo suyo: el cierre lo saca, y lo que no subió se queda en él.
+ */
+export const VUELTA_MIN = 5;
 
 const ms = (v) => {
   if (v == null || v === '') return 0;
@@ -92,15 +99,19 @@ export function topeDelTurno(horario, apertura) {
  * @param {object} p.turno       el turno abierto
  * @param {*}      p.movimiento  lo último que tocó una cuenta o el cajón
  * @param {number} p.mesas       cuántas mesas siguen abiertas
+ * @param {*}      p.volvioLaRed cuándo volvió a contestar la base tras fallar
  * @returns {{que: 'nada'|'avisar'|'avisar_mesas'|'cerrar', toca?: number,
  *            hora?: number, tope?: number}}
- *   `toca` es cuándo le tocaría; `hora`, la que se le pone al cierre.
+ *   `toca` es cuándo se va a cerrar; `hora`, la que se le pone al cierre. Son
+ *   la misma salvo cuando se espera a los teléfonos al volver la red: eso
+ *   retrasa el momento de cerrar, no la hora del corte (D5).
  */
 export function decidirCierre({
   horario,
   turno,
   movimiento = null,
   mesas = 0,
+  volvioLaRed = null,
   ahora = horaBase(),
 }) {
   if (!turno || !hayHorario(horario)) return { que: 'nada' };
@@ -108,7 +119,13 @@ export function decidirCierre({
   const apertura = ms(turno.fecha_apertura);
   const ultimo = ms(movimiento);
   const tope = topeDelTurno(horario, apertura);
-  if (t >= tope) return { que: 'cerrar', hora: Math.max(tope, ultimo), tope };
+  const vuelta = ms(volvioLaRed) ? ms(volvioLaRed) + VUELTA_MIN * MIN : 0;
+  if (t >= tope) {
+    const hora = Math.max(tope, ultimo);
+    return t >= vuelta
+      ? { que: 'cerrar', hora, tope }
+      : { que: 'avisar', toca: vuelta, hora, tope };
+  }
 
   const salida = salidaDelTurno(horario, apertura);
   const toca = Math.min(
@@ -121,9 +138,10 @@ export function decidirCierre({
   );
   if (t < toca - AVISO_MIN * MIN) return { que: 'nada', toca, tope };
   if (mesas > 0) return { que: 'avisar_mesas', toca, tope };
-  return t >= toca
+  const cuando = Math.max(toca, vuelta);
+  return t >= cuando
     ? { que: 'cerrar', hora: toca, tope }
-    : { que: 'avisar', toca, tope };
+    : { que: 'avisar', toca: cuando, hora: toca, tope };
 }
 
 /** Hasta cuándo queda el turno si se pospone ahora. */
@@ -238,4 +256,47 @@ export function errorDelDia(lista = []) {
       return 'El segundo turno abre antes de que acabe el primero.';
   }
   return null;
+}
+
+// En el orden en que se habla de la semana. La clave es la de la base: 0 es
+// domingo.
+export const DIAS = [
+  [1, 'Lunes'],
+  [2, 'Martes'],
+  [3, 'Miércoles'],
+  [4, 'Jueves'],
+  [5, 'Viernes'],
+  [6, 'Sábado'],
+  [0, 'Domingo'],
+];
+
+/** El primer problema del horario, con el nombre del día, o `null`. */
+export function problemaDelHorario(horario) {
+  for (const [dia, nombre] of DIAS) {
+    const error = errorDelDia(horario?.[dia] || []);
+    if (error) return `${nombre}: ${error}`;
+  }
+  return null;
+}
+
+/** "jueves 24", para nombrar un turno en pantalla. */
+export function nombreDelTurno(turno) {
+  const pide = (o) => formatoLocal(turno?.fecha_apertura, o, { tipo: 'fecha' });
+  return `${pide({ weekday: 'long' })} ${pide({ day: 'numeric' })}`;
+}
+
+/**
+ * El turno que se cerró solo y cuyo conteo es lo que hay en el cajón: ya se
+ * contó y no se ha abierto otro. El fondo del siguiente parte de ahí.
+ */
+export function turnoRecienContado(turnos = []) {
+  return (
+    (turnos || []).find(
+      (t) =>
+        t.estado === 'cerrado' &&
+        t.cierre_automatico &&
+        t.contado_en &&
+        !hayTurnoDespues(t, turnos),
+    ) || null
+  );
 }
