@@ -1,19 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import {
-  ShieldOff,
-  LogOut,
-  Clock,
-  DoorOpen,
-  DollarSign,
-  Loader2,
-  LogIn,
-} from 'lucide-react';
+import { ShieldOff, LogOut, Clock, DoorOpen, LogIn } from 'lucide-react';
 import { useSessionStore } from '../../store/useSessionStore';
 import { useAppStore } from '../../store/useAppStore';
 import { getCapacidades, tieneFlag } from '../../lib/Permisos';
 import { horaBase, formatoLocal } from '../../lib/Reloj';
 import { estaDentro } from '../../lib/Asistencias';
+import AbrirTurnoModal from '../dashboard/AbrirTurnoModal';
 
 // Quién puede ABRIR la caja desde /espera: flag 'abre_caja' (Proyecto L).
 // Gestión hace bypass de TurnoRoute (no llega aquí), pero el flag la cubre por
@@ -21,16 +14,10 @@ import { estaDentro } from '../../lib/Asistencias';
 export default function EsperaScreen() {
   const { empleadoActivo, cerrarSesionEmpleado, getRutaInicial, faltaMarca } =
     useSessionStore();
-  const {
-    turnos,
-    abrirTurno,
-    roles_permisos,
-    asistencias,
-    asistenciasCargadas,
-  } = useAppStore();
+  const { turnos, roles_permisos, asistencias, asistenciasCargadas } =
+    useAppStore();
   const navigate = useNavigate();
 
-  const [fondo, setFondo] = useState('');
   const [abriendo, setAbriendo] = useState(false);
 
   const rol = empleadoActivo?.rol || empleadoActivo?.puesto || '';
@@ -60,21 +47,6 @@ export default function EsperaScreen() {
         { tipo: 'hora' },
       )
     : null;
-
-  const handleAbrirCaja = async () => {
-    if (abriendo) return;
-    setAbriendo(true);
-    try {
-      // abrirTurno mete el turno optimista en RAM → el useEffect de arriba
-      // detecta el turno 'abierto' y redirige a la ruta inicial del rol.
-      await abrirTurno({
-        usuario: empleadoActivo?.nombre || 'Empleado',
-        fondoCaja: Number(fondo) || 0,
-      });
-    } finally {
-      setAbriendo(false);
-    }
-  };
 
   // La salida se marca en el reloj, con su PIN, y no aquí: así sigue valiendo
   // el candado de jornada y su autorización (diseño H54 §4).
@@ -138,43 +110,18 @@ export default function EsperaScreen() {
               </p>
             </div>
             <p className="text-ops-muted font-bold text-sm leading-relaxed">
-              No hay una caja abierta. Ingresa el fondo inicial y abre el turno
-              para empezar a operar.
+              No hay una caja abierta. Cuenta el fondo y abre el turno para
+              empezar a operar.
             </p>
 
-            <div className="space-y-2 text-left">
-              <label className="text-[10px] font-black text-ops-muted uppercase tracking-widest px-2">
-                Fondo inicial en caja
-              </label>
-              <div className="relative">
-                <DollarSign className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-ops-muted" />
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  inputMode="decimal"
-                  value={fondo}
-                  onChange={(e) => setFondo(e.target.value)}
-                  placeholder="0.00"
-                  className="w-full pl-12 pr-4 py-3.5 bg-ops-panel-2 dark:bg-ops-bg border-2 border-ops-field rounded-ui font-black text-ops-ink outline-none focus:border-ops-ok transition-colors"
-                />
-              </div>
-            </div>
-
+            {/* El mismo cuadro del Panel (0.3.19). Aquí se tecleaba un total
+                sin contarlo, y así se podía saltar el conteo de ayer. Al abrir,
+                el efecto de arriba ve el turno y lleva a la ruta del rol. */}
             <button
-              onClick={handleAbrirCaja}
-              disabled={abriendo}
-              className="w-full bg-ops-ok disabled:opacity-60 disabled:cursor-not-allowed text-ops-ok-fg font-black py-4 rounded-ui active:scale-95 transition-all shadow-lg shadow-ops-ok/30 flex items-center justify-center gap-2"
+              onClick={() => setAbriendo(true)}
+              className="w-full bg-ops-ok text-ops-ok-fg font-black py-4 rounded-ui active:scale-95 transition-all shadow-lg shadow-ops-ok/30 flex items-center justify-center gap-2"
             >
-              {abriendo ? (
-                <>
-                  <Loader2 className="w-5 h-5 animate-spin" /> Abriendo...
-                </>
-              ) : (
-                <>
-                  <DoorOpen className="w-5 h-5" /> Abrir caja
-                </>
-              )}
+              <DoorOpen className="w-5 h-5" /> Abrir caja
             </button>
           </div>
         ) : (
@@ -232,6 +179,8 @@ export default function EsperaScreen() {
           No soy yo, volver al checador
         </button>
       </div>
+
+      {abriendo && <AbrirTurnoModal onClose={() => setAbriendo(false)} />}
     </div>
   );
 }

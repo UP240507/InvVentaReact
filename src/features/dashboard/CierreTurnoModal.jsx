@@ -19,6 +19,7 @@ import { mesasAbiertas as mesasQueBloquean } from '../../lib/Franjas';
 import { abrirCajonConRegistro, MOTIVOS } from '../../lib/Cajon';
 import { abrirCajon } from '../../lib/Hub';
 import { useSessionStore } from '../../store/useSessionStore';
+import { useCierreStore } from '../../store/useCierreStore';
 import { useAuthStore } from '../../features/auth/useAuthStore';
 import {
   X,
@@ -35,7 +36,9 @@ import { horaBase } from '../../lib/Reloj';
 
 // El separador de miles no es adorno: con cuatro cifras, «$3302.50» se lee mal
 // justo donde hay que compararlo con lo que se acaba de contar.
-export default function CierreTurnoModal({ onClose }) {
+// `usuario`: quien se identificó con su PIN para llegar aquí, si la caja estaba
+// en la pantalla del reloj (0.3.19). Sin él, quien está operando.
+export default function CierreTurnoModal({ onClose, usuario = null }) {
   // Escape cierra este cuadro. Se pinta con un `div` suelto, así que no hereda
   // el cierre de los componentes base.
   useCierreConEscape(onClose);
@@ -52,6 +55,14 @@ export default function CierreTurnoModal({ onClose }) {
   } = useAppStore();
   const { empleadoActivo } = useSessionStore();
   const { user } = useAuthStore();
+
+  const responsable =
+    usuario || empleadoActivo?.nombre || user?.nombre || 'Sin identificar';
+
+  // Abrirlo y cada toque dentro cuentan como movimiento: mientras alguien hace
+  // el corte, el turno no se cierra solo. Uno olvidado abierto no lo detiene.
+  const tocarCorte = useCierreStore((s) => s.tocarCorte);
+  useEffect(() => tocarCorte(), [tocarCorte]);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -200,7 +211,7 @@ export default function CierreTurnoModal({ onClose }) {
     // ✅ Mandamos TODOS los datos financieros a tu store.
     // Responsable en cascada: PIN → logueado → 'Sin identificar' (nunca genérico).
     await cerrarTurno({
-      usuario: empleadoActivo?.nombre || user?.nombre || 'Sin identificar',
+      usuario: responsable,
       ventasTotales: metricas?.totalVentas || 0,
       efectivo_esperado: esperadoEnCaja,
       efectivo_declarado: contado,
@@ -217,7 +228,7 @@ export default function CierreTurnoModal({ onClose }) {
 
     registrarAuditoria?.({
       fecha: horaBase().toISOString(),
-      usuario: empleadoActivo?.nombre || user?.nombre || 'Sin identificar',
+      usuario: responsable,
       accion: 'ARQUEO_DECLARADO',
       modulo: 'CAJA',
       nivel: arqueo.diferencia === 0 ? 'info' : 'warning',
@@ -236,7 +247,11 @@ export default function CierreTurnoModal({ onClose }) {
   if (!turnoActivo) return null;
 
   return (
-    <div className="fixed inset-0 z-[200] bg-adm-ink/60 dark:bg-adm-bg/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
+    <div
+      onPointerDown={tocarCorte}
+      onKeyDown={tocarCorte}
+      className="fixed inset-0 z-[200] bg-adm-ink/60 dark:bg-adm-bg/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
+    >
       <div className="bg-white dark:bg-adm-panel rounded-ui-lg border border-adm-border shadow-2xl w-full max-w-3xl max-h-[90dvh] flex flex-col overflow-hidden animate-in zoom-in-95 transition-colors">
         <div className="px-8 py-6 border-b border-adm-border flex justify-between items-center bg-adm-bg">
           <div>

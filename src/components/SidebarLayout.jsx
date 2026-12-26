@@ -40,6 +40,7 @@ import BarraPestanas from './BarraPestanas';
 // 🌟 FIX: Importamos el Modal directamente en lugar del Widget
 import CierreTurnoModal from '../features/dashboard/CierreTurnoModal';
 import AvisoRepetidos from '../features/dashboard/AvisoRepetidos';
+import FranjaCierre from '../features/dashboard/FranjaCierre';
 import StatusBar from './StatusBar';
 import Topbar from './Topbar';
 import PilaAvisos from './PilaAvisos';
@@ -528,6 +529,7 @@ export default function SidebarLayout() {
           </div>
         )}
         {!isFullScreenRoute && <Topbar />}
+        <FranjaCierre />
         {/* También en La Caja, que es pantalla completa: ahí está quien cobró. */}
         {(esGestion || puedeCerrarCaja) && <AvisoRepetidos />}
         {/* La SUPERFICIE la decide la ruta (Proyecto D, híbrido). Las dos son

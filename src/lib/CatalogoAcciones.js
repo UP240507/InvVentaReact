@@ -109,9 +109,35 @@ export const ACCIONES = {
     autoriza: 'flag:autoriza_arqueo',
     audita: true,
   },
+  // El cierre automático (0.3.19). Cerrarse solo no lo autoriza nadie: es la
+  // regla del horario, y cambiar el horario sí es administrativo. La firma del
+  // corte que queda pendiente es ARQUEO_DECLARADO, como la de cualquier otro.
+  CIERRE_AUTOMATICO: { clase: 'operativa', audita: true },
   HORARIO_CAMBIADO: {
     clase: 'administrativa',
     autoriza: 'flag:gestion',
+    audita: true,
+  },
+  CIERRE_POSPUESTO: {
+    clase: 'administrativa',
+    autoriza: 'flag:pospone_cierre',
+    audita: true,
+  },
+  TURNO_REABIERTO: {
+    clase: 'administrativa',
+    autoriza: 'flag:pospone_cierre',
+    motivo: true,
+    audita: true,
+  },
+  CONTEO_PENDIENTE: {
+    clase: 'administrativa',
+    autoriza: 'flag:abre_caja',
+    audita: true,
+  },
+  // Lo que se saca del cajón entre contar lo de ayer y abrir con el fondo.
+  RETIRO_DE_CAJA: {
+    clase: 'administrativa',
+    autoriza: 'flag:abre_caja',
     audita: true,
   },
   CAJON_ABIERTO: {
@@ -266,4 +292,6 @@ export const ACCIONES = {
   // Ni `COBRO_REPETIDO`, `COBRO_REPETIDO_RESUELTO` ni `RONDA_ATRASADA` (0.3.17):
   // las escribe la migración `cuenta_por_mesa`. Resolver pide PIN de gestión, o
   // la contraseña del dueño, y motivo.
+  // Ni `TURNO_PROTEGIDO` (0.3.19): la escribe el disparador que no deja que un
+  // aparato atrasado reabra un turno cerrado (H65).
 };

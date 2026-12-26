@@ -59,6 +59,7 @@ import {
   Search,
 } from 'lucide-react';
 import { horaBase, horaBaseMs } from '../../lib/Reloj';
+import { mesaDeAyer } from '../../lib/CierreAutomatico';
 
 // id de cliente: estable online/offline, sin colisión de secuencia (mesas.id es uuid).
 const nuevoId = () => nuevoUuid();
@@ -1276,6 +1277,11 @@ export default function MesasScreen() {
                             <span className="text-[9px] font-black uppercase tracking-widest text-ops-accent bg-ops-accent/10 border border-ops-accent/30 px-2 py-0.5 rounded-ui">
                               {mesa.zona || 'Sin Área'}
                             </span>
+                            {mesaDeAyer(mesa, turnoAbierto) && (
+                              <span className="text-[9px] font-black uppercase tracking-widest text-ops-danger bg-ops-danger/10 border border-ops-danger/30 px-2 py-0.5 rounded-ui">
+                                De ayer
+                              </span>
+                            )}
                             {estaAgrupada && (
                               <span className="text-[9px] font-black uppercase tracking-widest text-ops-ok bg-ops-ok/10 border border-ops-ok/30 px-2 py-0.5 rounded-ui flex items-center gap-1">
                                 <Link2 className="w-3 h-3" /> +{sats.length}

@@ -7,6 +7,7 @@ import { useAppStore } from '../../store/useAppStore';
 import { Modal, Button, Field, Input } from '../../components/ui';
 import { formatoDinero } from '../../lib/Dinero';
 import { formatoLocal } from '../../lib/Reloj';
+import { corteFirmado } from '../../lib/CierreAutomatico';
 import { resolverCobroRepetido } from '../../api/cobroRepetido';
 
 const METODO = {
@@ -60,7 +61,8 @@ export default function RevisarRepetido({ repetido, onCerrar }) {
       ? venta
       : otra;
   // La base lo vuelve a comprobar; aquí sólo evita pedir un PIN que no sirve.
-  const pideDueno = soyDueno || turnoDe(afectada)?.estado === 'cerrado';
+  // Un turno que se cerró solo no tiene corte hasta que se firma (D3, 0.3.19).
+  const pideDueno = soyDueno || corteFirmado(turnoDe(afectada));
 
   // Primero cuál se queda: enseñando sólo el folio que se anula, "Sólo entró el
   // segundo" parecía apuntar al primero (Chris, barrida de la 0.3.17).

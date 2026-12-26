@@ -14,7 +14,9 @@ import { useNetworkListener } from './hooks/useNetworkListener';
 import { usePlantillaDePines } from './hooks/usePlantillaDePines';
 import { useTelefonosFuera } from './hooks/useTelefonosFuera';
 import { useRelojDeLaBase } from './hooks/useRelojDeLaBase';
+import { useCierreAutomatico } from './hooks/useCierreAutomatico';
 import AvisoReloj from './components/AvisoReloj';
+import { FranjaCierreSuelta } from './features/dashboard/FranjaCierre';
 import { usePermisos } from './hooks/usePermisos';
 import { derivarPlan } from './hooks/usePlan';
 import { capturarTokenDeUrl, avisarAppLista, enTauri } from './lib/Hub';
@@ -158,6 +160,8 @@ export default function App() {
   useTelefonosFuera();
   // La hora de la base y la zona del local (H52).
   useRelojDeLaBase();
+  // La caja cierra sola el turno que se quedó abierto (0.3.19).
+  useCierreAutomatico();
 
   const checkSession = useAuthStore((s) => s.checkSession);
   const authLoading = useAuthStore((s) => s.isLoading);
@@ -216,6 +220,7 @@ export default function App() {
       <AvisoReloj />
 
       <BrowserRouter>
+        <FranjaCierreSuelta />
         <Routes>
           {/* ─── RUTAS PÚBLICAS (sin sesión) ─── */}
           {/* El login del empleado DEBE ser público: el empleado llega a su */}

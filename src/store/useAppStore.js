@@ -1140,19 +1140,12 @@ export const useAppStore = create((set, get) => ({
         asignaciones_zona: asignaciones,
       });
     } else {
-      const actualizado = {
-        ...abierto,
+      // Sólo las zonas (H65): la fila entera llevaba `estado: 'abierto'` y, si
+      // la caja ya había cerrado, reabría el turno y borraba su conteo.
+      await get()._cambiarTurno(abierto.id, {
         asignaciones_zona: asignaciones,
         zonas_prestadas: prestadas ?? abierto.zonas_prestadas ?? {},
-      };
-      set((state) => ({
-        turnos: (state.turnos || []).map((t) =>
-          String(t.id) === String(abierto.id) ? actualizado : t,
-        ),
-      }));
-      await useSyncStore
-        .getState()
-        .enqueueAction('turnos', 'upsert', actualizado);
+      });
     }
     get().registrarAuditoria({
       usuario: usuario || 'Sistema',
@@ -1205,13 +1198,17 @@ export const useAppStore = create((set, get) => ({
       configuracion: get().configuracion,
     });
 
-    // Cerrar silenciosamente cualquier turno huérfano que siguiera 'abierto'
-    // (solo en RAM; no lo sincronizamos para no ensuciar histórico).
-    set((state) => ({
-      turnos: (state.turnos || []).map((t) =>
-        t.estado === 'abierto' ? { ...t, estado: 'cerrado_forzado' } : t,
-      ),
-    }));
+    // Un turno que seguía abierto se cierra como automático (0.3.19): queda por
+    // revisar, con su conteo pendiente. Hasta la 0.3.18 sólo se marcaba en la
+    // memoria de este aparato y en la base quedaban dos turnos abiertos.
+    for (const t of get().turnos || []) {
+      if (t.estado === 'abierto') {
+        await get().cerrarTurnoSolo({
+          turno: t,
+          motivo: 'se abrió otro turno',
+        });
+      }
+    }
 
     // id de cliente: mismo valor online y offline. Sin colisiones de secuencia.
     const nuevoTurno = {
@@ -1246,6 +1243,21 @@ export const useAppStore = create((set, get) => ({
         nivel: 'info',
         detalles: `Turno abierto. Fondo: $${nuevoTurno.fondo_inicial}`,
       });
+      // Lo que falta entre lo contado de ayer y el fondo de hoy (D2).
+      const contado = datosApertura.contadoAntes;
+      const retiro = contado == null ? 0 : contado - nuevoTurno.fondo_inicial;
+      if (Math.abs(retiro) >= 0.005) {
+        get().registrarAuditoria({
+          usuario: datosApertura.usuario,
+          accion: 'RETIRO_DE_CAJA',
+          modulo: 'CAJA',
+          nivel: 'warning',
+          detalles:
+            `Había $${contado.toFixed(2)} contados del turno anterior y se abrió con ` +
+            `$${nuevoTurno.fondo_inicial.toFixed(2)}: ` +
+            `se ${retiro > 0 ? 'retiraron' : 'agregaron'} $${Math.abs(retiro).toFixed(2)}.`,
+        });
+      }
     } catch (err) {
       console.error('❌ Error abriendo turno (encolado local falló):', err);
       // Revertir el optimistic solo si NO se pudo persistir local.
@@ -1254,6 +1266,142 @@ export const useAppStore = create((set, get) => ({
       }));
       get().showToast('No se pudo abrir el turno. Intenta de nuevo.', 'error');
     }
+  },
+
+  // ── EL CIERRE AUTOMÁTICO (H8, 0.3.19) ───────────────────────────────────
+  // La regla de cuándo vive en `lib/CierreAutomatico.js`; aquí sólo se escribe.
+  // No se importa a propósito (H48). Sube por la cola y con `patch`: sólo los
+  // campos que cambian, para no pisar lo que otro aparato hizo en el turno.
+  _cambiarTurno: async (id, campos) => {
+    const antes = (get().turnos || []).find((t) => String(t.id) === String(id));
+    const poner = (fila) =>
+      set((state) => ({
+        turnos: (state.turnos || []).map((t) =>
+          String(t.id) === String(id) ? fila(t) : t,
+        ),
+      }));
+    poner((t) => ({ ...t, ...campos }));
+    try {
+      await useSyncStore
+        .getState()
+        .enqueueAction('turnos', 'patch', { filtro: { id }, campos });
+      return true;
+    } catch (err) {
+      console.error('❌ No se pudo guardar el turno en este aparato:', err);
+      if (antes) poner(() => antes);
+      get().showToast('No se pudo guardar. Intenta de nuevo.', 'error');
+      return false;
+    }
+  },
+
+  // Sin arqueo: el dinero va en `null` y no en cero, que diría que se contó.
+  // `contado_*` va explícito para que la base reconozca un cierre que llega
+  // tarde y no le deje pisar un conteo (`turno_protegido`).
+  cerrarTurnoSolo: async ({ turno, hora, mesas = [], motivo } = {}) => {
+    const ahora = horaBase().toISOString();
+    const listo = await get()._cambiarTurno(turno.id, {
+      estado: 'cerrado',
+      cierre_automatico: true,
+      fecha_cierre: hora ? new Date(hora).toISOString() : ahora,
+      cierre_ejecutado_en: ahora,
+      ventas_totales: null,
+      efectivo_esperado: null,
+      efectivo_declarado: null,
+      efectivo_desglose: null,
+      diferencia: null,
+      contado_por: null,
+      contado_en: null,
+      arqueo_autorizado_por: null,
+    });
+    if (!listo) return false;
+    const quedaron = mesas.map((m) => m.nombre).join(', ');
+    get().registrarAuditoria({
+      accion: 'CIERRE_AUTOMATICO',
+      modulo: 'CAJA',
+      nivel: 'warning',
+      detalles:
+        `Turno ${turno.id} cerrado sin arqueo: ${motivo || 'le tocaba por el horario'}.` +
+        (quedaron ? ` Quedaron abiertas: ${quedaron}.` : ''),
+    });
+    return true;
+  },
+
+  posponerCierre: async ({ turno, hasta, usuario }) => {
+    const pospuesto_hasta = new Date(hasta).toISOString();
+    if (!(await get()._cambiarTurno(turno.id, { pospuesto_hasta })))
+      return false;
+    get().registrarAuditoria({
+      usuario,
+      accion: 'CIERRE_POSPUESTO',
+      modulo: 'CAJA',
+      nivel: 'info',
+      detalles: `El cierre automático del turno ${turno.id} se pospuso 30 minutos.`,
+    });
+    return true;
+  },
+
+  reabrirTurno: async ({ turno, usuario, motivo }) => {
+    const listo = await get()._cambiarTurno(turno.id, {
+      estado: 'abierto',
+      fecha_cierre: null,
+      cierre_automatico: false,
+      cierre_ejecutado_en: null,
+      reabierto_en: horaBase().toISOString(),
+      reabierto_por: usuario,
+    });
+    if (!listo) return false;
+    get().registrarAuditoria({
+      usuario,
+      accion: 'TURNO_REABIERTO',
+      modulo: 'CAJA',
+      nivel: 'warning',
+      detalles: `Turno ${turno.id}, que se había cerrado solo. Motivo: ${motivo}`,
+    });
+    return true;
+  },
+
+  // El conteo de lo que quedó en el cajón (D2). Lo firma otro, después.
+  contarTurno: async ({ turno, usuario, desglose, contado }) => {
+    const listo = await get()._cambiarTurno(turno.id, {
+      efectivo_declarado: contado,
+      efectivo_desglose: desglose,
+      contado_por: usuario,
+      contado_en: horaBase().toISOString(),
+    });
+    if (!listo) return false;
+    get().registrarAuditoria({
+      usuario,
+      accion: 'CONTEO_PENDIENTE',
+      modulo: 'CAJA',
+      nivel: 'info',
+      detalles: `Turno ${turno.id}: se contaron $${contado.toFixed(2)}. Falta la firma.`,
+    });
+    return true;
+  },
+
+  // La firma del corte que se cerró solo. `corte` trae las cifras, recalculadas
+  // en ese momento por quien llama.
+  firmarTurno: async ({ turno, usuario, corte }) => {
+    const listo = await get()._cambiarTurno(turno.id, {
+      ...corte,
+      arqueo_autorizado_por: usuario,
+    });
+    if (!listo) return false;
+    const pesos = (n) => `$${Number(n).toFixed(2)}`;
+    get().registrarAuditoria({
+      usuario,
+      accion: 'ARQUEO_DECLARADO',
+      modulo: 'CAJA',
+      nivel: corte.diferencia === 0 ? 'info' : 'warning',
+      detalles:
+        `Turno ${turno.id} (se cerró solo): esperado ${pesos(corte.efectivo_esperado)}, ` +
+        (corte.diferencia == null
+          ? 'sin contar.'
+          : `contado ${pesos(turno.efectivo_declarado)} por ${turno.contado_por}, ` +
+            `diferencia ${pesos(corte.diferencia)}.`) +
+        ` Firma: ${usuario}.`,
+    });
+    return true;
   },
 
   cerrarTurno: async (datosCierre) => {

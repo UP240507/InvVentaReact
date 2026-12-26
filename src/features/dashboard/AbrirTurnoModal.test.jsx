@@ -108,3 +108,46 @@ describe('AbrirTurnoModal · el fondo se cuenta', () => {
     expect(screen.queryByLabelText('Piezas de $1,000')).toBeNull();
   });
 });
+
+// ── LO DE AYER (D2, 0.3.19) ──────────────────────────────────────────────────
+describe('AbrirTurnoModal · con un turno que se cerró solo', () => {
+  const AYER = {
+    id: 'ayer',
+    estado: 'cerrado',
+    cierre_automatico: true,
+    fecha_apertura: '2026-12-22T21:50:00.000Z',
+  };
+
+  it('primero cuenta lo de ayer, sin abrir todavía', async () => {
+    const user = userEvent.setup();
+    const conteos = [];
+    h.app.turnos = [AYER];
+    h.app.contarTurno = async (d) => conteos.push(d);
+    montar();
+    expect(screen.getByText('Turno del martes 22')).toBeInTheDocument();
+    await piezas(user, '$500', 3);
+    await user.click(screen.getByRole('button', { name: /Guardar conteo/ }));
+    expect(conteos[0]).toMatchObject({ contado: 1500, usuario: 'Sairi' });
+    expect(conteos[0].turno.id).toBe('ayer');
+    expect(h.aperturas).toHaveLength(0);
+  });
+
+  it('ya contado, el fondo arranca en eso y manda cuánto había', async () => {
+    const user = userEvent.setup();
+    h.app.turnos = [
+      {
+        ...AYER,
+        contado_en: '2026-12-23T14:20:00.000Z',
+        efectivo_declarado: 1500,
+        efectivo_desglose: { 500: 3 },
+      },
+    ];
+    montar();
+    await piezas(user, '$500', 1);
+    await user.click(screen.getByRole('button', { name: /Iniciar Turno/ }));
+    expect(h.aperturas[0]).toMatchObject({
+      fondoCaja: 500,
+      contadoAntes: 1500,
+    });
+  });
+});
