@@ -235,6 +235,56 @@ test('la ronda de un aparato atrasado no se cobra callada a los de después', as
   }
 });
 
+// H66, barrida de la 0.3.17: los dos abrieron la mesa por su lado. Si lo del
+// segundo subía con la mesa ya cobrada, la reabría sin decir nada.
+test('la mesa que otro abrió sin red no se reabre callada al cobrarla', async ({
+  browser,
+}) => {
+  const caja = await abrirCajaDelDueno(browser);
+  const otro = await abrirComo(browser, 'cajero');
+  try {
+    // El otro ve la mesa libre y ahí se queda sin red.
+    await abrirMesa(otro.page, MESA);
+    await cortarRed(otro);
+    await mandar(otro.page, PLATILLO);
+
+    await abrirMesa(caja.page, MESA);
+    await mandar(caja.page, PLATILLO);
+    await esperarSubida(caja.page);
+    await abrirMesa(caja.page, MESA);
+    await irACobrar(caja.page);
+    await cobrarEnEfectivo(caja.page);
+    await esperarSubida(caja.page);
+    await expect.poll(async () => (await mesa()).estado).toBe('libre');
+    const cobrada = (await mesa()).cuenta_soltada;
+
+    await volverRed(otro);
+    await esperarSubida(otro.page);
+    await expect.poll(async () => (await mesa()).estado).toBe('ocupada');
+    const queda = (await mesa()).orden_actual;
+    expect(queda.cuenta_id).not.toBe(cobrada);
+    expect(queda.items).toHaveLength(1);
+    expect(queda.items[0].por_confirmar).toBe(true);
+
+    // Se contesta, y sigue como cualquier mesa.
+    await abrirMesa(caja.page, MESA);
+    const si = caja.page.getByRole('button', { name: 'Sí es de esta mesa' });
+    await expect(si).toBeVisible({ timeout: 15_000 });
+    await si.click();
+    await expect(si).toBeHidden();
+    await esperarSubida(caja.page);
+    await irACobrar(caja.page);
+    await cobrarEnEfectivo(caja.page);
+    await esperarSubida(caja.page);
+    const [venta] = await ventasDe(queda.cuenta_id);
+    expect(venta.repetida_de).toBeNull();
+    expect((await mesa()).estado).toBe('libre');
+  } finally {
+    await volverRed(otro);
+    await soltar(caja, otro);
+  }
+});
+
 test('el corte de la caja suma lo que se cobró en otro aparato', async ({
   browser,
 }) => {
