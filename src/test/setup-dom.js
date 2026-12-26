@@ -6,11 +6,17 @@
 // cada fichero aislado, y ahí no se renderiza nada.
 import '@testing-library/jest-dom';
 import { afterEach, vi } from 'vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 
 afterEach(() => {
   cleanup();
 });
+
+// Un segundo, que es lo que espera Testing Library, va justo en la máquina de
+// Chris con la suite entera: `PosScreen.integration` falló el 26-dic y pasó
+// ocho minutos después con el mismo código. Esperar más no
+// esconde nada: lo que no aparece sigue fallando, sólo que más tarde.
+configure({ asyncUtilTimeout: 5_000 });
 
 // ── LA CAJA DE MENTIRA (0.3.9) ──────────────────────────────────────────────
 // Desde la 0.3.9 el aparato ya no compara PIN: pregunta a la caja (o a la

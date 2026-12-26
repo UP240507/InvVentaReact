@@ -58,6 +58,9 @@ export default defineConfig({
         test: {
           name: 'pantalla',
           environment: 'jsdom',
+          // Más que los 5 s de `asyncUtilTimeout` (setup-dom.js): si no, se
+          // acaba antes la prueba que la espera y el error no dice qué faltó.
+          testTimeout: 20_000,
           setupFiles: ['./src/test/setup.js', './src/test/setup-dom.js'],
           include: ['src/**/*.{test,spec}.jsx'],
         },
