@@ -105,19 +105,26 @@ export default function FranjaCierre() {
       hasta: posponerHasta(vigente?.toca),
       usuario,
     });
+  // Posponer nunca pasa del tope (D1). Si ya le toca ahí o después, el botón se
+  // anotaría en Auditoría y no movería nada: el domingo 27-dic Chris lo tocó
+  // diez veces (H71).
+  const alTope = !!vigente?.tope && vigente.toca >= vigente.tope;
   const botonesDeAviso = (
     <>
+      {!alTope && (
+        <Boton
+          claro
+          onClick={() =>
+            pospone
+              ? posponer({ usuario: pospone })
+              : setCuadro({ que: 'posponer' })
+          }
+        >
+          Posponer 30 minutos
+        </Boton>
+      )}
       <Boton
-        claro
-        onClick={() =>
-          pospone
-            ? posponer({ usuario: pospone })
-            : setCuadro({ que: 'posponer' })
-        }
-      >
-        Posponer 30 minutos
-      </Boton>
-      <Boton
+        claro={alTope}
         onClick={() =>
           setCuadro(cobraCaja ? { que: 'corte' } : { que: 'pin_corte' })
         }
@@ -131,7 +138,10 @@ export default function FranjaCierre() {
     <>
       {vigente?.que === 'avisar' && (
         <Franja icono={Clock} tono={AVISO} botones={botonesDeAviso}>
-          El turno se cierra solo en <Cuenta hasta={vigente.toca} />
+          {alTope
+            ? `El turno del ${nombreDelTurno(abierto)} ya no se puede posponer. Se cierra solo en `
+            : 'El turno se cierra solo en '}
+          <Cuenta hasta={vigente.toca} />
         </Franja>
       )}
       {vigente?.que === 'avisar_mesas' && (
@@ -191,7 +201,7 @@ export default function FranjaCierre() {
         </Franja>
       ))}
 
-      {cuadro?.que === 'posponer' && abierto && (
+      {cuadro?.que === 'posponer' && abierto && !alTope && (
         <PosponerOReabrir
           titulo="Posponer el cierre"
           texto="El turno sigue abierto 30 minutos más."

@@ -179,6 +179,25 @@ describe('diez minutos antes', () => {
     },
   );
 
+  // El domingo 27-dic la caja volvió a tener red con el turno del sábado
+  // abierto: posponer se anotaba y el cierre no se movía (H71).
+  it('pasada la apertura del día siguiente no ofrece posponer', () => {
+    useCierreStore.setState({
+      aviso: {
+        que: 'avisar',
+        toca: horaBaseMs() + 290_000,
+        tope: horaBaseMs() - 3600_000,
+        mesas: [],
+      },
+    });
+    pintar([ABIERTO]);
+    expect(screen.getByRole('alert').textContent).toMatch(
+      /ya no se puede posponer. Se cierra solo en 4:/,
+    );
+    expect(screen.queryByRole('button', { name: /Posponer/ })).toBeNull();
+    expect(boton('Hacer el corte')).toBeInTheDocument();
+  });
+
   it('el corte desde la pantalla del PIN sigue después de identificarse', async () => {
     h.pin = { pin: '1111', nombre: 'Carlos', caps: ['abre_caja'] };
     avisar();
