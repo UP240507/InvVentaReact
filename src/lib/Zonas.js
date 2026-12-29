@@ -18,6 +18,7 @@
  * Puro: sin React, sin stores, sin red.
  */
 import { estaDentro } from './Asistencias';
+import { claveDeZona } from './ZonasDelTurno';
 
 export const SIN_AREA = 'Sin Área';
 
@@ -31,7 +32,29 @@ export const zonaDe = (mesa) => mesa?.zona || SIN_AREA;
 export {
   asignacionesVigentes,
   asignacionesParaTurnoNuevo,
+  alinearZonas,
+  claveDeZona,
 } from './ZonasDelTurno';
+
+/**
+ * Las otras maneras en que las mesas escriben esta misma zona (H73), con
+ * cuántas mesas tiene cada una; primero la más usada. Vacío si no hay duda.
+ *
+ * @param {string} zona   como se quiere guardar
+ * @param {Array}  mesas  las demás mesas, sin la que se está guardando
+ * @returns {{ zona: string, mesas: number }[]}
+ */
+export function otrasEscrituras(zona, mesas = []) {
+  const cuenta = new Map();
+  for (const m of mesas || []) {
+    const z = zonaDe(m);
+    if (z === zona || claveDeZona(z) !== claveDeZona(zona)) continue;
+    cuenta.set(z, (cuenta.get(z) || 0) + 1);
+  }
+  return [...cuenta]
+    .map(([z, n]) => ({ zona: z, mesas: n }))
+    .sort((a, b) => b.mesas - a.mesas);
+}
 
 /**
  * ¿Puede esta persona abrir y comandar esta mesa?

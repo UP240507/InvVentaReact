@@ -6,6 +6,8 @@ import {
   pasarZonas,
   regresarZonas,
   ordenarPorZonaPropia,
+  alinearZonas,
+  otrasEscrituras,
 } from './Zonas';
 
 const MESERO = { limita_a_su_zona: true };
@@ -176,5 +178,65 @@ describe('ordenarPorZonaPropia', () => {
     expect(
       ordenarPorZonaPropia(mesas, (m) => m.z === 'b').map((m) => m.n),
     ).toEqual([2, 1, 3]);
+  });
+});
+
+describe('la misma zona escrita distinto (H73)', () => {
+  const mesas = [
+    { id: 1, zona: 'Salon 1' },
+    { id: 2, zona: 'Salon 1' },
+    { id: 3, zona: ' SALÓN  1' },
+    { id: 4, zona: 'Salón 2' },
+  ];
+
+  it('la encuentra sin mirar acentos, mayúsculas ni espacios; la más usada primero', () => {
+    expect(otrasEscrituras('Salón 1', mesas)).toEqual([
+      { zona: 'Salon 1', mesas: 2 },
+      { zona: ' SALÓN  1', mesas: 1 },
+    ]);
+  });
+
+  it('otra zona, o la misma escrita igual, no preguntan', () => {
+    expect(otrasEscrituras('Terraza', mesas)).toEqual([]);
+    expect(otrasEscrituras('Salón 2', mesas)).toEqual([]);
+  });
+
+  it('el mesero y su préstamo siguen a la zona que cambió de escritura', () => {
+    expect(
+      alinearZonas({
+        asignaciones: { 'Salon 1': 3, Terraza: 5 },
+        prestadas: { 'Salon 1': 2 },
+        zonas: ['Salón 1', 'Terraza'],
+      }),
+    ).toEqual({
+      asignaciones: { 'Salón 1': 3, Terraza: 5 },
+      prestadas: { 'Salón 1': 2 },
+      cambio: true,
+    });
+  });
+
+  it('si la que queda ya tenía mesero, manda el suyo, sin el préstamo ajeno', () => {
+    expect(
+      alinearZonas({
+        asignaciones: { 'Salon 1': 3, 'Salón 1': 7 },
+        prestadas: { 'Salon 1': 2 },
+        zonas: ['Salón 1'],
+      }),
+    ).toEqual({ asignaciones: { 'Salón 1': 7 }, prestadas: {}, cambio: true });
+  });
+
+  it('una zona sin mesas que no se parece a ninguna se queda como estaba', () => {
+    expect(
+      alinearZonas({ asignaciones: { Jardín: 3 }, zonas: ['Terraza'] }),
+    ).toEqual({ asignaciones: { Jardín: 3 }, prestadas: {}, cambio: false });
+  });
+
+  it('renombrada con la caja cerrada, el turno nuevo la hereda ya con su nombre', () => {
+    expect(
+      asignacionesParaTurnoNuevo({
+        turnos: [{ asignaciones_zona: { 'Salon 1': 3 } }],
+        zonas: ['Salón 1'],
+      }),
+    ).toEqual({ 'Salón 1': 3 });
   });
 });

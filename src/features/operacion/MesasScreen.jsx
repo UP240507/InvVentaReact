@@ -19,6 +19,9 @@ import {
   regresarZonas,
   ordenarPorZonaPropia,
   zonaDe,
+  alinearZonas,
+  claveDeZona,
+  otrasEscrituras,
 } from '../../lib/Zonas';
 import { usePermisos } from '../../hooks/usePermisos';
 import { useLiberarMesa } from '../../hooks/useLiberarMesa';
@@ -118,6 +121,9 @@ export default function MesasScreen() {
     capacidad: 4,
     zona: 'Salón Principal',
   });
+  // La zona se escribió distinto de otra que ya existe (H73): las maneras de
+  // escribirla entre las que hay que elegir, o null.
+  const [zonasParecidas, setZonasParecidas] = useState(null);
   const [formTraspaso, setFormTraspaso] = useState({
     mesaDestinoId: '',
     itemsSeleccionados: [],
@@ -340,6 +346,7 @@ export default function MesasScreen() {
   );
 
   const abrirModalMesa = (mesa = null) => {
+    setZonasParecidas(null);
     setModalMesa({ show: true, mesa });
     setFormDataMesa({
       nombre: mesa?.nombre || `Mesa ${(mesas?.length || 0) + 1}`,
@@ -354,29 +361,80 @@ export default function MesasScreen() {
     if (!formDataMesa.nombre.trim() || !formDataMesa.zona.trim())
       return showToast('Nombre y Zona obligatorios', 'error');
 
+    // Se pregunta y no se corrige solo: ganaría la que se escribió primero, y
+    // en AZUL la primera era la que no llevaba acento (Chris, 28-dic).
+    const zona = formDataMesa.zona.trim();
+    const otras = otrasEscrituras(
+      zona,
+      (mesas || []).filter((m) => String(m.id) !== String(modalMesa.mesa?.id)),
+    );
+    if (otras.length) return setZonasParecidas([...otras, { zona }]);
+    guardarMesaEn(zona);
+  };
+
+  const guardarMesaEn = (zona) => {
     const payload = {
       id: modalMesa.mesa ? modalMesa.mesa.id : nuevoId(),
       nombre: formDataMesa.nombre.trim(),
       capacidad: Number(formDataMesa.capacidad),
-      zona: formDataMesa.zona.trim(),
+      zona,
       estado: modalMesa.mesa ? modalMesa.mesa.estado : 'libre',
       comensales_reales: modalMesa.mesa ? modalMesa.mesa.comensales_reales : 0,
       orden_actual: modalMesa.mesa ? modalMesa.mesa.orden_actual : null,
     };
 
+    // Las demás que la escriben de otra manera se cambian con ella. Sólo su
+    // zona: la fila entera llevaría la cuenta como la ve este aparato, que
+    // puede ir atrás de la que está tomando el mesero.
+    const deLaMisma = (m) =>
+      String(m.id) !== String(payload.id) &&
+      zonaDe(m) !== zona &&
+      claveDeZona(zonaDe(m)) === claveDeZona(zona);
+    const porCambiar = (mesas || []).filter(deLaMisma);
+
     enqueueAction('mesas', 'upsert', payload);
+    if (porCambiar.length) {
+      enqueueAction('mesas', 'patch', {
+        filtro: { ids: porCambiar.map((m) => m.id) },
+        campos: { zona },
+      });
+    }
     useAppStore.setState((prev) => {
       const existe = prev.mesas.find(
         (m) => String(m.id) === String(payload.id),
       );
+      const conZona = prev.mesas.map((m) =>
+        deLaMisma(m) ? { ...m, zona } : m,
+      );
       return {
         mesas: existe
-          ? prev.mesas.map((m) =>
+          ? conZona.map((m) =>
               String(m.id) === String(payload.id) ? payload : m,
             )
-          : [...prev.mesas, payload],
+          : [...conZona, payload],
       };
     });
+
+    // El mesero va guardado por el nombre de la zona: si cambió, lo sigue. Con
+    // la caja cerrada lo hace el turno al abrir (`asignacionesParaTurnoNuevo`).
+    if (turnoAbierto) {
+      const alineadas = alinearZonas({
+        asignaciones: asignacionesZona,
+        prestadas: zonasPrestadas,
+        zonas: useAppStore.getState().mesas.map(zonaDe),
+      });
+      if (alineadas.cambio) {
+        guardarZonasDelTurno({
+          asignaciones: alineadas.asignaciones,
+          prestadas: alineadas.prestadas,
+          usuario: quienActua(),
+          detalle: `La zona ahora se escribe "${zona}"; la sigue llevando su mesero.`,
+        });
+      }
+    }
+    if (filtroZona !== zona && claveDeZona(filtroZona) === claveDeZona(zona)) {
+      setFiltroZona(zona);
+    }
 
     showToast(
       `Mesa ${modalMesa.mesa ? 'actualizada' : 'creada'} exitosamente`,
@@ -1887,9 +1945,13 @@ export default function MesasScreen() {
                     list="zonas-list"
                     required
                     value={formDataMesa.zona}
-                    onChange={(e) =>
-                      setFormDataMesa({ ...formDataMesa, zona: e.target.value })
-                    }
+                    onChange={(e) => {
+                      setZonasParecidas(null);
+                      setFormDataMesa({
+                        ...formDataMesa,
+                        zona: e.target.value,
+                      });
+                    }}
                     className="w-full bg-ops-panel-2 border-2 border-ops-field text-ops-ink font-bold px-4 py-3.5 rounded-ui outline-none focus:border-ops-accent"
                     placeholder="Ej: Terraza"
                   />
@@ -1902,6 +1964,34 @@ export default function MesasScreen() {
                   </datalist>
                 </div>
               </div>
+              {zonasParecidas && (
+                <div
+                  role="alert"
+                  className="bg-ops-panel-2 border-2 border-ops-accent rounded-ui p-4 space-y-3"
+                >
+                  <p className="text-sm font-bold text-ops-ink">
+                    Ya existe "{zonasParecidas[0].zona}" (
+                    {zonasParecidas[0].mesas}{' '}
+                    {zonasParecidas[0].mesas === 1 ? 'mesa' : 'mesas'}). Es la
+                    misma zona escrita distinto. ¿Cómo la dejamos?
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {zonasParecidas.map(({ zona }) => (
+                      <button
+                        key={zona}
+                        type="button"
+                        onClick={() => guardarMesaEn(zona)}
+                        className="flex-1 py-3 px-3 bg-ops-accent text-ops-accent-fg font-black rounded-ui active:scale-95 transition-all"
+                      >
+                        {zona}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-xs text-ops-muted">
+                    Se cambia en todas sus mesas y conserva su mesero.
+                  </p>
+                </div>
+              )}
               <div className="pt-4 flex gap-3">
                 <button
                   type="button"
@@ -1910,12 +2000,14 @@ export default function MesasScreen() {
                 >
                   Cancelar
                 </button>
-                <button
-                  type="submit"
-                  className="flex-1 py-4 bg-ops-accent text-ops-accent-fg font-black rounded-ui shadow-lg shadow-ops-accent/20 active:scale-95 transition-all"
-                >
-                  Guardar
-                </button>
+                {!zonasParecidas && (
+                  <button
+                    type="submit"
+                    className="flex-1 py-4 bg-ops-accent text-ops-accent-fg font-black rounded-ui shadow-lg shadow-ops-accent/20 active:scale-95 transition-all"
+                  >
+                    Guardar
+                  </button>
+                )}
               </div>
             </form>
           </div>

@@ -1196,6 +1196,7 @@ export const useAppStore = create((set, get) => ({
     const asignacionesIniciales = asignacionesParaTurnoNuevo({
       turnos: get().turnos,
       configuracion: get().configuracion,
+      zonas: (get().mesas || []).map((m) => m.zona).filter(Boolean),
     });
 
     // Un turno que seguía abierto se cierra como automático (0.3.19): queda por
