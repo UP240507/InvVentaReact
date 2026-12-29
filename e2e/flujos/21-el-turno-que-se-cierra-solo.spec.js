@@ -287,9 +287,10 @@ test('la mesa olvidada: cierra, se cuenta lo de ayer y se firma después', async
     await expect
       .poll(async () => (await turno(id)).estado, { timeout: 30_000 })
       .toBe('cerrado');
-    expect((await auditoria('CIERRE_AUTOMATICO', id))[0].detalles).toContain(
-      MESA,
-    );
+    // El renglón de Auditoría sube aparte, después del turno.
+    await expect
+      .poll(async () => (await auditoria('CIERRE_AUTOMATICO', id))[0]?.detalles)
+      .toContain(MESA);
 
     // Abrir caja: primero todo el cajón, sin decir cuánto debía haber.
     await page.getByRole('button', { name: 'Abrir turno' }).click();

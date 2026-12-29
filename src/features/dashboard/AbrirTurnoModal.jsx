@@ -32,11 +32,20 @@ export default function AbrirTurnoModal({ onClose }) {
   // Si el turno anterior se cerró solo y nadie contó, lo que hay en el cajón es
   // suyo: se cuenta entero antes de tocarlo. El fondo de hoy arranca igual a lo
   // contado; si se saca dinero, se baja y queda escrito cuánto.
-  const pendiente = turnoPorContar(turnos);
+  //
+  // Lo que se contó en este cuadro no se vuelve a pedir (H75). El aviso del
+  // cierre puede llegar después del conteo, todavía sin él: el cuadro regresaba
+  // un instante a "Contar lo que hay" y el toque de "Iniciar Turno" guardaba el
+  // fondo de hoy como el conteo de ayer.
+  const [contadoAqui, setContadoAqui] = useState(null); // { id, monto }
+  const sinContar = turnoPorContar(turnos);
+  const pendiente = sinContar?.id === contadoAqui?.id ? null : sinContar;
   const contadoAyer = pendiente ? null : turnoRecienContado(turnos);
   const contadoAntes = contadoAyer
     ? Number(contadoAyer.efectivo_declarado) || 0
-    : null;
+    : pendiente
+      ? null
+      : (contadoAqui?.monto ?? null);
   const [desglose, setDesglose] = useState(
     () => contadoAyer?.efectivo_desglose || {},
   );
@@ -65,12 +74,13 @@ export default function AbrirTurnoModal({ onClose }) {
     if (pendiente) {
       // Se guarda ya: si se va la luz antes de abrir, el conteo no se pierde.
       // El mismo desglose se queda como fondo en el paso siguiente.
-      await contarTurno({
+      const guardado = await contarTurno({
         turno: pendiente,
         usuario: responsable,
         desglose,
         contado,
       });
+      if (guardado) setContadoAqui({ id: pendiente.id, monto: contado });
       setOcupado(false);
       return;
     }

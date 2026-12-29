@@ -3,7 +3,7 @@
 // La afirmación: **el fondo se cuenta, no se teclea.** Y lo que se guarda es el
 // conteo, del que el total sale derivado — no al revés.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const h = vi.hoisted(() => ({ app: {}, aperturas: [] }));
@@ -149,5 +149,44 @@ describe('AbrirTurnoModal · con un turno que se cerró solo', () => {
       fondoCaja: 500,
       contadoAntes: 1500,
     });
+  });
+
+  it('LA AFIRMACIÓN: el aviso atrasado del cierre no regresa a contar (H75)', async () => {
+    const user = userEvent.setup();
+    const conteos = [];
+    h.app.turnos = [AYER];
+    h.app.contarTurno = async (d) => {
+      conteos.push(d);
+      // Llega el aviso del cierre, de antes del conteo, y pisa lo contado.
+      h.app.turnos = [{ ...AYER }];
+      return true;
+    };
+    montar();
+    await piezas(user, '$500', 3);
+    await user.click(screen.getByRole('button', { name: /Guardar conteo/ }));
+    await waitFor(() =>
+      expect(screen.getByText(/Se contaron \$1,500\.00/)).toBeInTheDocument(),
+    );
+    await piezas(user, '$500', 1);
+    await user.click(screen.getByRole('button', { name: /Iniciar Turno/ }));
+
+    expect(conteos).toHaveLength(1);
+    expect(h.aperturas[0]).toMatchObject({
+      fondoCaja: 500,
+      contadoAntes: 1500,
+    });
+  });
+
+  it('si el conteo no se pudo guardar, se vuelve a pedir', async () => {
+    const user = userEvent.setup();
+    h.app.turnos = [AYER];
+    h.app.contarTurno = async () => false;
+    montar();
+    await piezas(user, '$500', 3);
+    await user.click(screen.getByRole('button', { name: /Guardar conteo/ }));
+    expect(
+      screen.getByRole('button', { name: /Guardar conteo/ }),
+    ).toBeInTheDocument();
+    expect(h.aperturas).toHaveLength(0);
   });
 });
