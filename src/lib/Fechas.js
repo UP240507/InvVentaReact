@@ -17,6 +17,7 @@
 // Este módulo es puro: sin React, sin store, sin red.
 
 import { horaBase, partesDelLocal, instanteDelLocal } from './Reloj';
+import { parseUTC } from '../utils/parseUTC';
 
 const dosDigitos = (n) => String(n).padStart(2, '0');
 
@@ -99,4 +100,18 @@ export function mesDe(fechaStr) {
     desdeDt: instanteDelLocal(anio, mes, 1, 0, 0, 0),
     hastaDt: instanteDelLocal(anio, mes + 1, 0, 23, 59, 59),
   };
+}
+
+/**
+ * ¿Cae en el periodo, contando los días del local? `desde` y `hasta` son
+ * 'YYYY-MM-DD' e incluyen los dos días. Una fecha sin hora (la de una nómina)
+ * ya es un día y se compara tal cual: pasarla por la zona la movería al
+ * anterior.
+ */
+export function enPeriodo(valor, desde, hasta) {
+  if (!valor) return false;
+  const dia = /^\d{4}-\d{2}-\d{2}$/.test(valor)
+    ? valor
+    : aISOLocal(parseUTC(valor));
+  return !!dia && dia >= desde && dia <= hasta;
 }

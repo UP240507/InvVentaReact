@@ -7,6 +7,7 @@ import {
   sumarDiasISO,
   inicioDeMesISO,
   mismoDia,
+  enPeriodo,
 } from './Fechas';
 
 describe('aISOLocal', () => {
@@ -98,5 +99,27 @@ describe('mismoDia', () => {
 
   it('días distintos son distintos', () => {
     expect(mismoDia('2026-07-26', '2026-07-27')).toBe(false);
+  });
+});
+
+describe('enPeriodo', () => {
+  const el28 = (f) => enPeriodo(f, '2026-12-28', '2026-12-28');
+
+  it('EL BUG (H36): lo cobrado a las 19:10 es de ese día', () => {
+    expect(el28('2026-12-29T01:10:00+00:00')).toBe(true);
+    // Y lo de anoche a la misma hora es de ayer.
+    expect(el28('2026-12-28T01:10:00+00:00')).toBe(false);
+  });
+
+  it('incluye de medianoche a medianoche del local', () => {
+    expect(el28('2026-12-28T06:00:00Z')).toBe(true);
+    expect(el28('2026-12-29T05:59:59Z')).toBe(true);
+    expect(el28('2026-12-29T06:00:00Z')).toBe(false);
+  });
+
+  it('una fecha sin hora ya es un día y no se mueve al anterior', () => {
+    expect(el28('2026-12-28')).toBe(true);
+    expect(el28('2026-12-29')).toBe(false);
+    expect(el28(null)).toBe(false);
   });
 });

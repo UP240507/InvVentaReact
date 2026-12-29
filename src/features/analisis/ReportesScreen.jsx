@@ -33,7 +33,7 @@ import {
   AlertTriangle,
   ShieldAlert,
 } from 'lucide-react';
-import { aISOLocal } from '../../lib/Fechas';
+import { aISOLocal, deISOLocal, enPeriodo, sumarDias } from '../../lib/Fechas';
 import { dineroPorMetodo } from '../../lib/Metricas';
 import { FRANJAS, soloDeFranja, cuantasSinFranja } from '../../lib/Franjas';
 import { foliosSinVenta } from '../../lib/Folio';
@@ -156,13 +156,12 @@ export default function ReportesScreen() {
 
   // ── Motor de cálculo ────────────────────────────────────────────────────────
   const data = useMemo(() => {
-    const inicio = new Date(fechaInicio + 'T00:00:00Z');
-    const fin = new Date(fechaFin + 'T23:59:59Z');
-
-    const vDelPeriodo = (ventas || []).filter((v) => {
-      const f = parseUTC(v.fecha || v.created_at);
-      return f && f >= inicio && f <= fin;
-    });
+    // Días del local (H36): en UTC, lo cobrado después de las 18:00 caía en el
+    // día siguiente.
+    const cae = (f) => enPeriodo(f, fechaInicio, fechaFin);
+    const vDelPeriodo = (ventas || []).filter((v) =>
+      cae(v.fecha || v.created_at),
+    );
 
     // ── EL FILTRO DE FRANJA, Y POR QUÉ AQUÍ SÍ MUEVE LAS CIFRAS ─────────────
     // En Gastos, la pestaña filtra la lista y deja los totales quietos. Aquí es
@@ -178,18 +177,13 @@ export default function ReportesScreen() {
       ? soloDeFranja(vDelPeriodo, franja)
       : vDelPeriodo;
     const sinClasificar = franjaActiva ? cuantasSinFranja(vDelPeriodo) : 0;
-    const cPeriodo = (ordenesCompra || []).filter((c) => {
-      const f = parseUTC(c.fecha || c.created_at);
-      return f && f >= inicio && f <= fin && c.estado === 'Completada';
-    });
-    const nPeriodo = (nominas || []).filter((n) => {
-      const f = parseUTC(n.fecha_fin || n.created_at);
-      return f && f >= inicio && f <= fin;
-    });
-    const mDelPeriodo = (movimientos || []).filter((m) => {
-      const f = parseUTC(m.fecha);
-      return f && f >= inicio && f <= fin;
-    });
+    const cPeriodo = (ordenesCompra || []).filter(
+      (c) => c.estado === 'Completada' && cae(c.fecha || c.created_at),
+    );
+    const nPeriodo = (nominas || []).filter((n) =>
+      cae(n.fecha_fin || n.created_at),
+    );
+    const mDelPeriodo = (movimientos || []).filter((m) => cae(m.fecha));
     // El inventario sigue siendo uno: esto filtra QUÉ MOVIMIENTOS se miran, no
     // parte el stock. La valorización total no se toca por elegir una franja.
     const mPeriodo = franjaActiva
@@ -350,13 +344,14 @@ export default function ReportesScreen() {
   // pantalla que abre el dueño.
   const [reservas, setReservas] = useState([]);
   useEffect(() => {
-    if (tab !== 'zcut') return;
+    // Un campo de fecha a medio borrar llega vacío.
+    if (tab !== 'zcut' || !fechaInicio || !fechaFin) return;
     let vivo = true;
     supabase
       .from('folios_reservados')
       .select('*')
-      .gte('reservado_en', `${fechaInicio}T00:00:00`)
-      .lte('reservado_en', `${fechaFin}T23:59:59`)
+      .gte('reservado_en', deISOLocal(fechaInicio).toISOString())
+      .lt('reservado_en', sumarDias(fechaFin, 1).toISOString())
       .order('reservado_en', { ascending: false })
       .then(({ data }) => {
         if (vivo) setReservas(data || []);
