@@ -137,9 +137,17 @@ export default function SidebarLayout() {
 
   useEffect(() => {
     if (verCobros && mesasCobrar.length > prevMesasCobrar.current) {
+      // Al volver el internet pueden entrar varias de un golpe.
+      const nuevas = mesasCobrar.length - prevMesasCobrar.current;
       setGlobalPopup({
-        title: '¡Mesa pidiendo la cuenta!',
-        msg: 'Una mesa acaba de solicitar su cobro. Revisa el mapa de mesas.',
+        title:
+          nuevas === 1
+            ? '¡Mesa pidiendo la cuenta!'
+            : `¡${nuevas} mesas pidiendo la cuenta!`,
+        msg:
+          nuevas === 1
+            ? 'Una mesa acaba de solicitar su cobro. Revisa el mapa de mesas.'
+            : 'Revisa el mapa de mesas.',
         icon: CreditCard,
         color: 'bg-adm-danger',
         link: '/mesas',

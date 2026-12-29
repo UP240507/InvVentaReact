@@ -23,6 +23,12 @@ import { asignacionesVigentes, zonaDe } from '../../lib/Zonas';
 import { desbloquear, sonarRecado } from '../../lib/Campana';
 import { horaBaseMs } from '../../lib/Reloj';
 
+// Un recado que esperó a que volviera el internet llega tarde: se dice cuánto.
+const haceCuanto = (desde, ahora) => {
+  const min = Math.floor((ahora - new Date(desde).getTime()) / 60_000);
+  return min >= 1 ? ` · hace ${min} min` : '';
+};
+
 const nombreCorto = (p) => String(p?.nombre || '').trim() || 'Sistema';
 
 /**
@@ -217,6 +223,7 @@ export function BandejaRecados() {
               </p>
               <p className="text-xs text-ops-muted truncate">
                 De {r.de_nombre || 'alguien'}
+                {haceCuanto(r.created_at, ahora)}
                 {escalado ? ' · escalado' : ''}
               </p>
             </div>
