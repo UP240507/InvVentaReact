@@ -8,11 +8,9 @@ import {
   X,
   Sun,
   Moon,
-  WifiOff,
   ChevronsLeft,
   ChevronsRight,
 } from 'lucide-react';
-import { useSyncStore } from '../store/useSyncStore';
 import { useCierreConEscape } from '../hooks/useCierreConEscape';
 import { useAppStore } from '../store/useAppStore';
 import { useAuthStore } from '../features/auth/useAuthStore';
@@ -41,6 +39,7 @@ import BarraPestanas from './BarraPestanas';
 import CierreTurnoModal from '../features/dashboard/CierreTurnoModal';
 import AvisoRepetidos from '../features/dashboard/AvisoRepetidos';
 import FranjaCierre from '../features/dashboard/FranjaCierre';
+import FranjaConexion from './FranjaConexion';
 import StatusBar from './StatusBar';
 import Topbar from './Topbar';
 import PilaAvisos from './PilaAvisos';
@@ -54,7 +53,6 @@ import { useAtajos } from '../hooks/useAtajos';
 // buscador global del topbar y (tanda 3) la command palette. Una sola fuente.
 
 export default function SidebarLayout() {
-  const { isOffline, pendingTasks } = useSyncStore();
   // 🌟 FIX: Extraemos 'turnos' para saber si pintar el botón
   const { mesas, configuracion, turnos, asistencias } = useAppStore();
   // ⚠️ Realtime: la suscripción global YA NO se monta aquí. Vive en
@@ -207,18 +205,6 @@ export default function SidebarLayout() {
 
   useAtajos('global', atajosGlobales, { titulo: 'Generales' });
 
-  const avisoSinRed = (
-    <>
-      <WifiOff className="w-4 h-4 text-adm-warn shrink-0" />
-      <span className="text-sm font-bold">Modo Offline</span>
-      {pendingTasks > 0 && (
-        <span className="bg-adm-warn text-adm-bg text-[10px] font-black px-2 py-0.5 rounded-full">
-          {pendingTasks} pendiente{pendingTasks !== 1 ? 's' : ''}
-        </span>
-      )}
-    </>
-  );
-
   return (
     <div className="flex h-screen font-sans overflow-hidden relative">
       {/* POPUP GLOBAL */}
@@ -259,17 +245,6 @@ export default function SidebarLayout() {
       <PilaAvisos />
       {/* Los recados entre meseros (0.3.8): encima de cualquier pantalla. */}
       <BandejaRecados />
-
-      {/* INDICADOR OFFLINE, con ancho. En el teléfono es una franja arriba (más
-          abajo, sobre el contenido). Deja pasar el toque: flotando se comía el
-          de lo que quedara debajo. */}
-      {isOffline && acoplado && (
-        <div className="fixed left-1/2 -translate-x-1/2 bottom-12 z-[100] pointer-events-none animate-in slide-in-from-bottom-4 fade-in duration-media">
-          <div className="bg-adm-ink dark:bg-adm-panel text-adm-bg px-5 py-3 rounded-ui shadow-2xl flex items-center gap-3 border border-adm-border">
-            {avisoSinRed}
-          </div>
-        </div>
-      )}
 
       {/* SIDEBAR — 208px expandido ↔ 56px modo icono (Ctrl+B)
           Sólo con ancho. En un teléfono de 390 px el riel colapsado se lleva 56
@@ -514,20 +489,9 @@ export default function SidebarLayout() {
       <div
         className={`flex-1 h-full flex flex-col min-h-0 min-w-0 ${isFullScreenRoute ? 'w-full' : ''}`}
       >
-        {/* ── SIN RED, EN EL TELÉFONO: ARRIBA Y SIN FLOTAR (0.3.18) ──────────
-            Hasta la 0.3.17 flotaba a 96 px del borde de abajo, que en el POS
-            es justo donde quedan "A Producción" y "Pedir Cuenta": sin red no
-            se podían tocar. En su propio renglón no tapa nada. El `z` lo deja
-            a la vista con la comanda abierta (la hoja y su velo son z-40). Aquí
-            tiene que verse: en el teléfono no hay barra de estado. */}
-        {isOffline && !acoplado && (
-          <div
-            role="status"
-            className="relative z-[45] shrink-0 bg-adm-ink dark:bg-adm-panel text-adm-bg px-4 py-1.5 flex items-center justify-center gap-3"
-          >
-            {avisoSinRed}
-          </div>
-        )}
+        {/* Arriba de todo y sin flotar (0.3.18, H68): no tapa ningún botón, y su
+            `z` la deja a la vista con la comanda abierta (z-40). */}
+        <FranjaConexion />
         {!isFullScreenRoute && <Topbar />}
         <FranjaCierre />
         {/* También en La Caja, que es pantalla completa: ahí está quien cobró. */}

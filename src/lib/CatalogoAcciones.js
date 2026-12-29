@@ -297,4 +297,6 @@ export const ACCIONES = {
   // ── La reconexión (0.3.20) ────────────────────────────────────────────────
   // Volver a conectarse no abre ninguna puerta: no pide PIN.
   CORTE_DE_INTERNET: { clase: 'operativa', audita: true },
+  RECONEXION_MANUAL: { clase: 'operativa', audita: true },
+  RECARGA_MANUAL: { clase: 'operativa', audita: true },
 };

@@ -2,7 +2,7 @@
 //
 // Recoge lo que probaba `realtime-turnos.spec.js` (agosto): dos sesiones de
 // verdad distintas, el cajero abre y el mesero parado en la espera salta a
-// Mesas por realtime, sin recargar y sin el «Modo Offline» falso. Se abre con
+// Mesas por realtime, sin recargar y sin el aviso de "sin internet" falso. Se abre con
 // fondo de $500; el 06 cuenta el cierre sobre ese fondo.
 import { test, expect } from '@playwright/test';
 import {
@@ -47,7 +47,9 @@ test('abrir caja propaga al mesero sin recargar y sin offline falso', async ({
       await mesero.page.evaluate(() => window.__e2eTestigo),
       'La redirección recargó la página (debe ser SPA)',
     ).toBe('vivo');
-    await expect(mesero.page.getByText('Modo Offline')).not.toBeVisible();
+    await expect(
+      mesero.page.locator('[data-franja-conexion]'),
+    ).not.toBeVisible();
     expect(logs.filter((l) => l.includes('timeout-red'))).toHaveLength(0);
     expect(
       logs.filter((l) => l.includes('Túnel WebSocket abierto')),

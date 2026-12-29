@@ -16,6 +16,7 @@ import { useTelefonosFuera } from './hooks/useTelefonosFuera';
 import { useRelojDeLaBase } from './hooks/useRelojDeLaBase';
 import { useCierreAutomatico } from './hooks/useCierreAutomatico';
 import AvisoReloj from './components/AvisoReloj';
+import { FranjaConexionSuelta } from './components/FranjaConexion';
 import { FranjaCierreSuelta } from './features/dashboard/FranjaCierre';
 import { usePermisos } from './hooks/usePermisos';
 import { derivarPlan } from './hooks/usePlan';
@@ -221,6 +222,7 @@ export default function App() {
       <AvisoReloj />
 
       <BrowserRouter>
+        <FranjaConexionSuelta />
         <FranjaCierreSuelta />
         <Routes>
           {/* ─── RUTAS PÚBLICAS (sin sesión) ─── */}

@@ -28,8 +28,12 @@
 // El número se ve también en el teléfono: un icono de otro color solo no se
 // distingue a la carrera. El error manda sobre la espera porque es lo único
 // que pide que alguien haga algo; la espera se resuelve sola.
+//
+// Al tocarla abre el panel de conexión (0.3.20). La zona de toque es de 44 px
+// aunque el dibujo mida 32.
 import { CloudAlert, CloudCheck, CloudOff } from 'lucide-react';
 import { useSyncStore } from '../store/useSyncStore';
+import { useConexionStore } from '../store/useConexionStore';
 
 const cambios = (n) => `${n} cambio${n === 1 ? '' : 's'}`;
 
@@ -50,6 +54,7 @@ export default function AvisoSincronizado({
   className = '',
 }) {
   const leida = useSyncStore((s) => s?.ultimaSubida ?? null);
+  const abrirPanel = useConexionStore((s) => s.abrirPanel);
   const conError = Number(useSyncStore((s) => s?.deadTasks)) || 0;
   const esperando = Number(useSyncStore((s) => s?.esperandoRed)) || 0;
   // Sólo cuenta una subida bien formada: si alguien entrega otra cosa (un
@@ -85,14 +90,16 @@ export default function AvisoSincronizado({
   const brilla = estado === 'subio';
 
   return (
-    <span
+    <button
+      type="button"
+      onClick={abrirPanel}
       key={brilla ? ultima.en : estado}
       data-aviso-sync={estado}
       title={texto}
       style={{
         '--brillo': ops ? 'var(--ops-ok)' : 'var(--adm-ok)',
       }}
-      className={`inline-flex items-center gap-1.5 h-8 px-2 rounded-ui text-xs font-semibold whitespace-nowrap shrink-0 ${color} ${
+      className={`inline-flex items-center gap-1.5 h-8 px-2 rounded-ui text-xs font-semibold whitespace-nowrap shrink-0 relative before:absolute before:-inset-y-1.5 before:-inset-x-1 before:content-[''] ${color} ${
         brilla ? 'aviso-sync-brillo' : ''
       } ${className}`}
     >
@@ -103,6 +110,6 @@ export default function AvisoSincronizado({
         </span>
       )}
       <span className={compacto ? 'sr-only' : ''}>{texto}</span>
-    </span>
+    </button>
   );
 }

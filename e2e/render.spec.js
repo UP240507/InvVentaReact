@@ -30,7 +30,7 @@ test.describe('Render en tablet', () => {
       // Según el estado de la caja: /espera (cerrada) o /mesas (abierta).
       await page.waitForURL(/\/(espera|mesas)/, { timeout: 20_000 });
       // Nada de offline falso en tablet.
-      await expect(page.getByText('Modo Offline')).not.toBeVisible();
+      await expect(page.locator('[data-franja-conexion]')).not.toBeVisible();
       await expect(page).toHaveScreenshot({
         fullPage: true,
         maxDiffPixelRatio: 0.05, // tolerancia: timestamps/badges dinámicos

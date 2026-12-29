@@ -60,7 +60,9 @@ test('sin red y con cuatro rondas, se puede mandar, pedir la cuenta y cobrar', a
       // Que el toque le llegue a él y no a algo encima.
       await boton(nombre).click({ trial: true });
     }
-    await expect(page.getByText('Modo Offline')).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('[data-franja-conexion]')).toBeInViewport({
+      ratio: 1,
+    });
     // Lo que se deslizó sigue al alcance: la última ronda y la comanda.
     const ultima = boton('Cancelar ronda').last();
     await ultima.scrollIntoViewIfNeeded();

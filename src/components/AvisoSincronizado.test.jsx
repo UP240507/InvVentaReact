@@ -5,6 +5,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
 import AvisoSincronizado from './AvisoSincronizado';
 import { useSyncStore } from '../store/useSyncStore';
+import { useConexionStore } from '../store/useConexionStore';
 
 beforeEach(() => {
   useSyncStore.setState({ ultimaSubida: null, deadTasks: 0, esperandoRed: 0 });
@@ -79,5 +80,12 @@ describe('AvisoSincronizado', () => {
     act(() => useSyncStore.setState({ deadTasks: 1, esperandoRed: 4 }));
     render(<AvisoSincronizado />);
     expect(screen.getByText('1 cambio con error')).toBeTruthy();
+  });
+
+  it('al tocarla abre el panel de conexión', () => {
+    render(<AvisoSincronizado compacto />);
+    act(() => screen.getByRole('button', { name: 'Sincronizado' }).click());
+    expect(useConexionStore.getState().panel).toBe(true);
+    useConexionStore.setState({ panel: false });
   });
 });
