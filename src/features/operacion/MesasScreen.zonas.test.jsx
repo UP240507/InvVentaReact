@@ -134,3 +134,36 @@ describe('una zona parecida a otra', () => {
     expect(zonas()).toContain('Jardín');
   });
 });
+
+// Lo que cambió en la mesa con el cuadro abierto no se pierde (H74).
+describe('editar una mesa', () => {
+  it('LA AFIRMACIÓN: manda sólo nombre, capacidad y zona, y respeta la cuenta de ahora', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <MesasScreen />
+      </MemoryRouter>,
+    );
+    await user.click(screen.getAllByTitle('Editar Mesa')[0]);
+    // Otro aparato manda una ronda mientras el cuadro está abierto.
+    h.app.mesas = h.app.mesas.map((m) =>
+      m.id === 'm1'
+        ? { ...m, mesa_principal_id: 'm2', orden_actual: { total: 140 } }
+        : m,
+    );
+    await user.click(screen.getByRole('button', { name: 'Guardar' }));
+
+    expect(h.encolado).toEqual([
+      [
+        'mesas',
+        'patch',
+        {
+          filtro: { id: 'm1' },
+          campos: { nombre: 'Mesa 1', capacidad: 4, zona: 'Salon 1' },
+        },
+      ],
+    ]);
+    expect(h.app.mesas[0].orden_actual.total).toBe(140);
+    expect(h.app.mesas[0].mesa_principal_id).toBe('m2');
+  });
+});

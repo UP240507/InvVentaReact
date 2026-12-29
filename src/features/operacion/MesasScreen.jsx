@@ -373,26 +373,35 @@ export default function MesasScreen() {
   };
 
   const guardarMesaEn = (zona) => {
-    const payload = {
-      id: modalMesa.mesa ? modalMesa.mesa.id : nuevoId(),
+    // Al editar viaja sólo lo que tiene el cuadro (H74). Hasta la 0.3.19 iba la
+    // fila entera como estaba al abrirlo, y lo que el mesero había mandado
+    // mientras tanto desaparecía de la cuenta.
+    const id = modalMesa.mesa ? modalMesa.mesa.id : nuevoId();
+    const campos = {
       nombre: formDataMesa.nombre.trim(),
       capacidad: Number(formDataMesa.capacidad),
       zona,
-      estado: modalMesa.mesa ? modalMesa.mesa.estado : 'libre',
-      comensales_reales: modalMesa.mesa ? modalMesa.mesa.comensales_reales : 0,
-      orden_actual: modalMesa.mesa ? modalMesa.mesa.orden_actual : null,
+    };
+    const nueva = {
+      id,
+      ...campos,
+      estado: 'libre',
+      comensales_reales: 0,
     };
 
-    // Las demás que la escriben de otra manera se cambian con ella. Sólo su
-    // zona: la fila entera llevaría la cuenta como la ve este aparato, que
-    // puede ir atrás de la que está tomando el mesero.
+    // Las demás que la escriben de otra manera se cambian con ella, y también
+    // sólo en su zona.
     const deLaMisma = (m) =>
-      String(m.id) !== String(payload.id) &&
+      String(m.id) !== String(id) &&
       zonaDe(m) !== zona &&
       claveDeZona(zonaDe(m)) === claveDeZona(zona);
     const porCambiar = (mesas || []).filter(deLaMisma);
 
-    enqueueAction('mesas', 'upsert', payload);
+    if (modalMesa.mesa) {
+      enqueueAction('mesas', 'patch', { filtro: { id }, campos });
+    } else {
+      enqueueAction('mesas', 'upsert', nueva);
+    }
     if (porCambiar.length) {
       enqueueAction('mesas', 'patch', {
         filtro: { ids: porCambiar.map((m) => m.id) },
@@ -400,18 +409,15 @@ export default function MesasScreen() {
       });
     }
     useAppStore.setState((prev) => {
-      const existe = prev.mesas.find(
-        (m) => String(m.id) === String(payload.id),
-      );
       const conZona = prev.mesas.map((m) =>
         deLaMisma(m) ? { ...m, zona } : m,
       );
       return {
-        mesas: existe
+        mesas: modalMesa.mesa
           ? conZona.map((m) =>
-              String(m.id) === String(payload.id) ? payload : m,
+              String(m.id) === String(id) ? { ...m, ...campos } : m,
             )
-          : [...conZona, payload],
+          : [...conZona, nueva],
       };
     });
 
