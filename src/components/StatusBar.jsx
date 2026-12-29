@@ -28,7 +28,7 @@ export default function StatusBar() {
   return (
     <div className="h-8 flex-shrink-0 flex items-center gap-4 px-4 text-[11px] font-medium bg-adm-sidebar text-adm-sidebar-muted border-t border-adm-border select-none">
       {/* ── DOS CONECTIVIDADES, DOS PUNTOS ──────────────────────────────────
-          Antes había uno solo, atado a `navigator.onLine`, y por eso mentía en
+          Antes había uno solo, atado al enlace del aparato, y por eso mentía en
           el caso que más importa: el mesero que sale a la calle y tira de datos
           móviles ve **«En línea»** aunque el hub esté inalcanzable, toca
           imprimir y no sale nada.

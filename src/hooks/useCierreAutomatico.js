@@ -17,6 +17,7 @@ import { decidirCierre } from '../lib/CierreAutomatico';
 import { mesasAbiertas, aFecha } from '../lib/Franjas';
 import { enTauri } from '../lib/Hub';
 import { horaBaseMs, horaVerificada } from '../lib/Reloj';
+import { suscribirConexion } from '../lib/Conexion';
 
 export const CADA_MS = 30_000;
 
@@ -164,12 +165,18 @@ export function useCierreAutomatico() {
     };
     void revisar();
     const cada = setInterval(revisar, CADA_MS);
-    window.addEventListener('online', revisar);
+    const baja = suscribirConexion((_, volvio) => {
+      if (!volvio) return;
+      // Un corte entre dos preguntas del vigilante también cuenta: los
+      // teléfonos vuelven a la vez y todavía están subiendo sus ventas.
+      useCierreStore.getState().anotarVuelta();
+      void revisar();
+    });
     return () => {
       vivo = false;
       clearInterval(cada);
       clearTimeout(alPunto);
-      window.removeEventListener('online', revisar);
+      baja();
     };
   }, [restauranteId, cargando, turnoId, pospuesto, horario]);
 }

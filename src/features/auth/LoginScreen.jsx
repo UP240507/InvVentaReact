@@ -19,6 +19,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { partesDelLocal } from '../../lib/Reloj';
+import { useHayInternet } from '../../hooks/useHayInternet';
 
 export default function LoginScreen() {
   // ── Admin form
@@ -29,7 +30,7 @@ export default function LoginScreen() {
 
   // ── Shared
   const [mounted, setMounted] = useState(false);
-  const isOffline = !navigator.onLine;
+  const isOffline = !useHayInternet();
 
   const { login, error: authError, isLoading } = useAuthStore();
   const navigate = useNavigate();

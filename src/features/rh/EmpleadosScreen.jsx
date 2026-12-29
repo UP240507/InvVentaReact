@@ -33,6 +33,7 @@ import {
 import { horaBase, horaBaseMs } from '../../lib/Reloj';
 import MarcasPorRevisar from './MarcasPorRevisar';
 import { porRevisar } from '../../lib/Marcas';
+import { hayInternet } from '../../lib/Conexion';
 
 export default function EmpleadosScreen() {
   // H52 (D5): el estado por empleado, "N marcas por revisar", y el filtro.
@@ -244,7 +245,7 @@ export default function EmpleadosScreen() {
       if (!isEditing) {
         // ── ALTA: crea la cuenta de Supabase Auth del empleado.
         // Requiere conexión: no existe alta de auth offline.
-        if (!navigator.onLine) {
+        if (!hayInternet()) {
           return showToast(
             'Dar de alta requiere conexión: se crea la cuenta de acceso del empleado.',
             'error',
@@ -322,7 +323,7 @@ export default function EmpleadosScreen() {
         // El cambio de credencial necesita conexión (updateUserById es server-side).
         // Si estamos offline, NO tocamos el PIN en BD para no desincronizar; el resto
         // de la edición sí se guarda. El usuario reintenta el cambio de PIN en línea.
-        if ((credencialCambio || pinCambio) && !navigator.onLine) {
+        if ((credencialCambio || pinCambio) && !hayInternet()) {
           enqueueAction('staff', 'upsert', empleadoGuardar);
           upsertStaff(empleadoGuardar);
           auditarGuardado();
@@ -676,7 +677,9 @@ export default function EmpleadosScreen() {
                         })
                       }
                       className="w-full pl-12 pr-4 py-3.5 bg-adm-info/50 border-2 border-adm-info/30 rounded-ui font-black text-adm-info outline-none focus:border-adm-info transition-colors tracking-widest"
-                      placeholder={isEditing ? 'PIN nuevo (opcional)' : 'Ej. 123456'}
+                      placeholder={
+                        isEditing ? 'PIN nuevo (opcional)' : 'Ej. 123456'
+                      }
                     />
                   </div>
                 </div>

@@ -15,10 +15,11 @@ export const useCierreStore = create((set) => ({
   tocarCorte: () => set({ toque: horaBaseMs() }),
 
   // Si la base contestó la última vez que el vigilante le preguntó, y cuándo
-  // volvió a contestar después de fallar. "Volvió" se mide así, y no con
-  // `navigator.onLine`.
+  // volvió a contestar después de fallar. También cuenta la vuelta que nota la
+  // señal de la app (`lib/Conexion.js`).
   sinRespuesta: false,
   volvioLaRed: null,
+  anotarVuelta: () => set({ volvioLaRed: horaBaseMs() }),
   anotarLectura: (contesto) =>
     set((s) => ({
       sinRespuesta: !contesto,

@@ -14,6 +14,7 @@ import {
   suscribirReloj,
   estadoDelReloj,
 } from '../lib/Reloj';
+import { suscribirConexion } from '../lib/Conexion';
 
 const CADA_MS = 5 * 60 * 1000;
 
@@ -44,11 +45,13 @@ export function useRelojDeLaBase() {
     };
     sync();
     const t = setInterval(sync, CADA_MS);
-    window.addEventListener('online', sync);
+    const baja = suscribirConexion((_, volvio) => {
+      if (volvio) sync();
+    });
     document.addEventListener('visibilitychange', alVolver);
     return () => {
       clearInterval(t);
-      window.removeEventListener('online', sync);
+      baja();
       document.removeEventListener('visibilitychange', alVolver);
     };
   }, []);

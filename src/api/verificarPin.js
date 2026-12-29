@@ -22,6 +22,7 @@
 import { supabase } from './supabase';
 import { enTauri, leerToken, verificarPinEnHub } from '../lib/Hub';
 import { PIN_MINIMO } from '../lib/Autorizacion';
+import { hayInternet } from '../lib/Conexion';
 
 export class PinFrenado extends Error {
   constructor(segundos) {
@@ -30,9 +31,6 @@ export class PinFrenado extends Error {
     this.segundos = segundos;
   }
 }
-
-const enLinea = () =>
-  typeof navigator === 'undefined' || navigator.onLine !== false;
 
 const esPersona = (p) =>
   p && (p.tabla === 'staff' || p.tabla === 'usuarios') && p.id != null
@@ -75,7 +73,7 @@ export async function verificarPin(pin, { elevado = false } = {}) {
       // palabra; sin red, "nadie" es lo único que hay. Hasta el 24-dic aquí no
       // se insistía con la base, para no gastar dos intentos del freno; Chris
       // eligió que un PIN nuevo no se quede fuera.
-      if (!enLinea()) return null;
+      if (!hayInternet()) return null;
     }
     // El hub no contestó o todavía no tiene la plantilla: a la base.
   }

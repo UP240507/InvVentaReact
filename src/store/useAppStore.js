@@ -19,6 +19,15 @@ import {
   leerConfirmaciones,
 } from '../lib/Avisos';
 import { horaBase, horaBaseMs } from '../lib/Reloj';
+import { hayInternet, comprobar } from '../lib/Conexion';
+import {
+  combinar,
+  cuantasDistintas,
+  idsEnCola,
+  idsQueCambiaron,
+  unoALaVez,
+} from '../lib/Relectura';
+import { ventasDelTurno } from '../api/ventasDelTurno';
 // ── HELPER UTC ────────────────────────────────────────────────────────────────
 // Supabase a veces omite 'Z' en timestamps → browser los interpreta como local.
 // Esta función fuerza interpretación UTC en cualquier formato.
@@ -61,6 +70,62 @@ const ESPERA_CATALOGO_MS = 500;
 // este aparato acaba de corregir. Se vuelve a intentar cuando ya subieron.
 const REINTENTO_CATALOGO_MS = 3_000;
 let relojCatalogo = null;
+
+// ── LO QUE SE RELEE EN SERVICIO (0.3.20) ────────────────────────────────────
+// El canal no repite lo que pasó mientras estuvo caído. Estas cuatro tablas se
+// leen al volver el internet y cada minuto; las demás, sólo al volver.
+// `huella` es lo que tiene que coincidir para dar por bueno al canal.
+const DEL_SERVICIO = {
+  comandas: {
+    clave: 'comandas_activas',
+    huella: (c) => c.estado,
+    leer: (q) =>
+      q
+        .not('estado', 'in', `(${ESTADOS_TERMINADOS.join(',')})`)
+        .order('fecha_hora', { ascending: true }),
+  },
+  mesas: { clave: 'mesas', huella: (m) => m.estado },
+  recados: {
+    clave: 'recados',
+    huella: (r) => Boolean(r.atendido_en),
+    leer: (q) =>
+      q
+        .gte('created_at', new Date(horaBaseMs() - 864e5).toISOString())
+        .order('created_at', { ascending: true }),
+  },
+  turnos: {
+    clave: 'turnos',
+    huella: (f) => f.estado,
+    opciones: { parcial: true, alFrente: true },
+    leer: (q) => q.order('fecha_apertura', { ascending: false }).limit(5),
+  },
+};
+// Las que se muestran de lo más nuevo a lo más viejo: lo que aún no sube es lo
+// más nuevo y va delante.
+const DE_LO_NUEVO_A_LO_VIEJO = new Set([
+  'movimientos',
+  'turnos',
+  'auditoria',
+  'asistencias',
+  'gastos',
+]);
+const TOPE_RELECTURA_MS = 15_000;
+
+const leerCola = () => localDB.sync_queue.toArray().catch(() => []);
+
+/** La copia del aparato queda igual que la pantalla, sin lo que ya se fue. */
+async function guardarServicio(tabla, filas) {
+  if (tabla !== 'turnos') {
+    const quedan = new Set(filas.map((f) => String(f.id)));
+    const sobran = (await localDB[tabla].toArray())
+      .filter((f) => !quedan.has(String(f.id)))
+      .map((f) => f.id);
+    if (sobran.length) await localDB[tabla].bulkDelete(sobran);
+  }
+  await localDB[tabla].bulkPut(filas);
+}
+
+let contadorCanales = 0;
 
 export const useAppStore = create((set, get) => ({
   // ─── 1. ESTADO GLOBAL (RAM) ──────────────────────────────────────────────
@@ -108,6 +173,7 @@ export const useAppStore = create((set, get) => ({
   recados: [],
   comandas_activas: [],
   _kdsChannel: null, // ref del canal realtime (para no duplicar suscripción)
+  _canalYaUnido: false, // el primero que se une no relee: lo hizo la carga inicial
   _kdsIniciando: false, // guard síncrono: evita doble montaje mientras resuelve el token
   _authSub: null, // ref del listener de refresh de token (realtime setAuth)
   _fetchEnCurso: false, // guard: evita fetchInitialData concurrentes (estampida de 19 queries)
@@ -158,7 +224,6 @@ export const useAppStore = create((set, get) => ({
     get().iniciarSuscripcionKDS();
 
     // ── 1) SIEMPRE hidratar desde Dexie primero ──────────────────────────────
-    // No confiamos en navigator.onLine (miente: reporta true sin internet real).
     // Local es la fuente inmediata; si la red existe, refrescamos después.
     const hidratarDesdeDexie = async () => {
       try {
@@ -207,11 +272,11 @@ export const useAppStore = create((set, get) => ({
     }
 
     // ── 2) Refrescar desde Supabase con TIMEOUT ──────────────────────────────
-    // navigator.onLine === false → ni intentamos. Si dice true pero no hay red,
-    // el timeout evita que peticiones colgadas dejen todo en espera.
-    if (!navigator.onLine) {
+    // Si la señal dice que no hay internet, ni intentamos. Recién abierta la
+    // app la señal todavía no sabe: el timeout evita que peticiones colgadas
+    // dejen todo en espera.
+    if (!hayInternet()) {
       console.log('⚠️ [Network] Offline: operando con datos locales (Dexie).');
-      useSyncStore.getState().setOfflineStatus(true); // enciende indicador
       set({ isLoading: false, _fetchEnCurso: false });
       return;
     }
@@ -228,6 +293,8 @@ export const useAppStore = create((set, get) => ({
 
     try {
       console.log('🌐 [Network] Refrescando desde Supabase...');
+      const colaAntes = await leerCola();
+      const foto = get();
 
       const [
         { data: confData },
@@ -393,109 +460,109 @@ export const useAppStore = create((set, get) => ({
         console.warn(
           '⚠️ [Store] Supabase respondió vacío/nulo (red caída): se conservan los datos de Dexie.',
         );
-        useSyncStore.getState().setOfflineStatus(true); // enciende indicador offline
+        void comprobar();
         set({ isLoading: false, _fetchEnCurso: false });
         return;
       }
 
-      const enCola = await localDB.sync_queue
-        .where('tabla')
-        .equals('configuracion')
-        .toArray()
-        .catch(() => []);
+      // Manda la base, menos en lo que este aparato no ha subido o cambió
+      // mientras se leía (`lib/Relectura.js`). Una consulta que falló tampoco
+      // vacía nada: se queda lo de aquí.
+      const colaDespues = await leerCola();
+      const protegidas = [
+        idsEnCola(colaAntes, restauranteId),
+        idsEnCola(colaDespues, restauranteId),
+      ];
+      const juntar = (tabla, clave, leidas) => {
+        const aqui = get()[clave] || [];
+        if (!Array.isArray(leidas)) return aqui;
+        return combinar(
+          aqui,
+          leidas,
+          [
+            ...(protegidas[0][tabla] || []),
+            ...(protegidas[1][tabla] || []),
+            ...idsQueCambiaron(foto[clave], aqui),
+          ],
+          { ordenDeLaBase: true, alFrente: DE_LO_NUEVO_A_LO_VIEJO.has(tabla) },
+        );
+      };
+      const todasLasVentas = Array.isArray(ventasData)
+        ? combinar(
+            [...get().ventas, ...get().ventas_anuladas],
+            ventasData,
+            [
+              ...(protegidas[0].ventas || []),
+              ...(protegidas[1].ventas || []),
+              ...idsQueCambiaron(foto.ventas, get().ventas),
+              ...idsQueCambiaron(foto.ventas_anuladas, get().ventas_anuladas),
+            ],
+            { ordenDeLaBase: true, alFrente: true },
+          )
+        : [...get().ventas, ...get().ventas_anuladas];
       const payload = {
-        configuracion: conCambiosEnCola(confData || null, enCola),
-        productos: prodData || [],
-        recetas: recData || [],
-        mesas: mesasData || [],
-        ...separarVentas(ventasData),
-        proveedores: provData || [],
-        proveedorProducto: empaquesData || [],
-        usuarios: usersData || [],
-        movimientos: movData || [],
-        turnos: turnosData || [],
-        ordenesCompra: ocData || [],
-        facturas: factData || [],
-        modificadores: modifData || [],
-        staff: staffData || [],
-        nominas: nominasData || [],
-        gastos: gastosData || [],
-        categorias_gasto: categoriasGastoData || [],
-        gastos_recurrentes: recurrentesData || [],
-        roles_permisos: rolesData || [],
-        clientes: clientesData || [],
-        auditoria: auditoriaData || [],
-        // Si la consulta de marcas falló, se quedan las de Dexie: con la lista
-        // vacía la pared (H54) mandaría al reloj a quien ya marcó.
-        asistencias: Array.isArray(asistenciasData)
-          ? asistenciasData
-          : get().asistencias || [],
+        configuracion: conCambiosEnCola(confData || get().configuracion, [
+          ...new Map(
+            [...colaAntes, ...colaDespues].map((c) => [c.id, c]),
+          ).values(),
+        ]),
+        ...separarVentas(todasLasVentas),
         asistenciasCargadas:
           Array.isArray(asistenciasData) || get().asistenciasCargadas,
-        recados: recadosData || [],
-        comandas_activas: comandasData || [],
         _ultimoFetchOk: horaBaseMs(), // arma el TTL anti-estampida
       };
+      const porTabla = {
+        productos: ['productos', prodData],
+        recetas: ['recetas', recData],
+        mesas: ['mesas', mesasData],
+        proveedores: ['proveedores', provData],
+        proveedor_producto: ['proveedorProducto', empaquesData],
+        usuarios: ['usuarios', usersData],
+        movimientos: ['movimientos', movData],
+        turnos: ['turnos', turnosData],
+        ordenes_compra: ['ordenesCompra', ocData],
+        facturas: ['facturas', factData],
+        modificadores: ['modificadores', modifData],
+        staff: ['staff', staffData],
+        nominas: ['nominas', nominasData],
+        gastos: ['gastos', gastosData],
+        categorias_gasto: ['categorias_gasto', categoriasGastoData],
+        gastos_recurrentes: ['gastos_recurrentes', recurrentesData],
+        roles_permisos: ['roles_permisos', rolesData],
+        clientes: ['clientes', clientesData],
+        auditoria: ['auditoria', auditoriaData],
+        asistencias: ['asistencias', asistenciasData],
+        recados: ['recados', recadosData],
+        comandas: ['comandas_activas', comandasData],
+      };
+      for (const [tabla, [clave, leidas]] of Object.entries(porTabla))
+        payload[clave] = juntar(tabla, clave, leidas);
       set(payload);
-      useSyncStore.getState().setOfflineStatus(false); // red confirmada → apaga indicador
+      // Lo que quedó en la cola al cerrar la app no tiene quien lo despierte.
+      void useSyncStore.getState().processQueue();
+      void useSyncStore.getState().respaldarPendientes();
       // (Proyecto D) tema del tenant desde el server (fuente de verdad)
       if (confData?.tema_color) get().aplicarTemaColor(confData.tema_color);
 
-      // Backup en Dexie (su fallo no debe tumbar nada)
+      // Copia en Dexie, ya combinada (su fallo no debe tumbar nada)
       try {
-        const safe = (arr) => arr || [];
         await localDB.transaction(
           'rw',
-          localDB.configuracion,
-          localDB.productos,
-          localDB.recetas,
-          localDB.mesas,
-          localDB.ventas,
-          localDB.proveedores,
-          localDB.proveedor_producto,
-          localDB.usuarios,
-          localDB.movimientos,
-          localDB.turnos,
-          localDB.ordenes_compra,
-          localDB.facturas,
-          localDB.modificadores,
-          localDB.staff,
-          localDB.nominas,
-          localDB.gastos,
-          localDB.categorias_gasto,
-          localDB.gastos_recurrentes,
-          localDB.roles_permisos,
-          localDB.clientes,
-          localDB.auditoria,
-          localDB.asistencias,
-          localDB.recados,
-          localDB.comandas,
+          [
+            localDB.configuracion,
+            localDB.ventas,
+            ...Object.keys(porTabla).map((tabla) => localDB[tabla]),
+          ],
           async () => {
             if (payload.configuracion)
               await localDB.configuracion.put(payload.configuracion);
-            await localDB.productos.bulkPut(safe(prodData));
-            await localDB.recetas.bulkPut(safe(recData));
-            await localDB.mesas.bulkPut(safe(mesasData));
-            await localDB.ventas.bulkPut(safe(ventasData));
-            await localDB.proveedores.bulkPut(safe(provData));
-            await localDB.proveedor_producto.bulkPut(safe(empaquesData));
-            await localDB.usuarios.bulkPut(safe(usersData));
-            await localDB.movimientos.bulkPut(safe(movData));
-            await localDB.turnos.bulkPut(safe(turnosData));
-            await localDB.ordenes_compra.bulkPut(safe(ocData));
-            await localDB.facturas.bulkPut(safe(factData));
-            await localDB.modificadores.bulkPut(safe(modifData));
-            await localDB.staff.bulkPut(safe(staffData));
-            await localDB.nominas.bulkPut(safe(nominasData));
-            await localDB.gastos.bulkPut(safe(gastosData));
-            await localDB.categorias_gasto.bulkPut(safe(categoriasGastoData));
-            await localDB.gastos_recurrentes.bulkPut(safe(recurrentesData));
-            await localDB.roles_permisos.bulkPut(safe(rolesData));
-            await localDB.clientes.bulkPut(safe(clientesData));
-            await localDB.auditoria.bulkPut(safe(auditoriaData));
-            await localDB.asistencias.bulkPut(safe(asistenciasData));
-            await localDB.recados.bulkPut(safe(recadosData));
-            await localDB.comandas.bulkPut(safe(comandasData));
+            await localDB.ventas.bulkPut(todasLasVentas);
+            for (const [tabla, [clave, leidas]] of Object.entries(porTabla)) {
+              if (!Array.isArray(leidas)) continue;
+              if (DEL_SERVICIO[tabla])
+                await guardarServicio(tabla, payload[clave]);
+              else await localDB[tabla].bulkPut(payload[clave]);
+            }
           },
         );
       } catch (bkErr) {
@@ -516,7 +583,7 @@ export const useAppStore = create((set, get) => ({
         socketVivo ? '(socket realtime vivo: NO se marca offline)' : '',
       );
       if (!socketVivo) {
-        useSyncStore.getState().setOfflineStatus(true); // enciende indicador offline
+        void comprobar();
       }
     } finally {
       set({ isLoading: false, _fetchEnCurso: false });
@@ -551,7 +618,7 @@ export const useAppStore = create((set, get) => ({
   refrescarCatalogo: async () => {
     clearTimeout(relojCatalogo);
     const restauranteId = useAuthStore.getState().restauranteId;
-    if (!restauranteId || !navigator.onLine) return false;
+    if (!restauranteId || !hayInternet()) return false;
     try {
       const propios = () =>
         localDB.sync_queue
@@ -610,7 +677,10 @@ export const useAppStore = create((set, get) => ({
   iniciarSuscripcionKDS: async () => {
     // Guard anti-duplicado: si ya hay canal (o se está montando), no duplicar
     // (StrictMode/dobles montajes/llamadas desde fetchInitialData + layouts).
-    if (get()._kdsChannel || get()._kdsIniciando) return get()._kdsChannel;
+    // Uno que cerró el servidor no revive solo: ése sí se cambia.
+    const previo = get()._kdsChannel;
+    if (get()._kdsIniciando || (previo && previo.state !== 'closed'))
+      return previo;
     set({ _kdsIniciando: true });
 
     // 🔑 CLAVE: pasar el JWT de la sesión al canal de realtime. Sin esto, el
@@ -640,9 +710,9 @@ export const useAppStore = create((set, get) => ({
     }
 
     console.log('📡 [KDS] Túnel WebSocket abierto (global)...');
-    let canalYaUnido = false;
     const suscripcion = supabase
-      .channel('kds-channel')
+      // Cada uno con su nombre: ver `asegurarCanal`.
+      .channel(`kds-channel-${++contadorCanales}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'comandas' },
@@ -880,11 +950,14 @@ export const useAppStore = create((set, get) => ({
       )
       .subscribe((estado) => {
         // Lo que cambió con el canal caído no se repite al volver (H49): cada
-        // reconexión relee el catálogo. La primera no: lo acaba de leer la
-        // carga inicial.
+        // reconexión relee el servicio y la carta. La primera no: lo acaba de
+        // leer la carga inicial.
         if (estado !== 'SUBSCRIBED') return;
-        if (canalYaUnido) get().programarCatalogo();
-        canalYaUnido = true;
+        if (get()._canalYaUnido) {
+          get().programarCatalogo();
+          void get().releerServicio();
+        }
+        set({ _canalYaUnido: true });
       });
 
     set({ _kdsChannel: suscripcion, _kdsIniciando: false });
@@ -913,8 +986,147 @@ export const useAppStore = create((set, get) => ({
     return suscripcion;
   },
 
+  /**
+   * Deja un canal vivo, y espera a que lo esté. Primero se abre el nuevo y
+   * después se quita el viejo: quitar el único canal cierra la conexión y tumba
+   * al que venga detrás (medido con realtime-js 2.104.1). Por eso cada canal
+   * lleva su propio nombre: con el mismo, la librería devuelve el viejo.
+   */
+  asegurarCanal: async ({ forzar = false } = {}) => {
+    const vivo = () => get()._kdsChannel?.state === 'joined';
+    if (vivo() && !forzar) return true;
+    const viejo = get()._kdsChannel;
+    set({ _kdsChannel: null });
+    await get().iniciarSuscripcionKDS();
+    if (viejo) void supabase.removeChannel(viejo);
+    const fin = horaBaseMs() + 10_000;
+    while (!vivo() && horaBaseMs() < fin)
+      await new Promise((r) => setTimeout(r, 100));
+    return vivo();
+  },
+
+  /**
+   * Lee otra vez lo que se mueve en servicio y lo junta con lo de aquí
+   * (`lib/Relectura.js`). `completo` es para cuando vuelve el internet: suma
+   * entradas y salidas, ventas del turno, carta, configuración y permisos.
+   * Devuelve `{ distintas }`, o `null` si no se pudo leer.
+   */
+  releerServicio: unoALaVez(async ({ completo = false } = {}) => {
+    const restauranteId = useAuthStore.getState().restauranteId;
+    if (!restauranteId || !hayInternet()) return null;
+    const lecturas = { ...DEL_SERVICIO };
+    if (completo) {
+      lecturas.asistencias = {
+        clave: 'asistencias',
+        opciones: { parcial: true, alFrente: true },
+        leer: (q) => q.order('fecha_hora', { ascending: false }).limit(500),
+      };
+      lecturas.roles_permisos = { clave: 'roles_permisos' };
+      lecturas.configuracion = {};
+    }
+    const tablas = Object.keys(lecturas);
+    let reloj;
+    try {
+      const colaAntes = await leerCola();
+      const foto = get();
+      const respuestas = await Promise.race([
+        Promise.all(
+          tablas.map((tabla) => {
+            const q = supabase
+              .from(tabla)
+              .select('*')
+              .eq('restaurante_id', restauranteId);
+            return lecturas[tabla].leer ? lecturas[tabla].leer(q) : q;
+          }),
+        ),
+        new Promise((_, mal) => {
+          reloj = setTimeout(
+            () => mal(new Error('timeout-red')),
+            TOPE_RELECTURA_MS,
+          );
+        }),
+      ]);
+      const falla = respuestas.find((r) => r.error || !Array.isArray(r.data));
+      if (falla) throw falla.error || new Error('lectura vacía');
+      const leidas = Object.fromEntries(
+        tablas.map((tabla, i) => [tabla, respuestas[i].data]),
+      );
+      // Una sesión que ya cayó no da error: la RLS contesta listas vacías.
+      if (!leidas.mesas.length && foto.mesas?.length) return null;
+      // Otra cuenta entró mientras se leía.
+      if (useAuthStore.getState().restauranteId !== restauranteId) return null;
+
+      const cola = [...colaAntes, ...(await leerCola())];
+      const enCola = idsEnCola(cola, restauranteId);
+      const cambios = {};
+      let distintas = 0;
+      set((s) => {
+        for (const tabla of tablas) {
+          const { clave, huella, opciones } = lecturas[tabla];
+          if (!clave) continue;
+          const aqui = s[clave] || [];
+          const nuevas = combinar(
+            aqui,
+            leidas[tabla],
+            [...(enCola[tabla] || []), ...idsQueCambiaron(foto[clave], aqui)],
+            opciones,
+          );
+          if (nuevas === aqui) continue;
+          cambios[clave] = nuevas;
+          if (huella) distintas += cuantasDistintas(aqui, nuevas, huella);
+        }
+        const conf = leidas.configuracion?.[0];
+        if (conf && s.configuracion === foto.configuracion)
+          cambios.configuracion = conCambiosEnCola(conf, [
+            ...new Map(cola.map((c) => [c.id, c])).values(),
+          ]);
+        return Object.keys(cambios).length ? cambios : s;
+      });
+
+      try {
+        for (const tabla of tablas) {
+          const { clave } = lecturas[tabla];
+          if (!clave || !cambios[clave]) continue;
+          await localDB.transaction('rw', localDB[tabla], () =>
+            // Lo que hay AHORA en pantalla: pudo cambiar mientras tanto.
+            DEL_SERVICIO[tabla]
+              ? guardarServicio(tabla, get()[clave])
+              : localDB[tabla].bulkPut(get()[clave]),
+          );
+        }
+        if (cambios.configuracion)
+          await localDB.configuracion.put(get().configuracion);
+      } catch (e) {
+        console.warn('⚠️ [Store] No se pudo guardar la relectura:', e?.message);
+      }
+
+      if (completo) {
+        const abierto = (get().turnos || []).find(
+          (t) => t.estado === 'abierto',
+        );
+        if (abierto) {
+          const { filas, alDia } = await ventasDelTurno(abierto.id);
+          if (!alDia) return null;
+          // Lo que aquí cambió y no ha subido, por ejemplo una venta anulada.
+          get().ponerVentas(
+            filas.filter((v) => !enCola.ventas?.has(String(v.id))),
+          );
+        }
+        get().programarCatalogo(0);
+      }
+      return { distintas };
+    } catch (e) {
+      console.warn('⚠️ [Store] No se pudo releer el servicio:', e?.message);
+      void comprobar();
+      return null;
+    } finally {
+      clearTimeout(reloj);
+    }
+  }),
+
   detenerSuscripcionKDS: () => {
     clearTimeout(relojCatalogo);
+    set({ _canalYaUnido: false });
     const ch = get()._kdsChannel;
     if (ch) {
       try {

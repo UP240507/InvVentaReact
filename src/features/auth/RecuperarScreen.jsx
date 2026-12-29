@@ -27,6 +27,7 @@ import {
   mensajeEnviado,
 } from '../../lib/Recuperacion';
 import { enTauri, estado as estadoDelHub } from '../../lib/Hub';
+import { useHayInternet } from '../../hooks/useHayInternet';
 
 export default function RecuperarScreen() {
   const [correo, setCorreo] = useState('');
@@ -34,7 +35,7 @@ export default function RecuperarScreen() {
   const [error, setError] = useState('');
   const [enviado, setEnviado] = useState(null);
 
-  const sinConexion = !navigator.onLine;
+  const sinConexion = !useHayInternet();
 
   const enviar = async (e) => {
     e.preventDefault();

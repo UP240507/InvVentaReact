@@ -1,10 +1,7 @@
 import { create } from 'zustand';
 import { supabase } from '../../api/supabase';
-import {
-  COLUMNAS_STAFF,
-  COLUMNAS_USUARIOS,
-  sinPin,
-} from '../../lib/Columnas';
+import { COLUMNAS_STAFF, COLUMNAS_USUARIOS, sinPin } from '../../lib/Columnas';
+import { hayInternet } from '../../lib/Conexion';
 
 // D1: cache del contexto de sesión para arranque/refresh sin red.
 // Es data del propio dispositivo (no secretos). Permite que un parpadeo de
@@ -37,7 +34,7 @@ const limpiarCacheCtx = () => {
 
 // ¿El error es de red (mantener sesión) o de sesión/datos (cerrar)?
 const esErrorDeRed = (err) =>
-  !navigator.onLine ||
+  !hayInternet() ||
   /failed to fetch|networkerror|network ?changed|fetch|load failed|timeout/i.test(
     err?.message || '',
   );
@@ -45,9 +42,9 @@ const esErrorDeRed = (err) =>
 /**
  * Reloj para las llamadas de red del arranque.
  *
- * **Por qué hace falta aunque exista el atajo de `navigator.onLine`.**
- * `navigator.onLine` dice si hay ENLACE, no si hay INTERNET. Con el cable WAN
- * desenchufado del router, el wifi sigue arriba y el navegador reporta `true`
+ * **Por qué hace falta aunque exista `hayInternet()`.** Recién abierta la app,
+ * la señal todavía no ha preguntado y se guía por el navegador, que dice si hay
+ * ENLACE, no si hay INTERNET. Con el cable WAN desenchufado del router, el wifi sigue arriba y el navegador reporta `true`
  * con toda tranquilidad. Es exactamente el escenario de un restaurante al que
  * se le cayó el proveedor: hay red local, no hay nube.
  *
@@ -169,7 +166,7 @@ export const useAuthStore = create((set, get) => ({
   //   * OFFLINE → jamás expulsar. El cajero sigue operando contra Dexie+cola.
   //   * ONLINE + token irrecuperable (refresh falla con error NO-red, o
   //     supabase-js emite SIGNED_OUT) → expulsión limpia a /login.
-  //   * Al VOLVER la red ('online') → verificación activa inmediata.
+  //   * Al VOLVER el internet, `ponerseAlDia` verifica antes que nada.
   iniciarVigilanciaSesion: () => {
     if (get()._vigilancia) return; // idempotente (StrictMode / re-checkSession)
 
@@ -184,14 +181,14 @@ export const useAuthStore = create((set, get) => ({
         // supabase-js declaró la sesión terminada. Si fue nuestro propio
         // logout/expulsión, el guard _expulsando (o user ya nulo) lo ignora.
         // Solo expulsamos con red confirmada: un SIGNED_OUT en pleno apagón
-        // no debe tirar al cajero — el listener de 'online' re-verifica luego.
+        // no debe tirar al cajero: se re-verifica al volver (`ponerseAlDia`).
         if (event === 'SIGNED_OUT') {
           if (get()._expulsando || !get().user) return;
-          if (navigator.onLine) {
+          if (hayInternet()) {
             get()._expulsarSesionMuerta('SIGNED_OUT emitido por supabase-js');
           } else {
             console.warn(
-              '⚠️ [Auth] SIGNED_OUT estando offline: se conserva el contexto; se re-verificará al volver la red.',
+              '⚠️ [Auth] SIGNED_OUT estando offline: se conserva el contexto; se re-verificará al volver el internet.',
             );
           }
         }
@@ -200,22 +197,12 @@ export const useAuthStore = create((set, get) => ({
     } catch (e) {
       console.warn('⚠️ [Auth] No se pudo montar la vigilancia:', e?.message);
     }
-
-    // Al recuperar red: verificar de inmediato que el token siga vivo. Pequeño
-    // respiro para que el stack de red del navegador termine de levantarse.
-    try {
-      window.addEventListener('online', () => {
-        setTimeout(() => get().verificarSesionViva(), 1500);
-      });
-    } catch {
-      /* entorno sin window (tests) */
-    }
   },
 
   // Verificación activa. Devuelve true si la sesión es utilizable (o si no hay
   // forma honesta de juzgarla, p.ej. offline). false = se expulsó.
   verificarSesionViva: async () => {
-    if (!navigator.onLine) return true; // resiliencia offline: no juzgar sin red
+    if (!hayInternet()) return true; // resiliencia offline: no juzgar sin red
     if (!get().user) return true; // no hay contexto que proteger
     try {
       const { data } = await supabase.auth.getSession();
@@ -392,9 +379,9 @@ export const useAuthStore = create((set, get) => ({
       // cargara la app desde ella.
       //
       // `fetchInitialData` ya usaba exactamente este patrón (Dexie primero,
-      // red solo si `navigator.onLine`). Aquí faltaba.
+      // red sólo si la hay). Aquí faltaba.
       const cacheOffline = leerCacheCtx();
-      if (!navigator.onLine && cacheOffline?.user) {
+      if (!hayInternet() && cacheOffline?.user) {
         console.warn(
           '⚠️ [Auth] Sin red al arrancar: contexto desde cache, sin tocar Supabase.',
         );

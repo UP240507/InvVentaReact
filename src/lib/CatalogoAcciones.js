@@ -294,4 +294,7 @@ export const ACCIONES = {
   // la contraseña del dueño, y motivo.
   // Ni `TURNO_PROTEGIDO` (0.3.19): la escribe el disparador que no deja que un
   // aparato atrasado reabra un turno cerrado (H65).
+  // ── La reconexión (0.3.20) ────────────────────────────────────────────────
+  // Volver a conectarse no abre ninguna puerta: no pide PIN.
+  CORTE_DE_INTERNET: { clase: 'operativa', audita: true },
 };

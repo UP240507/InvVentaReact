@@ -1,8 +1,7 @@
 // Lo que la caja le pregunta a la base antes de cerrar un turno sola (0.3.19).
 //
 // `null` es "no contestó", y entonces no se cierra: la caja no puede saber si
-// un teléfono sigue vendiendo. Se guía por la respuesta y no por
-// `navigator.onLine`, que con wifi y sin internet dice que hay red.
+// un teléfono sigue vendiendo. Se guía por la respuesta.
 import { supabase } from './supabase';
 
 const ESPERA_MS = 8_000;

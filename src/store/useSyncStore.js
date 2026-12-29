@@ -11,6 +11,7 @@ import {
 } from '../lib/Respaldo';
 import { respaldar, confirmarRespaldo, respaldoPendiente } from '../lib/Hub';
 import { horaBase, horaBaseMs, estadoDeHora } from '../lib/Reloj';
+import { comprobar, hayInternet, suscribirConexion } from '../lib/Conexion';
 
 // ── Respaldo en la caja (3.4 / 3.5) ─────────────────────────────────────────
 // Segunda copia de los cobros en el disco de la caja, para que las ventas de un
@@ -268,7 +269,8 @@ export const TABLAS_CON_HORA = new Set([
 ]);
 
 export const useSyncStore = create((set, get) => ({
-  isOffline: !navigator.onLine,
+  // Lo dice `lib/Conexion.js`; se pone al día al final de este archivo.
+  isOffline: !hayInternet(),
   isProcessingQueue: false,
   pendingTasks: 0,
   deadTasks: 0, // tareas en dead-letter (para badge/diagnóstico en UI)
@@ -280,15 +282,29 @@ export const useSyncStore = create((set, get) => ({
   // para iluminarse en la barra; ver el comentario al final de processQueue.
   ultimaSubida: null,
 
-  setOfflineStatus: (status) => {
-    set({ isOffline: status });
-    // Al confirmar que VOLVIÓ la red (status=false), intenta drenar la cola.
-    // Refuerzo por si el evento 'online' del navegador no llega limpio
-    // (navigator.onLine es poco confiable). processQueue ya evita correr en paralelo.
-    if (status === false) {
-      get().processQueue();
-      // Y de paso, respaldar lo que se cobró mientras no había hub a la vista.
-      get().respaldarPendientes();
+  /**
+   * Sube ya lo que estaba esperando a que volviera la red, sin el minuto que
+   * puede tardar el despertador. Termina cuando no queda nada listo por subir,
+   * o a los `tope` ms: lo que falte sigue solo.
+   */
+  subirPendiente: async ({ tope = 30_000 } = {}) => {
+    await localDB.sync_queue
+      .filter((t) => t.nextAttemptAt && esFalloDeRed(t.error))
+      .modify({ nextAttemptAt: null })
+      .catch(() => {});
+    const fin = horaBaseMs() + tope;
+    while (horaBaseMs() < fin) {
+      await Promise.race([
+        get().processQueue(),
+        new Promise((r) => setTimeout(r, Math.max(0, fin - horaBaseMs()))),
+      ]);
+      const ahora = horaBaseMs();
+      const listas = await localDB.sync_queue
+        .filter((t) => !(t.nextAttemptAt > ahora))
+        .count()
+        .catch(() => 0);
+      if (!get().isProcessingQueue && listas === 0) return;
+      await new Promise((r) => setTimeout(r, 200));
     }
   },
 
@@ -774,6 +790,7 @@ export const useSyncStore = create((set, get) => ({
           // Sin red: espera sin gastar intentos (ver RE_FALLO_DE_RED). Lleva su
           // propio contador sólo para alargar la espera, hasta un minuto.
           if (esFalloDeRed(msg)) {
+            void comprobar();
             const intentosRed = (item.intentosRed || 0) + 1;
             const espera = Math.min(
               BASE_BACKOFF_MS * 2 ** (intentosRed - 1),
@@ -910,7 +927,7 @@ export const useSyncStore = create((set, get) => ({
 
       // ── LO QUE SUBIÓ, SIN NOTIFICACIÓN (Chris, 25-nov) ──────────────────
       // Se anota aquí porque es donde DE VERDAD ocurre (el evento de red
-      // depende de navigator.onLine y no es de fiar). Pero ya no salta como
+      // sólo dice que hay enlace). Pero ya no salta como
       // toast: con conexión la cola sube algo en casi cada toque, y en la
       // barrida de la 0.3.3 «1 cambio sincronizado» tapaba la pantalla para
       // todo. Ahora es una frase en la barra de arriba que se ilumina
@@ -1117,3 +1134,7 @@ export const useSyncStore = create((set, get) => ({
     set({ deadTasks: await localDB.sync_dead.count().catch(() => 0) });
   },
 }));
+
+suscribirConexion((c) =>
+  useSyncStore.setState({ isOffline: c.estado === 'sin_internet' }),
+);

@@ -4,6 +4,7 @@
 // después en un teléfono no estaba: el turno que cerró el 01-dic quedó $504
 // corto. Ahora se le pregunta a la base al abrir el corte y otra vez al firmar.
 import { supabase } from './supabase';
+import { hayInternet } from '../lib/Conexion';
 
 const ESPERA_MS = 8_000;
 // PostgREST contesta hasta mil filas por petición.
@@ -11,7 +12,7 @@ const PAGINA = 1000;
 
 /** `{ filas, alDia }`. Sin red `alDia` es false y el corte lo dice. */
 export async function ventasDelTurno(turnoId) {
-  if (turnoId == null || !navigator.onLine) return { filas: [], alDia: false };
+  if (turnoId == null || !hayInternet()) return { filas: [], alDia: false };
   let reloj;
   const vencida = new Promise((ok) => {
     reloj = setTimeout(() => ok(null), ESPERA_MS);

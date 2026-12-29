@@ -5,6 +5,7 @@
 // operación: en la caja la sesión es la del dueño aunque opere el cajero.
 import { supabase } from './supabase';
 import { conContrasena } from './subirPrecios';
+import { hayInternet } from '../lib/Conexion';
 
 const CAUSAS = {
   pin: 'Ese PIN no puede resolverlo. Tiene que ser de un gerente.',
@@ -24,7 +25,7 @@ export async function resolverCobroRepetido({
   if (contrasena) {
     r = await conContrasena(contrasena, 'resolver_cobro_repetido', datos);
   } else {
-    if (!navigator.onLine)
+    if (!hayInternet())
       return { ok: false, error: 'Resolverlo necesita internet.' };
     const { data, error } = await supabase.rpc('resolver_cobro_repetido', {
       ...datos,

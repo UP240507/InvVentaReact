@@ -4,6 +4,7 @@
 // Un aparato que perdió un aviso de realtime (H49) puede ver viva una cuenta
 // que otro ya cobró, o vacía una mesa que otro acaba de comandar.
 import { supabase } from './supabase';
+import { hayInternet } from '../lib/Conexion';
 
 const ESPERA_MS = 3_000;
 
@@ -12,7 +13,7 @@ const ESPERA_MS = 3_000;
  * operación: manda lo que ve el aparato.
  */
 export async function leerCuenta(mesaId, cuentaId = null) {
-  if (!navigator.onLine) return null;
+  if (!hayInternet()) return null;
   let reloj;
   const vencida = new Promise((ok) => {
     reloj = setTimeout(() => ok(null), ESPERA_MS);

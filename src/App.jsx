@@ -10,7 +10,7 @@ import {
 import { useAppStore } from './store/useAppStore';
 import { useAuthStore } from './features/auth/useAuthStore';
 import { useSessionStore } from './store/useSessionStore';
-import { useNetworkListener } from './hooks/useNetworkListener';
+import { useConexion } from './hooks/useConexion';
 import { usePlantillaDePines } from './hooks/usePlantillaDePines';
 import { useTelefonosFuera } from './hooks/useTelefonosFuera';
 import { useRelojDeLaBase } from './hooks/useRelojDeLaBase';
@@ -154,7 +154,8 @@ function RootRedirect() {
 // ─── APLICACIÓN PRINCIPAL ──────────────────────────────────────────────────
 
 export default function App() {
-  useNetworkListener();
+  // La señal de internet, y ponerse al día al volver (0.3.20).
+  useConexion();
   // La caja le pasa al hub la plantilla de PIN (0.3.9). En un teléfono, nada.
   usePlantillaDePines();
   useTelefonosFuera();

@@ -13,6 +13,7 @@ import { aISOLocal, sumarDias } from '../../lib/Fechas';
 import { formatoDinero } from '../../lib/Dinero';
 import { horaBase, horaBaseMs, diaDelLocal } from '../../lib/Reloj';
 import { porRevisar } from '../../lib/Marcas';
+import { hayInternet } from '../../lib/Conexion';
 
 export default function NominaScreen() {
   const { staff, nominas, asistencias, turnos, showToast } = useAppStore();
@@ -37,7 +38,7 @@ export default function NominaScreen() {
     let cancelado = false;
     const cargar = async () => {
       setPropinasStatus('cargando');
-      if (!navigator.onLine) {
+      if (!hayInternet()) {
         setRepartosPeriodo([]);
         setPropinasStatus('offline');
         return;

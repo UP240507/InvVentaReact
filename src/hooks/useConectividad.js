@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { estado as estadoDelHub, enTauri } from '../lib/Hub';
+import { useHayInternet } from './useHayInternet';
 
 /**
  * useConectividad — las DOS conectividades, por separado.
@@ -18,8 +19,8 @@ import { estado as estadoDelHub, enTauri } from '../lib/Hub';
  *   nube ✓ local ✗  **el mesero salió a la calle y tiró de datos móviles**
  *   nube ✗ local ✗  el teléfono se quedó sin nada
  *
- * ── POR QUÉ NO BASTA `navigator.onLine` ─────────────────────────────────────
- * Porque contesta a una pregunta más floja de lo que parece: «¿hay alguna
+ * ── POR QUÉ NO BASTA LO QUE DICE EL NAVEGADOR ───────────────────────────────
+ * Porque `onLine` contesta a una pregunta más floja de lo que parece: «¿hay alguna
  * interfaz de red levantada?». Con datos móviles dice **true** aunque el hub
  * esté a diez kilómetros. Y con el WAN desenchufado pero el wifi arriba también
  * dice true — ése fue exactamente el fallo del 5-ago, donde la caja se quedaba
@@ -70,23 +71,9 @@ export function useConectividad({
   sondaHub = estadoDelHub,
   dentroDeTauri = enTauri,
 } = {}) {
-  const [nube, setNube] = useState(() =>
-    typeof navigator === 'undefined' ? true : navigator.onLine,
-  );
+  const nube = useHayInternet();
   const [local, setLocal] = useState(true);
   const [comprobandoLocal, setComprobandoLocal] = useState(true);
-
-  // ── Nube: el evento del navegador basta, con la salvedad de arriba ────────
-  useEffect(() => {
-    const arriba = () => setNube(true);
-    const abajo = () => setNube(false);
-    window.addEventListener('online', arriba);
-    window.addEventListener('offline', abajo);
-    return () => {
-      window.removeEventListener('online', arriba);
-      window.removeEventListener('offline', abajo);
-    };
-  }, []);
 
   // ── Local: hay que preguntarle al hub ────────────────────────────────────
   useEffect(() => {

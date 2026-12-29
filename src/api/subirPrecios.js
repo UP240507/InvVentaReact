@@ -9,12 +9,13 @@
 import { createClient } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { useAuthStore } from '../features/auth/useAuthStore';
+import { hayInternet } from '../lib/Conexion';
 
 const SIN_RED =
   'No hubo respuesta. Revisa la red y vuelve a intentar: no se aplica dos veces.';
 
 const esDeRed = (e) =>
-  !navigator.onLine ||
+  !hayInternet() ||
   e?.name === 'AuthRetryableFetchError' ||
   /failed to fetch|networkerror|load failed|fetch failed|timeout/i.test(
     e?.message || '',
