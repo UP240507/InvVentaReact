@@ -33,7 +33,11 @@ import {
 import AbrirTurnoModal from './AbrirTurnoModal';
 import BotonAbrirCajon from './BotonAbrirCajon';
 import CierreTurnoModal from './CierreTurnoModal';
-import { PERIODOS, resumenDelPeriodo } from '../../lib/Metricas';
+import {
+  PERIODOS,
+  duracionDeTurno,
+  resumenDelPeriodo,
+} from '../../lib/Metricas';
 import { calcularAlertas } from '../../lib/Alertas';
 import {
   PageShell,
@@ -216,13 +220,7 @@ export default function DashboardScreen() {
     { tipo: 'fecha' },
   );
 
-  let duracionTurno = '—';
-  if (turnoActivo?.fecha_apertura) {
-    const mins = Math.floor(
-      (now - new Date(turnoActivo.fecha_apertura).getTime()) / 60000,
-    );
-    duracionTurno = `${Math.floor(mins / 60)}h ${mins % 60}m`;
-  }
+  const duracionTurno = duracionDeTurno(turnoActivo?.fecha_apertura, now);
 
   const { actual, comparativa, pyl, serie, top } = resumen;
 

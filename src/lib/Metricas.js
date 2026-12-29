@@ -387,3 +387,15 @@ export function resumenDelPeriodo(
 export function dineroPorMetodo(ventas = []) {
   return agregarVentas(ventas).porMetodo;
 }
+
+/**
+ * Cuánto lleva abierto el turno. El Dashboard cuenta con un reloj de minuto, que
+ * al abrir la caja va hasta 60 segundos atrás de la apertura: sin el tope, el
+ * turno arrancaba en negativo.
+ */
+export function duracionDeTurno(apertura, ahoraMs) {
+  if (!apertura) return '—';
+  const min = Math.floor((ahoraMs - new Date(apertura).getTime()) / 60_000);
+  const mins = Math.max(0, min);
+  return `${Math.floor(mins / 60)}h ${mins % 60}m`;
+}

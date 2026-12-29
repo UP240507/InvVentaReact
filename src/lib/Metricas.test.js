@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  duracionDeTurno,
   rangoDePeriodo,
   ventasEnRango,
   agregarVentas,
@@ -332,5 +333,22 @@ describe('dineroPorMetodo · los campos de cada venta, no su etiqueta', () => {
   it('lo repartido suma lo cobrado', () => {
     const d = dineroPorMetodo(ventas);
     expect(d.efectivo + d.tarjeta + d.transferencia).toBe(180);
+  });
+});
+
+describe('duracionDeTurno', () => {
+  const apertura = '2026-12-29T03:40:30.000Z';
+  const en = (seg) =>
+    duracionDeTurno(apertura, Date.parse(apertura) + seg * 1000);
+
+  it('recién abierto no sale en negativo, aunque el reloj vaya atrás', () => {
+    expect(en(-45)).toBe('0h 0m');
+    expect(en(0)).toBe('0h 0m');
+  });
+
+  it('cuenta horas y minutos', () => {
+    expect(en(59)).toBe('0h 0m');
+    expect(en(95 * 60)).toBe('1h 35m');
+    expect(duracionDeTurno(null, 0)).toBe('—');
   });
 });
