@@ -638,7 +638,7 @@ export default function KdsScreen() {
   const EstacionIcon = iconoEstacion(estacionActiva);
 
   return (
-    <div className="min-h-screen bg-ops-panel-2 p-4 sm:p-6 md:p-8 text-ops-ink font-sans overflow-y-auto custom-scrollbar transition-colors duration-lenta relative z-0">
+    <div className="h-dvh bg-ops-panel-2 p-4 sm:p-6 md:p-8 text-ops-ink font-sans overflow-y-auto custom-scrollbar transition-colors duration-lenta relative z-0">
       <div
         className="fixed inset-0 opacity-[0.03] dark:opacity-[0.05] pointer-events-none -z-10"
         style={{
@@ -1010,46 +1010,49 @@ export default function KdsScreen() {
 
       {/* LO TERMINADO Y SIN ENTREGAR (0.3.21). Al pie y a la vista: hasta la
           0.3.20 un «listo» de más no tenía vuelta, porque la comanda
-          desaparecía de la pantalla. */}
+          desaparecía de la pantalla. Se pega al pie porque la pantalla mide lo
+          que el aparato y se desliza por dentro (`h-dvh`): con `min-h-screen`
+          quedaba debajo de las tarjetas. */}
       {listasDeEstacion.length > 0 && (
         <section
           aria-label={`Listas en ${estacionActiva}`}
-          className="sticky bottom-0 z-20 mt-6 -mx-4 sm:-mx-6 md:-mx-8 -mb-4 sm:-mb-6 md:-mb-8 px-4 sm:px-6 md:px-8 py-3 bg-ops-panel border-t-2 border-ops-ok"
+          className="sticky -bottom-4 sm:-bottom-6 md:-bottom-8 z-20 mt-6 -mx-4 sm:-mx-6 md:-mx-8 -mb-4 sm:-mb-6 md:-mb-8 px-4 sm:px-6 md:px-8 py-2 bg-ops-panel border-t-2 border-ops-ok"
         >
-          <h2 className="text-sm font-black text-ops-ok mb-2">
+          <h2 className="text-sm font-black text-ops-ok mb-1">
             Listas ({listasDeEstacion.length})
           </h2>
           <ul className="flex gap-3 overflow-x-auto custom-scrollbar pb-1">
             {listasDeEstacion.map((c) => (
               <li
                 key={c.id}
-                className="shrink-0 w-72 max-w-[85vw] p-3 rounded-ui border-2 border-ops-border bg-ops-panel-2"
+                className="shrink-0 max-w-[90vw] p-2 pl-3 rounded-ui border-2 border-ops-border bg-ops-panel-2 flex items-center gap-3"
               >
-                <p className="font-black text-ops-ink truncate">
-                  {nombreDeMesa(c)}
-                  {c.folio ? (
-                    <span className="text-xs font-bold text-ops-muted">
-                      {' '}
-                      · {c.folio}
-                    </span>
-                  ) : null}
-                </p>
-                <p className="text-xs font-bold text-ops-muted truncate">
-                  {c._itemsEstacion
-                    .map((it) => `${it.cantidad}x ${it.nombre}`)
-                    .join(', ')}
-                </p>
-                <div className="flex items-center gap-2 mt-2">
+                <div className="min-w-0 max-w-56">
+                  <p className="font-black text-ops-ink truncate">
+                    {nombreDeMesa(c)}
+                    {c.folio ? (
+                      <span className="text-xs font-bold text-ops-muted">
+                        {' '}
+                        · {c.folio}
+                      </span>
+                    ) : null}
+                  </p>
+                  <p className="text-xs font-bold text-ops-muted truncate">
+                    {c._itemsEstacion
+                      .map((it) => `${it.cantidad}x ${it.nombre}`)
+                      .join(', ')}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
                   {c.mesa_id == null ? (
                     <OpsButton
                       variante="cobro"
-                      className="flex-1"
                       onClick={() => entregarMostrador(c.id)}
                     >
                       Entregar
                     </OpsButton>
                   ) : (
-                    <p className="flex-1 text-xs font-bold text-ops-ink">
+                    <p className="w-20 text-xs font-bold text-ops-ink leading-tight">
                       La entrega el mesero
                     </p>
                   )}
