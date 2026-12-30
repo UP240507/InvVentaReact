@@ -236,6 +236,44 @@ describe('construirItemsComanda · cada artículo dice de qué línea sale', () 
   });
 });
 
+describe('construirItemsComanda · el platillo que no sale donde su categoría', () => {
+  const enr = { Postres: 'Cocina', Jugos: 'Barra' };
+  const aparte = { 7: 'Barra', 9: 'Cocina' };
+  const destinos = (items, recetas = []) =>
+    construirItemsComanda(items, recetas, enr, {}, aparte).map(
+      (i) => i.destino,
+    );
+
+  it('manda el del platillo, y los demás siguen a su categoría', () => {
+    expect(
+      destinos([
+        { id: 7, nombre: 'Affogato', categoria: 'Postres', cantidad: 1 },
+        { id: 8, nombre: 'Flan', categoria: 'Postres', cantidad: 1 },
+      ]),
+    ).toEqual(['Barra', 'Cocina']);
+  });
+
+  it('también con modificadores o precio de tarde, donde el id no es el de la receta', () => {
+    expect(
+      destinos([
+        { id: '7::3=30', receta_id: 7, categoria: 'Postres', cantidad: 1 },
+      ]),
+    ).toEqual(['Barra']);
+  });
+
+  it('también dentro de un paquete', () => {
+    const recetas = [
+      { id: 7, categoria: 'Postres' },
+      { id: 8, categoria: 'Postres' },
+      { id: 9, categoria: 'Jugos' },
+    ];
+    const componentes = [{ recetaId: 7 }, { recetaId: 8 }, { recetaId: 9 }];
+    expect(
+      destinos([{ id: 1, nombre: 'P', cantidad: 1, componentes }], recetas),
+    ).toEqual(['Barra', 'Cocina', 'Cocina']);
+  });
+});
+
 describe('formatoCantidad — el stock en ml y g se lee', () => {
   it('separa miles y pone la unidad', () => {
     expect(formatoCantidad(12500, 'ml')).toBe('12,500 ml');

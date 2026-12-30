@@ -1234,6 +1234,7 @@ export default function PosScreen() {
       recetas,
       configuracion?.enrutamiento,
       subs,
+      configuracion?.enrutamiento_platillos,
     );
 
     const nuevaComanda = {
@@ -2017,6 +2018,7 @@ export default function PosScreen() {
           recetas,
           configuracion?.enrutamiento,
           subsVenta,
+          configuracion?.enrutamiento_platillos,
         ),
         estado: 'preparando',
       };

@@ -163,15 +163,19 @@ export function expandirInsumosPaquete(paquete, recetas = []) {
  *   nota conserva el nombre del paquete para dar contexto a cocina.
  * enrutamiento = configuracion.enrutamiento { [categoria]: zona }.
  * sustituciones = el mismo mapa de `construirDeltasStock`.
+ * porPlatillo = configuracion.enrutamiento_platillos { [recetaId]: zona }: los
+ * que no salen donde su categoría (el pastel de la barra). Manda sobre ella.
  */
 export function construirItemsComanda(
   items = [],
   recetas = [],
   enrutamiento = {},
   sustituciones = {},
+  porPlatillo = {},
 ) {
   const mapaRecetas = new Map((recetas || []).map((r) => [String(r.id), r]));
-  const destinoDe = (categoria) => enrutamiento?.[categoria] || 'Cocina';
+  const destinoDe = (recetaId, categoria) =>
+    porPlatillo?.[String(recetaId)] || enrutamiento?.[categoria] || 'Cocina';
   const out = [];
 
   for (const item of Array.isArray(items) ? items : []) {
@@ -195,7 +199,7 @@ export function construirItemsComanda(
           unidades_linea: qty,
           nombre: comp.nombre || recetaComp?.nombre || `#${comp.recetaId}`,
           cantidad: (Number(comp.cantidad) || 1) * qty,
-          destino: destinoDe(recetaComp?.categoria),
+          destino: destinoDe(comp.recetaId, recetaComp?.categoria),
           estado: 'pendiente',
           paquete: item.nombre,
           nota: [item.nota, `Paquete: ${item.nombre}`]
@@ -221,7 +225,9 @@ export function construirItemsComanda(
       linea_id: id,
       nombre: item.nombre,
       cantidad: qty,
-      destino: destinoDe(item.categoria),
+      // `receta_id` primero: con modificadores o carta de tarde, el `id` es la
+      // firma de la línea y no el de la receta.
+      destino: destinoDe(item.receta_id ?? item.id, item.categoria),
       estado: 'pendiente',
       nota: item.nota || '',
       // «¿Cómo lo quiere?» tiene que sobrevivir hasta aquí o no sirve de nada.
