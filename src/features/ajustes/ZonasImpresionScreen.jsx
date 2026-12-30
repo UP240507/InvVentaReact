@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useAppStore } from '../../store/useAppStore';
 import { PageShell, PageHeader, Button } from '../../components/ui';
+import { ESTACION_POR_OMISION } from '../../lib/Estaciones';
 import {
   Printer,
   ReceiptText,
@@ -21,12 +22,19 @@ const iconoEstacion = (nombre) => {
 };
 
 export default function ZonasImpresionScreen() {
-  const { configuracion, recetas, updateConfiguracion, showToast } =
-    useAppStore();
+  const {
+    configuracion,
+    recetas,
+    roles_permisos,
+    updateConfiguracion,
+    showToast,
+  } = useAppStore();
 
   const [zonas, setZonas] = useState(['Cocina', 'Barra']);
   const [nuevaZona, setNuevaZona] = useState('');
   const [enrutamiento, setEnrutamiento] = useState({});
+  // Los minutos en que «listo» pide confirmar, por estación (G6).
+  const [minutos, setMinutos] = useState({});
 
   // Cuándo sale papel de cocina. Vive en esta pantalla y no en Configuración
   // porque es la misma decisión que el enrutamiento: cómo se entera cocina.
@@ -81,6 +89,7 @@ export default function ZonasImpresionScreen() {
       if (configuracion.enrutamiento) {
         setEnrutamiento(configuracion.enrutamiento);
       }
+      setMinutos(configuracion.confirmar_listo_min || {});
     }
   }, [configuracion]);
 
@@ -104,7 +113,24 @@ export default function ZonasImpresionScreen() {
       if (nuevoEnr[cat] === zonaEliminar) nuevoEnr[cat] = fallback;
     });
     setEnrutamiento(nuevoEnr);
+    setMinutos(({ [zonaEliminar]: _, ...resto }) => resto);
   };
+
+  // Hasta la 0.3.20 una categoría sin repartir se enseñaba como si fuera a la
+  // primera estación, y en realidad caía en Cocina sin decirlo.
+  const sinEstacion = categoriasMenu.filter(
+    (c) => !zonas.includes(enrutamiento[c]),
+  );
+  // Con las estaciones en el puesto, una donde no trabaja nadie sólo se mira.
+  const sinPuesto = zonas.filter(
+    (z) =>
+      (roles_permisos || []).length > 0 &&
+      !roles_permisos.some(
+        (r) =>
+          !Array.isArray(r?.capacidades?.estaciones) ||
+          r.capacidades.estaciones.includes(z),
+      ),
+  );
 
   const asignarCategoria = (categoria, zona) => {
     setEnrutamiento((prev) => ({ ...prev, [categoria]: zona }));
@@ -117,6 +143,7 @@ export default function ZonasImpresionScreen() {
       ...configuracion,
       zonas_produccion: zonas,
       enrutamiento,
+      confirmar_listo_min: minutos,
       imprimir_comandas: imprimirComandas,
       flujo_cuenta: flujoCuenta,
     });
@@ -286,17 +313,55 @@ export default function ZonasImpresionScreen() {
                 return (
                   <div
                     key={zona}
-                    className="flex justify-between items-center bg-adm-bg border-2 border-adm-border px-4 py-3 rounded-ui group"
+                    className="bg-adm-bg border-2 border-adm-border px-4 py-3 rounded-ui group"
                   >
-                    <span className="font-black text-adm-ink flex items-center gap-3">
-                      <Icon className="w-4 h-4 text-adm-muted" /> {zona}
-                    </span>
-                    <button
-                      onClick={() => quitarZona(zona)}
-                      className="text-adm-muted hover:text-adm-danger dark:hover:text-adm-danger opacity-0 group-hover:opacity-100 transition-all"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
+                    <div className="flex justify-between items-center">
+                      <span className="font-black text-adm-ink flex items-center gap-3">
+                        <Icon className="w-4 h-4 text-adm-muted" /> {zona}
+                      </span>
+                      <button
+                        onClick={() => quitarZona(zona)}
+                        aria-label={`Quitar ${zona}`}
+                        className="text-adm-muted hover:text-adm-danger dark:hover:text-adm-danger opacity-0 group-hover:opacity-100 focus:opacity-100 transition-all"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <label className="mt-2 flex items-center justify-between gap-3 text-xs font-bold text-adm-muted">
+                      <span>
+                        Confirmar “listo” antes de (min)
+                        <span className="block font-medium">
+                          0: no pregunta
+                        </span>
+                      </span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={30}
+                        step={1}
+                        value={minutos[zona] ?? 0}
+                        onChange={(e) =>
+                          setMinutos((m) => ({
+                            ...m,
+                            [zona]: Math.min(
+                              30,
+                              Math.max(
+                                0,
+                                Math.trunc(Number(e.target.value)) || 0,
+                              ),
+                            ),
+                          }))
+                        }
+                        aria-label={`Minutos para confirmar listo en ${zona}`}
+                        className="w-16 px-2 py-2 text-center bg-white dark:bg-adm-panel border-2 border-adm-field rounded-ui font-black text-adm-ink outline-none focus:border-adm-info"
+                      />
+                    </label>
+                    {sinPuesto.includes(zona) && (
+                      <p className="mt-2 text-xs font-bold text-adm-danger">
+                        Ningún puesto trabaja aquí: nadie podrá marcar sin PIN.
+                        Se cambia en Permisos, “Trabaja en”.
+                      </p>
+                    )}
                   </div>
                 );
               })}
@@ -319,6 +384,20 @@ export default function ZonasImpresionScreen() {
             mesero toma la orden.
           </p>
 
+          {sinEstacion.length > 0 && (
+            <p
+              role="status"
+              className="mb-4 p-3 rounded-ui border-2 border-adm-warn bg-adm-warn/10 text-sm font-bold text-adm-ink"
+            >
+              {sinEstacion.length === 1
+                ? 'Falta 1 categoría por repartir'
+                : `Faltan ${sinEstacion.length} categorías por repartir`}
+              {zonas.includes(ESTACION_POR_OMISION)
+                ? `. Mientras tanto van a ${ESTACION_POR_OMISION}.`
+                : '. Mientras tanto no salen en ninguna pantalla.'}
+            </p>
+          )}
+
           <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar space-y-3">
             {categoriasMenu.length === 0 ? (
               <div className="bg-adm-bg border-2 border-dashed border-adm-border rounded-ui p-10 text-center">
@@ -332,7 +411,9 @@ export default function ZonasImpresionScreen() {
               </div>
             ) : (
               categoriasMenu.map((cat) => {
-                const zonaAsignada = enrutamiento[cat] || zonas[0] || '';
+                const zonaAsignada = zonas.includes(enrutamiento[cat])
+                  ? enrutamiento[cat]
+                  : '';
                 return (
                   <div
                     key={cat}
@@ -352,11 +433,12 @@ export default function ZonasImpresionScreen() {
                     <div className="w-full sm:w-1/2">
                       <select
                         value={zonaAsignada}
+                        aria-label={`Estación de ${cat}`}
                         onChange={(e) => asignarCategoria(cat, e.target.value)}
                         className="w-full px-4 py-3 bg-white dark:bg-adm-panel border-2 border-adm-field rounded-ui font-black text-adm-info outline-none focus:border-adm-info dark:focus:border-adm-info cursor-pointer shadow-sm transition-all"
                       >
-                        {zonas.length === 0 && (
-                          <option value="">Sin Zonas</option>
+                        {!zonaAsignada && (
+                          <option value="">Elige la estación</option>
                         )}
                         {zonas.map((z) => (
                           <option key={z} value={z}>

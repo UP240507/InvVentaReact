@@ -1463,7 +1463,7 @@ export default function ReportesScreen() {
                   </thead>
                   <tbody className="divide-y divide-adm-border">
                     {data.kardex.map((m, i) => {
-                      const esEntrada = m.tipo === 'Entrada';
+                      const esEntrada = ['Entrada', 'Regreso'].includes(m.tipo);
                       const esAjuste = m.tipo === 'Ajuste';
                       return (
                         <tr

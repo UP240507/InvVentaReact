@@ -16,7 +16,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-const h = vi.hoisted(() => ({ encolado: [], avisos: [] }));
+const h = vi.hoisted(() => ({ encolado: [], avisos: [], consumo: null }));
 
 const NARANJA = {
   id: 10,
@@ -47,6 +47,10 @@ vi.mock('../auth/useAuthStore', () => ({
   useAuthStore: Object.assign(() => ({ user: { nombre: 'Admin' } }), {
     getState: () => ({ restauranteId: 'rid' }),
   }),
+}));
+vi.mock('../../api/consumoDelPersonal', () => ({
+  CONSUMO_DEL_PERSONAL: 'Consumo del personal',
+  consumoDelMes: async () => h.consumo,
 }));
 
 import MermasScreen from './MermasScreen';
@@ -166,5 +170,24 @@ describe('MermasScreen · el stock ajustado es un número', () => {
     expect(movimiento.tipo).toBe('Salida');
     expect(movimiento.referencia).toBe('[Uso en barra] Se terminó');
     expect(h.avisos.some(([, t]) => t === 'error')).toBe(false);
+  });
+});
+
+describe('el consumo del personal (0.3.21)', () => {
+  it('sale aparte de la merma, a costo, y sin lectura no inventa un cero', async () => {
+    app.productos = [{ ...NARANJA, precio: 20 }];
+    h.consumo = [
+      { producto_id: 10, cantidad: 1.5 },
+      { producto_id: 10, cantidad: 0.5 },
+    ];
+    const vista = render(<MermasScreen />);
+    expect(
+      (await vista.findByText(/Consumo del personal este mes/)).textContent,
+    ).toContain('$40.00');
+    vista.unmount();
+    h.consumo = null;
+    const otra = render(<MermasScreen />);
+    await Promise.resolve();
+    expect(otra.queryByText(/Consumo del personal este mes/)).toBeNull();
   });
 });

@@ -15,6 +15,7 @@
 // leía en tres sitios sin haber existido nunca.
 import { describe, it, expect, vi } from 'vitest';
 import { render } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 const app = {
   configuracion: {
@@ -57,5 +58,48 @@ describe('ZonasImpresionScreen', () => {
     expect(container.textContent).toContain('Cocina');
 
     app.configuracion = previa;
+  });
+});
+
+describe('minutos y categorías sin repartir (0.3.21)', () => {
+  it('avisa de lo que nadie repartió en vez de enseñarlo como repartido', async () => {
+    const guardado = [];
+    const antes = { ...app };
+    Object.assign(app, {
+      configuracion: {
+        zonas_produccion: ['Barra', 'Cocina'],
+        enrutamiento: { Vinos: 'Barra' },
+        confirmar_listo_min: { Cocina: 3 },
+      },
+      recetas: [
+        { id: 1, categoria: 'Vinos' },
+        { id: 2, categoria: 'Cerveza' },
+      ],
+      roles_permisos: [
+        { rol: 'Chef', capacidades: { estaciones: ['Cocina'] } },
+      ],
+      updateConfiguracion: (c) => guardado.push(c),
+    });
+    const usuario = userEvent.setup();
+    const v = render(<ZonasImpresionScreen />);
+    // Con la 0.3.20 «Cerveza» decía «Enviar a Barra» y caía en Cocina.
+    expect(v.getByLabelText('Estación de Cerveza').value).toBe('');
+    expect(v.getByRole('status').textContent).toMatch(/Falta 1 categoría/);
+    expect(v.getAllByText(/Ningún puesto trabaja aquí/)).toHaveLength(1);
+
+    const min = v.getByLabelText('Minutos para confirmar listo en Cocina');
+    expect(min.value).toBe('3');
+    await usuario.clear(min);
+    await usuario.type(min, '45');
+    await usuario.selectOptions(
+      v.getByLabelText('Estación de Cerveza'),
+      'Barra',
+    );
+    await usuario.click(v.getByRole('button', { name: /Guardar reglas/ }));
+    expect(guardado[0]).toMatchObject({
+      confirmar_listo_min: { Cocina: 30 },
+      enrutamiento: { Vinos: 'Barra', Cerveza: 'Barra' },
+    });
+    Object.assign(app, antes);
   });
 });

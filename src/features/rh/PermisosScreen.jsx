@@ -5,11 +5,7 @@ import { PageShell, PageHeader, Button } from '../../components/ui';
 import { useSyncStore } from '../../store/useSyncStore';
 import { useCierreConEscape } from '../../hooks/useCierreConEscape';
 import { useAuthStore } from '../auth/useAuthStore';
-import {
-  CAPACIDADES_BASE,
-  RUTA_EXIGE,
-  cumpleLaRuta,
-} from '../../lib/Permisos';
+import { CAPACIDADES_BASE, RUTA_EXIGE, cumpleLaRuta } from '../../lib/Permisos';
 import {
   ShieldCheck,
   MonitorPlay,
@@ -172,26 +168,15 @@ const FLAGS_SISTEMA = [
     nombre: 'Purga producción',
     desc: 'Su PIN cancela rondas del KDS y las saca de la cuenta. Para los encargados de área',
   },
-  // ── LOS DOS DEL KDS SON RESTRICCIONES, NO PERMISOS ────────────────────────
-  // Apagados no hacen nada: el KDS se comporta como siempre. Es lo que permite
-  // publicarlos sin romper ninguna cocina — `getCapacidades` reemplaza y un flag
-  // nuevo llega vacío a todo local que ya tenga sus filas. Ver `lib/Permisos.js`.
-  {
-    id: 'kds_solo_lectura',
-    nombre: 'KDS de sólo lectura',
-    desc: 'Entra al KDS a mirar: no marca platillos. Se desbloquea con PIN',
-  },
-  {
-    id: 'kds_estacion_fija',
-    nombre: 'KDS sólo su estación',
-    desc: 'Sólo marca los platillos de su estación. Necesita estación asignada',
-  },
 ];
 
 const uuid = () => nuevoUuid();
 
 export default function PermisosScreen() {
-  const { roles_permisos, staff, showToast } = useAppStore();
+  const { roles_permisos, staff, configuracion, showToast } = useAppStore();
+  const estaciones = configuracion?.zonas_produccion?.length
+    ? configuracion.zonas_produccion
+    : ['Cocina', 'Barra'];
   const { enqueueAction } = useSyncStore();
 
   const roles = useMemo(
@@ -286,6 +271,20 @@ export default function PermisosScreen() {
       nuevas.rutas = nuevas.rutas.filter((r) => cumpleLaRuta(nuevas, r));
     }
     actualizarActivo({ capacidades: nuevas });
+  };
+
+  // También para el Admin: no es un permiso que se le quite, es decir en qué
+  // estación trabaja el dueño que cocina.
+  const toggleEstacion = (estacion) => {
+    const suyas = Array.isArray(cap.estaciones) ? cap.estaciones : [];
+    actualizarActivo({
+      capacidades: {
+        ...cap,
+        estaciones: suyas.includes(estacion)
+          ? suyas.filter((e) => e !== estacion)
+          : [...suyas, estacion],
+      },
+    });
   };
 
   const toggleRuta = (slug) => {
@@ -551,6 +550,39 @@ export default function PermisosScreen() {
               </div>
             </section>
 
+            {/* ESTACIONES (0.3.21) */}
+            <fieldset>
+              <legend className="text-sm font-black text-adm-ink mb-1 flex items-center gap-2">
+                <ChefHat className="w-4 h-4" /> Trabaja en
+              </legend>
+              <p className="text-xs font-bold text-adm-muted mb-3">
+                En El Comal abre su estación y marca sólo ésas. Sin ninguna,
+                entra a mirar.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {estaciones.map((e) => {
+                  const activa = !!cap.estaciones?.includes(e);
+                  return (
+                    <label
+                      key={e}
+                      className={`flex items-center gap-2 px-4 py-3 rounded-ui border-2 cursor-pointer text-sm font-black ${
+                        activa
+                          ? 'border-adm-warn bg-adm-warn/10 text-adm-ink'
+                          : 'border-adm-border text-adm-muted'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={activa}
+                        onChange={() => toggleEstacion(e)}
+                      />
+                      {e}
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+
             {/* RUTAS */}
             <section>
               <h3 className="text-xs font-black text-adm-muted uppercase tracking-widest mb-4 flex items-center gap-2">
@@ -578,7 +610,9 @@ export default function PermisosScreen() {
                           key={r.slug}
                           onClick={() => toggleRuta(r.slug)}
                           aria-disabled={falta || undefined}
-                          title={falta ? `Necesita "${nombreFalta}"` : undefined}
+                          title={
+                            falta ? `Necesita "${nombreFalta}"` : undefined
+                          }
                           className={`px-4 py-3 rounded-ui text-xs font-black text-left transition-all border-2 ${
                             falta
                               ? 'bg-adm-bg border-transparent text-adm-muted opacity-50 cursor-not-allowed'

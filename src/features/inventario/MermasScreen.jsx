@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useAppStore } from '../../store/useAppStore';
 import { useCierreConEscape } from '../../hooks/useCierreConEscape';
 import {
@@ -24,6 +24,11 @@ import {
   ArchiveRestore,
 } from 'lucide-react';
 import { horaBase, horaBaseMs, formatoLocal } from '../../lib/Reloj';
+import {
+  CONSUMO_DEL_PERSONAL,
+  consumoDelMes,
+} from '../../api/consumoDelPersonal';
+import { formatoDinero } from '../../lib/Dinero';
 
 /** La opción del cuadro y el tipo de movimiento de una botella que se acabó. */
 const USO_EN_BARRA = 'Uso en barra';
@@ -59,6 +64,7 @@ export default function MermasScreen() {
         (m) =>
           m.tipo === 'Ajuste' ||
           m.tipo === 'Merma' ||
+          m.tipo === CONSUMO_DEL_PERSONAL ||
           m.tipo === TIPO_USO_EN_BARRA,
       )
       .filter((m) => {
@@ -76,6 +82,24 @@ export default function MermasScreen() {
       })
       .sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
   }, [movimientos, productos, busqueda]);
+
+  // Aparte de la merma: no es pérdida. `null` mientras no se pueda leer.
+  const [delPersonal, setDelPersonal] = useState(null);
+  useEffect(() => {
+    let vivo = true;
+    void consumoDelMes(useAuthStore.getState().restauranteId).then(
+      (filas) => vivo && setDelPersonal(filas),
+    );
+    return () => {
+      vivo = false;
+    };
+  }, []);
+  const consumoEnPesos = (delPersonal || []).reduce((suma, m) => {
+    const p = (productos || []).find(
+      (x) => String(x.id) === String(m.producto_id),
+    );
+    return suma + Math.abs(Number(m.cantidad)) * (Number(p?.precio) || 0);
+  }, 0);
 
   const registrarAjuste = (e) => {
     e.preventDefault();
@@ -270,7 +294,11 @@ export default function MermasScreen() {
         const prod = productos.find(
           (p) => String(p.id) === String(mov.producto_id),
         );
-        const esMerma = mov.tipo === 'Merma' || mov.tipo === TIPO_USO_EN_BARRA;
+        const esMerma = [
+          'Merma',
+          TIPO_USO_EN_BARRA,
+          CONSUMO_DEL_PERSONAL,
+        ].includes(mov.tipo);
         return (
           <span
             className={`font-bold whitespace-nowrap ${esMerma ? 'text-adm-danger' : 'text-adm-ok'}`}
@@ -316,6 +344,13 @@ export default function MermasScreen() {
           </Button>
         }
       />
+
+      {delPersonal?.length > 0 && (
+        <p className="mb-4 text-sm font-bold text-adm-ink">
+          Consumo del personal este mes: {formatoDinero(consumoEnPesos)}{' '}
+          <span className="text-adm-muted">a costo de insumo</span>
+        </p>
+      )}
 
       <SearchField
         icono={Search}
