@@ -22,6 +22,10 @@
 // chunks deja la app compilada en blanco. La consulta a la base se inyecta.
 
 const TOLERANCIA_MS = 2 * 60 * 1000;
+// Un viaje más largo no sirve para anclar. El 30-dic la lap de la caja se durmió
+// con la pregunta en el aire: el viaje midió 8 horas, la base quedó «a la mitad»
+// y la app amaneció 4 horas adelantada (H79).
+const VIAJE_MAX_MS = 20_000;
 const LLAVE_DESFASE = 'invventa.reloj.desfase';
 export const ZONA_POR_DEFECTO = 'America/Mexico_City';
 
@@ -129,12 +133,14 @@ export function suscribirReloj(fn) {
  * veces y se queda la de viaje más corto: la hora de la base cae a la mitad
  * del viaje, y en un viaje corto el error es más chico.
  *
- * Devuelve true si ancló. Sin red no lanza: el reloj sigue como estaba.
+ * Devuelve true si ancló. Sin red, o si ningún viaje fue de fiar, no lanza: el
+ * reloj sigue como estaba.
  */
 export async function sincronizar(consultar, { intentos = 3 } = {}) {
   let mejor = null;
   for (let i = 0; i < intentos; i++) {
     const sale = fuentes.mono();
+    const saleAparato = fuentes.aparato();
     let respuesta;
     try {
       respuesta = await consultar();
@@ -145,6 +151,9 @@ export async function sincronizar(consultar, { intentos = 3 } = {}) {
     const base = new Date(respuesta).getTime();
     if (!Number.isFinite(base)) continue;
     const viaje = llega - sale;
+    // Los dos relojes: hay aparatos donde el monotónico se para al dormir.
+    const pared = Math.abs(fuentes.aparato() - saleAparato);
+    if (Math.max(viaje, pared) > VIAJE_MAX_MS) continue;
     if (!mejor || viaje < mejor.viaje) {
       mejor = {
         viaje,

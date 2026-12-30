@@ -90,6 +90,31 @@ describe('el reloj de la base', () => {
     expect(horaBaseMs()).toBe(BASE + 1400);
   });
 
+  // La lap se duerme con la pregunta en el aire (H79, medido el 30-dic). El
+  // monotónico puede seguir contando o pararse: ninguno de los dos sirve.
+  it.each([
+    ['sigue', 1],
+    ['se para', 0],
+  ])(
+    'dormirse a media pregunta no mueve la hora (el monotónico %s)',
+    async (_, corre) => {
+      const a = aparato();
+      await sincronizar(baseQueVa(a, 0));
+      const OCHO_H = 8 * 3600_000;
+      let n = 0;
+      const listo = await sincronizar(async () => {
+        if (n++ > 0) throw new Error('sin red');
+        const contestada = new Date(a.pared).toISOString();
+        a.pared += OCHO_H;
+        a.mono += OCHO_H * corre;
+        return corre ? new Date(a.pared).toISOString() : contestada;
+      });
+      expect(listo).toBe(false);
+      expect(horaBaseMs()).toBe(BASE + OCHO_H * corre);
+      expect(estadoDeHora()).toBe(corre ? 'ok' : 'sin_verificar');
+    },
+  );
+
   it('sin red no ancla y no lanza', async () => {
     aparato();
     expect(
