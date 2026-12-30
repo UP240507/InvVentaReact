@@ -54,6 +54,8 @@ export const ACCIONES = {
   RONDA_ATRASADA_CONFIRMADA: { clase: 'operativa', audita: true },
   // Dentro del minuto y sin que la estación marcara nada (0.3.21).
   RONDA_REGRESADA: { clase: 'operativa', audita: true },
+  // No mueve dinero: en Mostrador se cobró antes de mandarla.
+  MOSTRADOR_ENTREGADO: { clase: 'operativa', audita: true },
   RONDA_ATRASADA_QUITADA: {
     clase: 'administrativa',
     autoriza: 'flag:autoriza_descuentos',

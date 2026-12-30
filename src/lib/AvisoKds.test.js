@@ -13,6 +13,7 @@ import {
   textoDeAviso,
   puedeRecibirAvisos,
   canalDeAviso,
+  cancelacionesNuevas,
 } from './AvisoKds';
 import { CAPACIDADES_BASE } from './Permisos';
 
@@ -181,5 +182,20 @@ describe('canalDeAviso', () => {
 
   it('sin argumentos cae en pantalla', () => {
     expect(canalDeAviso()).toBe('pantalla');
+  });
+});
+
+describe('cancelacionesNuevas (0.3.21)', () => {
+  const con = (id, unidades) => ({
+    id,
+    items: [{ canceladas: [{ unidades }] }],
+  });
+  it('no avisa al montar, avisa de la nueva y otra vez si se cancela más', () => {
+    const uno = cancelacionesNuevas(null, [con('a', 1)]);
+    expect(uno.nuevas).toEqual([]);
+    const dos = cancelacionesNuevas(uno.vistas, [con('a', 1), con('b', 1)]);
+    expect(dos.nuevas.map((c) => c.id)).toEqual(['b']);
+    const tres = cancelacionesNuevas(dos.vistas, [con('a', 2), con('b', 1)]);
+    expect(tres.nuevas.map((c) => c.id)).toEqual(['a']);
   });
 });

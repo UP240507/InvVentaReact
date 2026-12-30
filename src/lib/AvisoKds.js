@@ -1,3 +1,5 @@
+import { unidadesCanceladas } from './Rondas';
+
 /**
  * AvisoKds.js — qué comandas son NUEVAS para esta pantalla.
  *
@@ -49,6 +51,20 @@ export function comandasNuevas(vistas, comandas = []) {
   // reabre —pasa con las devoluciones— volvería a ser una llegada, que es lo
   // correcto: para cocina, vuelve a haber trabajo.
   return { nuevas, vistas: new Set(ids) };
+}
+
+/**
+ * Rondas con algo cancelado que esta pantalla no había visto. De una misma
+ * ronda se puede cancelar dos veces, así que la clave lleva cuántas unidades.
+ */
+export function cancelacionesNuevas(vistas, comandas = []) {
+  const clave = (c) =>
+    `${c.id}:${(c.items || []).reduce((n, it) => n + unidadesCanceladas(it), 0)}`;
+  const lista = comandas || [];
+  return {
+    nuevas: vistas == null ? [] : lista.filter((c) => !vistas.has(clave(c))),
+    vistas: new Set(lista.map(clave)),
+  };
 }
 
 /**

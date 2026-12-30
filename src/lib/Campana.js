@@ -105,6 +105,19 @@ export function sonarRecado() {
   });
 }
 
+// ── LO CANCELADO (0.3.21) ───────────────────────────────────────────────────
+// Dos notas graves iguales, cortadas: suena a «alto», no a llegada. La campana
+// sube, el recado baja, y ésta no se mueve.
+const NOTAS_CANCELACION = [392, 392];
+
+export function sonarCancelacion() {
+  return tocar(NOTAS_CANCELACION, {
+    veces: 3,
+    duracion: 0.26,
+    tipo: 'triangle',
+  });
+}
+
 function tocar(notas, { veces, duracion, tipo }) {
   const c = ctx;
   if (!c || c.state !== 'running') return false;

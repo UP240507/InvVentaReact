@@ -1,7 +1,6 @@
 import { useEffect, useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppStore } from '../../store/useAppStore';
-import { useSyncStore } from '../../store/useSyncStore';
 import { useSessionStore } from '../../store/useSessionStore';
 import { useAuthStore } from '../auth/useAuthStore';
 import { useAtajos } from '../../hooks/useAtajos';
@@ -37,27 +36,36 @@ import {
   BellRing,
   X,
   UserCircle,
+  Ban,
 } from 'lucide-react';
 import { cartaDeRuta } from '../../lib/Navegacion';
 import { useAcoplado } from '../../hooks/useAcoplado';
 import AvisoSincronizado from '../../components/AvisoSincronizado';
 import { autorizar, autorizarPurga } from '../../api/autorizar';
 import { estacionesDeRonda } from '../../lib/Estaciones';
-import { cancelarRondasEnMesas } from '../../lib/Entregas';
 import { horaBase, horaBaseMs } from '../../lib/Reloj';
+import {
+  hayAvisoDeCancelacion,
+  itemEstaListo,
+  itemsVivos,
+  nombreDeMesa,
+  preguntarSiEstaLista,
+  rondaLista,
+  rondaTerminada,
+  unidadesCanceladas,
+} from '../../lib/Rondas';
+import {
+  contestarCancelacion,
+  guardarRondas,
+  sacarDeRondas,
+} from '../../store/rondas';
+import { BotonesDestino } from '../operacion/Cancelaciones';
 
 const CARTA_KDS = cartaDeRuta('/kds');
 
 // ── Helpers de modelo de item (compat hacia atrás) ──────────────────────────
-const itemEstaListo = (item) =>
-  item?.estado === 'listo' || item?.completado === true;
 const itemDestino = (item) => item?.destino || 'Cocina';
 const itemNota = (item) => item?.nota || item?.notas || '';
-
-// Una comanda está totalmente lista cuando TODOS sus items están listos
-// (cocina + barra). Ese es el momento de avisar al mesero.
-const comandaTotalmenteLista = (c) =>
-  (c.items || []).length > 0 && (c.items || []).every(itemEstaListo);
 
 const TicketTimer = ({ horaEntrada }) => {
   const [minutos, setMinutos] = useState(0);
@@ -103,10 +111,11 @@ const iconoEstacion = (nombre) => {
   return UtensilsCrossed;
 };
 
+const PURGA_VACIA = { ids: [], motivo: '', pin: '', destino: null };
+
 export default function KdsScreen() {
   const acoplado = useAcoplado();
   const { comandas_activas, configuracion, showToast } = useAppStore();
-  const { enqueueAction } = useSyncStore();
   const { user } = useAuthStore();
   const navigate = useNavigate();
 
@@ -118,13 +127,13 @@ export default function KdsScreen() {
   // El destino ya NO se decide en esta pantalla. Lo calcula `lib/Escape.js`, que
   // se prueba contra todos los roles y contra roles inventados, incluidos los
   // que cada restaurante creará después. Aquí sólo se pregunta.
-  const capDeLaSesion = useMemo(() => {
-    const empleado = useSessionStore.getState().empleadoActivo;
-    return getCapacidades(
-      getRolEfectivo(empleado || user),
-      useAppStore.getState().roles_permisos,
-    );
-  }, [user]);
+  const empleadoActivo = useSessionStore((s) => s.empleadoActivo);
+  const roles_permisos = useAppStore((s) => s.roles_permisos);
+  const capDeLaSesion = useMemo(
+    () =>
+      getCapacidades(getRolEfectivo(empleadoActivo || user), roles_permisos),
+    [empleadoActivo, user, roles_permisos],
+  );
 
   const destinoSalida = useMemo(
     () => rutaDeEscape({ cap: capDeLaSesion, rutaActual: '/kds' }),
@@ -134,28 +143,27 @@ export default function KdsScreen() {
 
   const salirDelKds = () => navigate(destinoSalida);
 
-  // Gancho de rol (preparado, inactivo hoy): cuando exista el sistema de PIN,
-  // user.estacion restringirá a una sola estación. Hoy (admin) es null → ve todo.
-  const estacionPermitida = user?.estacion || null;
+  const estaciones = useMemo(
+    () =>
+      configuracion?.zonas_produccion?.length
+        ? configuracion.zonas_produccion
+        : ['Cocina', 'Barra'],
+    [configuracion],
+  );
 
-  const estaciones = useMemo(() => {
-    const todas = configuracion?.zonas_produccion?.length
-      ? configuracion.zonas_produccion
-      : ['Cocina', 'Barra'];
-    return estacionPermitida
-      ? todas.filter((e) => e === estacionPermitida)
-      : todas;
-  }, [configuracion, estacionPermitida]);
-
+  // Abre en la estación del puesto (0.3.21, G4). Las otras se ven igual.
   const [estacionActiva, setEstacionActiva] = useState(
-    estaciones[0] || 'Cocina',
+    () =>
+      estaciones.find((e) => capDeLaSesion?.estaciones?.includes(e)) ||
+      estaciones[0] ||
+      'Cocina',
   );
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   // La purga elige rondas (0.3.7): qué se va, por qué y con el PIN de quién.
-  const [purga, setPurga] = useState({ ids: [], motivo: '', pin: '' });
+  const [purga, setPurga] = useState(PURGA_VACIA);
   const [errorPurga, setErrorPurga] = useState('');
   const abrirPurga = () => {
-    setPurga({ ids: [], motivo: '', pin: '' });
+    setPurga(PURGA_VACIA);
     setErrorPurga('');
     setShowConfirmModal(true);
   };
@@ -179,18 +187,31 @@ export default function KdsScreen() {
   //    (al menos un item de su destino sin marcar listo). Cuando la estación
   //    termina sus items, la comanda se limpia de SU pestaña (pero sigue viva
   //    para el mesero hasta que la entregue).
+  //  - Lo cancelado se queda, tachado, hasta que la estación toque «Visto»
+  //    (0.3.21): si desapareciera, el cocinero lo seguiría preparando.
   const comandasDeEstacion = useMemo(() => {
     return (comandas_activas || [])
-      .filter(
-        (c) => !['entregada', 'completada', 'cancelada'].includes(c.estado),
-      )
       .map((c) => {
+        const avisa = c.cancelacion_por_ver && hayAvisoDeCancelacion(c);
+        if (rondaTerminada(c) && !avisa) return null;
         const itemsEstacion = (c.items || []).filter(
-          (it) => itemDestino(it) === estacionActiva,
+          (it) =>
+            itemDestino(it) === estacionActiva &&
+            (Number(it.cantidad ?? 1) > 0 ||
+              (avisa && unidadesCanceladas(it) > 0)),
         );
-        const pendientes = itemsEstacion.filter((it) => !itemEstaListo(it));
-        return pendientes.length > 0
-          ? { ...c, _itemsEstacion: itemsEstacion }
+        const conTrabajo =
+          !rondaTerminada(c) &&
+          itemsVivos({ items: itemsEstacion }).some((it) => !itemEstaListo(it));
+        const conAviso =
+          avisa && itemsEstacion.some((it) => unidadesCanceladas(it) > 0);
+        return conTrabajo || conAviso
+          ? {
+              ...c,
+              _itemsEstacion: itemsEstacion,
+              _conTrabajo: conTrabajo,
+              _conAviso: conAviso,
+            }
           : null;
       })
       .filter(Boolean)
@@ -199,12 +220,32 @@ export default function KdsScreen() {
       );
   }, [comandas_activas, estacionActiva]);
 
+  // Lo que esta estación ya terminó y nadie se ha llevado.
+  const listasDeEstacion = useMemo(
+    () =>
+      (comandas_activas || [])
+        .filter((c) => !rondaTerminada(c))
+        .map((c) => ({
+          ...c,
+          _itemsEstacion: itemsVivos(c).filter(
+            (it) => itemDestino(it) === estacionActiva,
+          ),
+        }))
+        .filter(
+          (c) =>
+            c._itemsEstacion.length > 0 &&
+            c._itemsEstacion.every(itemEstaListo),
+        )
+        .sort(
+          (a, b) => new Date(a.fecha_hora || 0) - new Date(b.fecha_hora || 0),
+        ),
+    [comandas_activas, estacionActiva],
+  );
+
   // ── Aviso de comanda nueva (sonido + notificación) ───────────────────────
   // Sólo a quien tiene el KDS de puesto: Chef y Barista. Un Gerente que entra a
   // mirar no debe llevarse un pitido por cada comanda. El detalle del criterio
   // está en lib/AvisoKds.js.
-  const empleadoActivo = useSessionStore((s) => s.empleadoActivo);
-  const roles_permisos = useAppStore((s) => s.roles_permisos);
   const avisosParaMi = useMemo(() => {
     if (!empleadoActivo) return false; // sesión de dueño por correo
     return puedeRecibirAvisos(
@@ -219,7 +260,14 @@ export default function KdsScreen() {
     faltaActivar,
     permiso: permisoAvisos,
   } = useAvisoKds({
-    comandas: comandasDeEstacion,
+    comandas: useMemo(
+      () => comandasDeEstacion.filter((c) => c._conTrabajo),
+      [comandasDeEstacion],
+    ),
+    canceladas: useMemo(
+      () => comandasDeEstacion.filter((c) => c._conAviso),
+      [comandasDeEstacion],
+    ),
     estacion: estacionActiva,
     activo: avisosParaMi,
   });
@@ -229,11 +277,9 @@ export default function KdsScreen() {
     const m = {};
     estaciones.forEach((e) => (m[e] = 0));
     (comandas_activas || [])
-      .filter(
-        (c) => !['entregada', 'completada', 'cancelada'].includes(c.estado),
-      )
+      .filter((c) => !rondaTerminada(c))
       .forEach((c) => {
-        (c.items || []).forEach((it) => {
+        itemsVivos(c).forEach((it) => {
           const d = itemDestino(it);
           if (m[d] != null && !itemEstaListo(it)) m[d] += 1;
         });
@@ -244,14 +290,9 @@ export default function KdsScreen() {
   // ── Persistir cambios de items en la comanda (offline-first) ─────────────
   // Detecta la transición a "totalmente lista" para avisar (toast local en KDS;
   // el aviso durable al mesero es el badge en el mapa de Mesas).
-  const persistirComanda = (comandaActualizada, eraTotalmenteLista) => {
-    enqueueAction('comandas', 'upsert', comandaActualizada);
-    useAppStore.setState((prev) => ({
-      comandas_activas: prev.comandas_activas.map((c) =>
-        String(c.id) === String(comandaActualizada.id) ? comandaActualizada : c,
-      ),
-    }));
-    if (!eraTotalmenteLista && comandaTotalmenteLista(comandaActualizada)) {
+  const persistirComanda = (comandaActualizada, eraLista) => {
+    guardarRondas([comandaActualizada]);
+    if (!eraLista && rondaLista(comandaActualizada)) {
       showToast(
         `${comandaActualizada.mesa || 'Mostrador'}: lista para entregar`,
         'success',
@@ -279,18 +320,10 @@ export default function KdsScreen() {
   const [pin, setPin] = useState('');
   const [pinError, setPinError] = useState('');
 
-  const estacionDelUsuario =
-    useSessionStore.getState().empleadoActivo?.estacion ||
-    user?.estacion ||
-    null;
-
   const permisoDeMarcado = (estacionItem) =>
     desbloqueado
       ? { puede: true, motivo: 'ok' }
-      : permisoDeMarcadoKds(capDeLaSesion, {
-          estacionUsuario: estacionDelUsuario,
-          estacionItem,
-        });
+      : permisoDeMarcadoKds(capDeLaSesion, estacionItem);
 
   // Lo que se enseña arriba. Se calcula contra la estación que se está mirando:
   // es la que el usuario tiene delante y sobre la que va a tocar.
@@ -347,52 +380,119 @@ export default function KdsScreen() {
     showToast(`Marcado habilitado por ${quien.nombre}`, 'success');
   };
 
+  // ── EL SEGURO DE LOS MINUTOS (G6, 0.3.21) ────────────────────────────────
+  // Un «listo» a los diez segundos casi siempre es un dedo de más, y manda al
+  // mesero por un plato que no existe. Los minutos son de cada estación (se
+  // editan en Ajustes) porque una cerveza sí está lista en treinta segundos.
+  // Se pregunta una vez por comanda, sin PIN (Chris, 28-dic).
+  const [pregunta, setPregunta] = useState(null);
+  const [confirmadas, setConfirmadas] = useState([]);
+  const conSeguro = (comanda, hacer) => {
+    const minutos = confirmadas.includes(String(comanda.id))
+      ? null
+      : preguntarSiEstaLista(comanda, configuracion, estacionActiva);
+    if (minutos === null) hacer();
+    else setPregunta({ comanda, minutos, hacer });
+  };
+  const responderPregunta = (si) => {
+    if (si) {
+      setConfirmadas((l) => [...l, String(pregunta.comanda.id)]);
+      pregunta.hacer();
+    }
+    setPregunta(null);
+  };
+
+  const buscarRonda = (id) =>
+    (useAppStore.getState().comandas_activas || []).find(
+      (c) => String(c.id) === String(id) && !rondaTerminada(c),
+    );
+
+  /** Pone un estado a los platillos vivos que elija `cuales`. */
+  const ponerEstado = (comandaId, cuales, estado) => {
+    // Se vuelve a leer: mientras el cuadro estaba abierto la ronda pudo cambiar.
+    const comanda = buscarRonda(comandaId);
+    if (!comanda) return;
+    persistirComanda(
+      {
+        ...comanda,
+        items: comanda.items.map((item) => {
+          const { completado, ...resto } = item;
+          return cuales(item) ? { ...resto, estado } : item;
+        }),
+      },
+      rondaLista(comanda),
+    );
+  };
+
   // Marcar un item listo / pendiente. NO finaliza la comanda.
   const toggleItem = (comandaId, itemId) => {
-    const comanda = (comandas_activas || []).find(
-      (c) => String(c.id) === String(comandaId),
-    );
-    if (!comanda) return;
-
-    const elItem = comanda.items.find(
+    const comanda = buscarRonda(comandaId);
+    const elItem = comanda?.items.find(
       (i) => String(i.id ?? i.nombre) === String(itemId),
     );
+    // Lo cancelado ya no se marca.
+    if (!elItem || itemsVivos({ items: [elItem] }).length === 0) return;
     if (detenerSiNoPuede(itemDestino(elItem))) return;
-
-    const eraLista = comandaTotalmenteLista(comanda);
-
-    const nuevosItems = comanda.items.map((item) => {
-      const id = item.id ?? item.nombre;
-      if (String(id) === String(itemId)) {
-        const listo = itemEstaListo(item);
-        const { completado, ...resto } = item;
-        return { ...resto, estado: listo ? 'pendiente' : 'listo' };
-      }
-      return item;
-    });
-    persistirComanda({ ...comanda, items: nuevosItems }, eraLista);
+    const esEste = (i) => String(i.id ?? i.nombre) === String(itemId);
+    if (itemEstaListo(elItem)) ponerEstado(comandaId, esEste, 'pendiente');
+    else conSeguro(comanda, () => ponerEstado(comandaId, esEste, 'listo'));
   };
 
   // Marcar TODOS los items de esta estación como listos (conveniencia).
   // NO finaliza la comanda: el mesero es quien la entrega.
+  const deEstaEstacion = (item) => itemDestino(item) === estacionActiva;
   const marcarEstacionLista = (comandaId) => {
-    const comanda = (comandas_activas || []).find(
-      (c) => String(c.id) === String(comandaId),
-    );
-    if (!comanda) return;
+    const comanda = buscarRonda(comandaId);
     // Marca todo lo de la estación que se está mirando, así que la guarda se
     // pregunta por esa misma estación.
-    if (detenerSiNoPuede(estacionActiva)) return;
-    const eraLista = comandaTotalmenteLista(comanda);
-
-    const nuevosItems = comanda.items.map((item) => {
-      const { completado, ...resto } = item;
-      return itemDestino(item) === estacionActiva
-        ? { ...resto, estado: 'listo' }
-        : resto;
+    if (!comanda || detenerSiNoPuede(estacionActiva)) return;
+    conSeguro(comanda, () => {
+      ponerEstado(comandaId, deEstaEstacion, 'listo');
+      showToast(`${estacionActiva}: items marcados listos`, 'info');
     });
-    persistirComanda({ ...comanda, items: nuevosItems }, eraLista);
-    showToast(`${estacionActiva}: items marcados listos`, 'info');
+  };
+
+  // La tarjeta tiene un solo botón grande, y la tecla hace lo mismo: si ya no
+  // queda nada que preparar, contesta la cancelación.
+  const accionDeTarjeta = (orden) => {
+    if (!orden) return;
+    if (orden._conTrabajo) marcarEstacionLista(orden.id);
+    else verCancelacion(orden);
+  };
+  const verCancelacion = ({ id }) => {
+    if (detenerSiNoPuede(estacionActiva)) return;
+    const comanda = (useAppStore.getState().comandas_activas || []).find(
+      (c) => String(c.id) === String(id),
+    );
+    if (comanda) contestarCancelacion(comanda, 'cancelacion_por_ver');
+  };
+
+  const regresarAPendiente = (id) => {
+    if (detenerSiNoPuede(estacionActiva)) return;
+    ponerEstado(id, deEstaEstacion, 'pendiente');
+  };
+
+  // En Mostrador no hay mesero que la entregue: la entrega quien la preparó.
+  const entregarMostrador = (id) => {
+    if (detenerSiNoPuede(estacionActiva)) return;
+    const comanda = buscarRonda(id);
+    if (!comanda || !rondaLista(comanda)) return;
+    guardarRondas([
+      {
+        ...comanda,
+        estado: 'entregada',
+        entregada_en: horaBase().toISOString(),
+      },
+    ]);
+    const quien = empleadoActivo?.nombre || user?.nombre || 'Sistema';
+    useAppStore.getState().registrarAuditoria?.({
+      usuario: quien,
+      accion: 'MOSTRADOR_ENTREGADO',
+      modulo: 'KDS',
+      nivel: 'info',
+      detalles: `${quien} entregó en Mostrador la ronda ${comanda.folio || comanda.id} (${estacionActiva}).`,
+    });
+    showToast('Entregada en Mostrador', 'success');
   };
 
   // ── LA PURGA (0.3.7) ─────────────────────────────────────────────────────
@@ -404,7 +504,7 @@ export default function KdsScreen() {
   //  - todo lo que cancela algo de la cuenta lo saca, con su motivo;
   //  - lo autoriza el PIN de un encargado de área (`purga_kds`), no el mando;
   //  - si la mesa ya tenía la cuenta impresa, se resta igual y se avisa.
-  // El stock no se toca: el insumo pudo haberse usado.
+  // Desde la 0.3.21 dice a dónde fue lo purgado, igual que cancelar en La Caja.
   //
   // Desde la 0.3.8 se purga por estación (decisión A, 03-dic): la ronda se
   // parte al mandarla, aquí sólo salen las de la pestaña abierta, y el PIN
@@ -413,9 +513,7 @@ export default function KdsScreen() {
   const rondasVivas = useMemo(
     () =>
       (comandas_activas || [])
-        .filter(
-          (c) => !['entregada', 'completada', 'cancelada'].includes(c.estado),
-        )
+        .filter((c) => !rondaTerminada(c))
         .filter((c) => estacionesDeRonda(c).includes(estacionActiva))
         .sort(
           (a, b) => new Date(a.fecha_hora || 0) - new Date(b.fecha_hora || 0),
@@ -445,6 +543,7 @@ export default function KdsScreen() {
     const motivo = purga.motivo.trim();
     if (elegidas.length === 0) return setErrorPurga('Elige qué rondas purgar.');
     if (!motivo) return setErrorPurga('El motivo es obligatorio.');
+    if (!purga.destino) return setErrorPurga('Di a dónde va lo purgado.');
     if (String(purga.pin).length < 4) return setErrorPurga('PIN incompleto.');
 
     const quien = await autorizarPurga({ pin: purga.pin, rondas: elegidas });
@@ -456,42 +555,19 @@ export default function KdsScreen() {
       );
     }
 
-    elegidas.forEach((c) => {
-      enqueueAction('comandas', 'upsert', {
-        ...c,
-        estado: 'cancelada',
-        motivo_cancelacion: `${motivo} (purgó ${quien.nombre})`,
-      });
-    });
-
     // Lo que nunca se entregó sale de la cuenta de su mesa, y sólo de esa.
-    const estado = useAppStore.getState();
-    const cambios = cancelarRondasEnMesas(estado.mesas || [], elegidas, {
-      ivaRate: Number(estado.getIva?.() ?? 0.16),
-      preciosIncluyenIva: configuracion?.precios_incluyen_iva ?? true,
+    const { salio: salidas, impresas } = sacarDeRondas(elegidas, {
+      motivo: `${motivo} (purgó ${quien.nombre})`,
+      destino: purga.destino,
+      quien: quien.nombre,
+      enEstacion: true,
     });
-    cambios.forEach(({ mesa }) => enqueueAction('mesas', 'upsert', mesa));
-
-    useAppStore.setState((prev) => ({
-      comandas_activas: prev.comandas_activas.filter(
-        (c) => !elegidas.find((e) => String(e.id) === String(c.id)),
-      ),
-      mesas: (prev.mesas || []).map(
-        (m) =>
-          cambios.find((x) => String(x.mesa.id) === String(m.id))?.mesa ?? m,
-      ),
-    }));
 
     // ── EL RASTRO ──────────────────────────────────────────────────────────
     const rondas = elegidas
       .map((c) => `${c.mesa || 'Mostrador'}${c.folio ? ` (${c.folio})` : ''}`)
       .join(', ');
-    const salio = cambios
-      .map(
-        ({ mesa, quitadas }) =>
-          `${mesa.nombre}: ${quitadas.map((q) => `${q.unidades}x ${q.nombre}`).join(', ')}`,
-      )
-      .join('; ');
+    const salio = salidas.map((x) => `${x.mesa}: ${x.texto}`).join('; ');
     useAppStore.getState().registrarAuditoria?.({
       fecha: horaBase().toISOString(),
       usuario: quien.nombre,
@@ -500,19 +576,17 @@ export default function KdsScreen() {
       nivel: 'warning',
       detalles:
         `${quien.nombre} purgó ${elegidas.length} ronda(s): ${rondas}. ` +
-        `Motivo: ${motivo}.` +
+        `Motivo: ${motivo}. Destino: ${purga.destino}.` +
         (salio ? ` Salió de la cuenta: ${salio}.` : ''),
     });
 
     showToast('Producción purgada', 'success');
-    cambios
-      .filter((x) => x.cuentaImpresa)
-      .forEach(({ mesa }) =>
-        showToast(
-          `${mesa.nombre} tenía la cuenta impresa: reimprímela.`,
-          'warning',
-        ),
-      );
+    impresas.forEach((mesa) =>
+      showToast(
+        `${mesa.nombre} tenía la cuenta impresa: reimprímela.`,
+        'warning',
+      ),
+    );
     setShowConfirmModal(false);
   };
 
@@ -545,20 +619,20 @@ export default function KdsScreen() {
   if (comandasDeEstacion.length > 0) {
     atajosKds['1'] = {
       descripcion: 'Marcar lista la comanda 1…9',
-      accion: () => marcarEstacionLista(comandasDeEstacion[0]?.id),
+      accion: () => accionDeTarjeta(comandasDeEstacion[0]),
     };
     for (let n = 2; n <= Math.min(9, comandasDeEstacion.length); n++) {
       atajosKds[String(n)] = {
         // Sin descripción: se documenta una sola línea (la del '1') en vez de
         // nueve entradas que dicen lo mismo.
-        accion: () => marcarEstacionLista(comandasDeEstacion[n - 1]?.id),
+        accion: () => accionDeTarjeta(comandasDeEstacion[n - 1]),
       };
     }
   }
 
   useAtajos('kds', atajosKds, {
     titulo: 'Monitor de cocina',
-    activo: !showConfirmModal,
+    activo: !showConfirmModal && !pregunta && !pinAbierto,
   });
 
   const EstacionIcon = iconoEstacion(estacionActiva);
@@ -589,7 +663,7 @@ export default function KdsScreen() {
           <BellRing className="w-6 h-6 text-ops-accent shrink-0" />
           <div>
             <p className="text-xs uppercase tracking-wider text-ops-ink-2">
-              Comanda nueva
+              {popAviso.titulo || 'Comanda nueva'}
             </p>
             <p className="text-lg font-bold text-ops-ink">{popAviso.texto}</p>
           </div>
@@ -738,7 +812,7 @@ export default function KdsScreen() {
           <div className="min-w-0">
             <p className="font-black text-sm text-ops-ink uppercase tracking-widest">
               {permisoAqui.motivo === 'otra_estacion'
-                ? `Estás viendo ${estacionActiva}, que no es tu estación`
+                ? `Es de ${estacionActiva}: sólo mirar`
                 : 'Estás mirando, no marcando'}
             </p>
             <p className="text-xs font-bold text-ops-muted mt-1">
@@ -758,20 +832,6 @@ export default function KdsScreen() {
           >
             Desbloquear con PIN
           </OpsButton>
-        </div>
-      )}
-
-      {/* El ajuste que no puede cumplir lo que promete: el rol tiene la
-          restricción por estación activada y el empleado no tiene ninguna
-          asignada, así que no hay con qué comparar y no está restringiendo
-          nada. Se dice en vez de dejar creer que sí. */}
-      {permisoAqui.motivo === 'sin_estacion' && (
-        <div className="relative z-10 mb-4 p-3 rounded-ui border border-ops-border bg-ops-panel-2">
-          <p className="text-xs font-bold text-ops-muted">
-            Este rol está configurado para marcar sólo su estación, pero al
-            empleado no se le ha asignado ninguna, así que ahora mismo puede
-            marcar todas. Asígnasela en Empleados.
-          </p>
         </div>
       )}
 
@@ -820,6 +880,10 @@ export default function KdsScreen() {
                       const listo = itemEstaListo(item);
                       const itemId = item.id ?? item.nombre;
                       const nota = itemNota(item);
+                      const canceladas = orden._conAviso
+                        ? unidadesCanceladas(item)
+                        : 0;
+                      const fuera = Number(item.cantidad ?? 1) <= 0;
                       return (
                         <div
                           key={itemId || idx}
@@ -829,7 +893,7 @@ export default function KdsScreen() {
                              su aspecto de siempre que no responde se lee como
                              una app rota. */
                           className={`flex gap-3 p-4 rounded-ui transition-all border-2 ${
-                            permisoAqui.puede
+                            permisoAqui.puede && !fuera
                               ? 'cursor-pointer'
                               : 'cursor-not-allowed opacity-60'
                           } ${
@@ -839,7 +903,9 @@ export default function KdsScreen() {
                           }`}
                         >
                           <div className="mt-0.5">
-                            {listo ? (
+                            {fuera ? (
+                              <Ban className="w-6 h-6 text-ops-danger" />
+                            ) : listo ? (
                               <CheckSquare className="w-6 h-6 text-ops-ok" />
                             ) : (
                               <Square className="w-6 h-6 text-ops-muted" />
@@ -847,13 +913,28 @@ export default function KdsScreen() {
                           </div>
                           <div>
                             <p
-                              className={`font-black text-lg leading-tight ${listo ? 'text-ops-ok line-through' : 'text-ops-ink'}`}
+                              className={`font-black text-lg leading-tight ${
+                                fuera
+                                  ? 'text-ops-danger line-through'
+                                  : listo
+                                    ? 'text-ops-ok line-through'
+                                    : 'text-ops-ink'
+                              }`}
                             >
-                              <span className="text-ops-accent mr-2 text-xl">
-                                {item.cantidad}x
+                              <span
+                                className={`mr-2 text-xl ${fuera ? '' : 'text-ops-accent'}`}
+                              >
+                                {fuera ? canceladas : item.cantidad}x
                               </span>
                               {item.nombre}
                             </p>
+                            {canceladas > 0 && (
+                              <p className="text-sm font-black text-ops-danger mt-1">
+                                {fuera
+                                  ? 'Cancelado: ya no lo prepares'
+                                  : `Se ${canceladas === 1 ? 'canceló' : 'cancelaron'} ${canceladas}: ya no ${canceladas === 1 ? 'va' : 'van'}`}
+                              </p>
+                            )}
                             {Array.isArray(item.componentes) &&
                               item.componentes.filter(
                                 (comp) => comp?.recetaId != null,
@@ -895,20 +976,30 @@ export default function KdsScreen() {
                     })}
                   </div>
 
-                  <div className="p-4 bg-ops-panel-2 border-t-2 border-ops-border">
-                    <button
-                      onClick={() => marcarEstacionLista(orden.id)}
-                      className={`w-full py-4 rounded-ui font-black text-sm tracking-widest uppercase transition-all active:scale-95 shadow-md flex items-center justify-center gap-2 ${
-                        permisoAqui.puede
-                          ? 'bg-ops-ok dark:hover:bg-[#00c98c] text-ops-ok-fg shadow-ops-ok/30 dark:shadow-[0_0_20px_rgba(0,229,160,0.3)]'
-                          : 'bg-ops-panel-2 text-ops-muted border-2 border-ops-border cursor-not-allowed'
-                      }`}
-                    >
-                      <CheckCheck className="w-5 h-5" />{' '}
-                      {permisoAqui.puede
-                        ? `Marcar ${estacionActiva} lista`
-                        : 'Desbloquear para marcar'}
-                    </button>
+                  <div className="p-4 bg-ops-panel-2 border-t-2 border-ops-border space-y-2">
+                    {orden._conAviso && (
+                      <button
+                        onClick={() => verCancelacion(orden)}
+                        className="w-full py-4 rounded-ui font-black text-sm border-2 border-ops-danger text-ops-danger bg-ops-danger/10 active:scale-95 transition-all"
+                      >
+                        Visto, ya no va
+                      </button>
+                    )}
+                    {orden._conTrabajo && (
+                      <button
+                        onClick={() => marcarEstacionLista(orden.id)}
+                        className={`w-full py-4 rounded-ui font-black text-sm tracking-widest uppercase transition-all active:scale-95 shadow-md flex items-center justify-center gap-2 ${
+                          permisoAqui.puede
+                            ? 'bg-ops-ok dark:hover:bg-[#00c98c] text-ops-ok-fg shadow-ops-ok/30 dark:shadow-[0_0_20px_rgba(0,229,160,0.3)]'
+                            : 'bg-ops-panel-2 text-ops-muted border-2 border-ops-border cursor-not-allowed'
+                        }`}
+                      >
+                        <CheckCheck className="w-5 h-5" />{' '}
+                        {permisoAqui.puede
+                          ? `Marcar ${estacionActiva} lista`
+                          : 'Desbloquear para marcar'}
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -916,6 +1007,97 @@ export default function KdsScreen() {
           </div>
         )}
       </div>
+
+      {/* LO TERMINADO Y SIN ENTREGAR (0.3.21). Al pie y a la vista: hasta la
+          0.3.20 un «listo» de más no tenía vuelta, porque la comanda
+          desaparecía de la pantalla. */}
+      {listasDeEstacion.length > 0 && (
+        <section
+          aria-label={`Listas en ${estacionActiva}`}
+          className="sticky bottom-0 z-20 mt-6 -mx-4 sm:-mx-6 md:-mx-8 -mb-4 sm:-mb-6 md:-mb-8 px-4 sm:px-6 md:px-8 py-3 bg-ops-panel border-t-2 border-ops-ok"
+        >
+          <h2 className="text-sm font-black text-ops-ok mb-2">
+            Listas ({listasDeEstacion.length})
+          </h2>
+          <ul className="flex gap-3 overflow-x-auto custom-scrollbar pb-1">
+            {listasDeEstacion.map((c) => (
+              <li
+                key={c.id}
+                className="shrink-0 w-72 max-w-[85vw] p-3 rounded-ui border-2 border-ops-border bg-ops-panel-2"
+              >
+                <p className="font-black text-ops-ink truncate">
+                  {nombreDeMesa(c)}
+                  {c.folio ? (
+                    <span className="text-xs font-bold text-ops-muted">
+                      {' '}
+                      · {c.folio}
+                    </span>
+                  ) : null}
+                </p>
+                <p className="text-xs font-bold text-ops-muted truncate">
+                  {c._itemsEstacion
+                    .map((it) => `${it.cantidad}x ${it.nombre}`)
+                    .join(', ')}
+                </p>
+                <div className="flex items-center gap-2 mt-2">
+                  {c.mesa_id == null ? (
+                    <OpsButton
+                      variante="cobro"
+                      className="flex-1"
+                      onClick={() => entregarMostrador(c.id)}
+                    >
+                      Entregar
+                    </OpsButton>
+                  ) : (
+                    <p className="flex-1 text-xs font-bold text-ops-ink">
+                      La entrega el mesero
+                    </p>
+                  )}
+                  <OpsButton onClick={() => regresarAPendiente(c.id)}>
+                    Regresar
+                  </OpsButton>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {pregunta && (
+        <OpsModal
+          titulo="¿Ya está lista?"
+          icono={Clock}
+          ancho="max-w-sm"
+          onClose={() => responderPregunta(false)}
+          pie={
+            <>
+              {/* El foco arranca aquí: un Enter de más no confirma nada. */}
+              <OpsButton
+                autoFocus
+                className="flex-1"
+                onClick={() => responderPregunta(false)}
+              >
+                Todavía no
+              </OpsButton>
+              <OpsButton
+                variante="cobro"
+                className="flex-1"
+                onClick={() => responderPregunta(true)}
+              >
+                Sí, ya está
+              </OpsButton>
+            </>
+          }
+        >
+          <p className="text-base font-bold text-ops-ink">
+            La comanda de {nombreDeMesa(pregunta.comanda)} llegó hace{' '}
+            {pregunta.minutos === 0
+              ? 'menos de 1 min'
+              : `${pregunta.minutos} min`}
+            .
+          </p>
+        </OpsModal>
+      )}
 
       {/* MODAL DE PURGA (0.3.7): qué, por qué y con el PIN de quién. */}
       {showConfirmModal && (
@@ -939,6 +1121,7 @@ export default function KdsScreen() {
                 disabled={
                   purga.ids.length === 0 ||
                   !purga.motivo.trim() ||
+                  !purga.destino ||
                   purga.pin.length < 4
                 }
               >
@@ -986,17 +1169,11 @@ export default function KdsScreen() {
                   />
                   <span className="min-w-0 text-sm">
                     <span className="font-black text-ops-ink">
-                      {/* La misma regla que el título del carrito del POS:
-                          «Mesa» sólo si el nombre no la trae ya. */}
-                      {!c.mesa
-                        ? 'Mostrador'
-                        : /^mesa\b/i.test(c.mesa)
-                          ? c.mesa
-                          : `Mesa ${c.mesa}`}
+                      {nombreDeMesa(c)}
                       {c.folio ? ` · ${c.folio}` : ''}
                     </span>
                     <span className="block text-xs font-bold text-ops-muted break-words">
-                      {(c.items || [])
+                      {itemsVivos(c)
                         .map((it) => `${it.cantidad}x ${it.nombre}`)
                         .join(', ')}
                     </span>
@@ -1023,6 +1200,13 @@ export default function KdsScreen() {
               className="mt-1.5 w-full px-3 py-2 rounded-ui border-2 border-ops-field bg-ops-bg text-ops-ink text-sm font-bold normal-case tracking-normal resize-none outline-none focus:border-ops-danger"
             />
           </label>
+          <p className="text-sm font-bold text-ops-muted mt-3 mb-1.5">
+            ¿A dónde va?
+          </p>
+          <BotonesDestino
+            valor={purga.destino}
+            onChange={(destino) => setPurga((p) => ({ ...p, destino }))}
+          />
           <label className="block text-[10px] font-black uppercase tracking-widest text-ops-muted mt-3">
             PIN del encargado de área
             <input

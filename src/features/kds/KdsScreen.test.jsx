@@ -16,7 +16,7 @@
 // escribir la mesa, y eso sólo lo ve una prueba que pulse el botón. La
 // aritmética de la cuenta está en `lib/Entregas.test.js`.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -170,6 +170,7 @@ const purgarLaOnce = async ({
   const usuario = await abrirPurga();
   await usuario.click(within(fila('Mesa 11')).getByRole('checkbox'));
   await usuario.type(screen.getByPlaceholderText(/La mesa se fue/), motivo);
+  await usuario.click(screen.getByRole('button', { name: 'Se tira' }));
   await usuario.type(screen.getByPlaceholderText('••••'), pin);
   await usuario.click(screen.getByRole('button', { name: /Purgar \(1\)/ }));
   return usuario;
@@ -295,6 +296,162 @@ describe('KdsScreen · la purga', () => {
 // «Activar avisos» baja a una franja propia. jsdom no hace layout: se prueba la
 // estructura. Sin `matchMedia`, `useAcoplado` dice «acoplado»; aquí se simula.
 // ─────────────────────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// ESTACIONES, SEGURO, «LISTAS» Y CANCELADO (0.3.21). Contra la 0.3.20 fallan
+// todas: el puesto no limitaba, «listo» no preguntaba y lo cancelado
+// desaparecía.
+// ─────────────────────────────────────────────────────────────────────────────
+describe('KdsScreen · cada estación lo suyo', () => {
+  const hace = (seg) => new Date(Date.now() - seg * 1000).toISOString();
+  const deCocina = (extra = {}) => ({
+    id: 'k1',
+    mesa: '4',
+    mesa_id: '4',
+    folio: 'A-9',
+    estado: 'preparando',
+    fecha_hora: hace(30),
+    recibido_en: hace(30),
+    items: [
+      { id: 'taco', nombre: 'Tacos', cantidad: 2, destino: 'Cocina' },
+      { id: 'sopa', nombre: 'Sopa', cantidad: 1, destino: 'Cocina' },
+    ],
+    ...extra,
+  });
+  const montar = (rol, rondas) => {
+    h.empleadoActivo = { nombre: 'Quien Cocina', rol };
+    h.app.comandas_activas = rondas;
+    h.app.configuracion = {
+      zonas_produccion: ['Barra', 'Cocina'],
+      confirmar_listo_min: { Cocina: 3 },
+    };
+    const vista = render(
+      <MemoryRouter>
+        <KdsScreen />
+      </MemoryRouter>,
+    );
+    return {
+      usuario: userEvent.setup(),
+      repintar: () =>
+        vista.rerender(
+          <MemoryRouter>
+            <KdsScreen />
+          </MemoryRouter>,
+        ),
+    };
+  };
+  const guardada = () =>
+    h.encolado.filter((e) => e.tabla === 'comandas').at(-1)?.fila;
+  const activa = () => screen.getByRole('tab', { selected: true }).textContent;
+
+  it('abre en la estación del puesto; la otra se ve y no se marca', async () => {
+    const { usuario } = montar('Barista', [deCocina()]);
+    expect(activa()).toContain('Barra');
+    await usuario.click(screen.getByRole('tab', { name: /Cocina/ }));
+    expect(screen.getByText('Es de Cocina: sólo mirar')).toBeTruthy();
+    await usuario.click(screen.getByText('Tacos'));
+    expect(h.encolado).toEqual([]);
+    expect(screen.getByText('Habilitar el marcado')).toBeTruthy();
+  });
+
+  it('el Chef abre en Cocina, y quien no tiene estación sólo mira', () => {
+    montar('Chef', [deCocina()]);
+    expect(activa()).toContain('Cocina');
+    cleanup();
+    montar('Gerente', [deCocina()]);
+    expect(screen.getByText('Estás mirando, no marcando')).toBeTruthy();
+  });
+
+  it('«listo» a los 30 s pregunta, con el foco en «Todavía no»', async () => {
+    const { usuario } = montar('Chef', [deCocina()]);
+    await usuario.click(
+      screen.getByRole('button', { name: /Marcar Cocina lista/ }),
+    );
+    expect(h.encolado).toEqual([]);
+    expect(screen.getByText(/llegó hace menos de 1 min/)).toBeTruthy();
+    // Un Enter de más no confirma.
+    await usuario.keyboard('{Enter}');
+    expect(h.encolado).toEqual([]);
+    expect(screen.queryByText('¿Ya está lista?')).toBeNull();
+  });
+
+  it('la tecla 1 y el dedo pasan por la misma pregunta, una vez por comanda', async () => {
+    const { usuario, repintar } = montar('Chef', [deCocina()]);
+    await usuario.keyboard('1');
+    expect(h.encolado).toEqual([]);
+    await usuario.click(screen.getByRole('button', { name: 'Todavía no' }));
+    await usuario.click(screen.getByText('Tacos'));
+    await usuario.click(screen.getByRole('button', { name: 'Sí, ya está' }));
+    expect(guardada().items[0].estado).toBe('listo');
+    repintar();
+    await usuario.click(screen.getByText('Sopa'));
+    expect(screen.queryByText('¿Ya está lista?')).toBeNull();
+    expect(guardada().items[1].estado).toBe('listo');
+  });
+
+  it('pasados los minutos no pregunta', async () => {
+    const { usuario } = montar('Chef', [
+      deCocina({ fecha_hora: hace(200), recibido_en: hace(200) }),
+    ]);
+    await usuario.click(
+      screen.getByRole('button', { name: /Marcar Cocina lista/ }),
+    );
+    expect(guardada().items.every((i) => i.estado === 'listo')).toBe(true);
+  });
+
+  const lista = (extra) => {
+    const r = deCocina(extra);
+    return { ...r, items: r.items.map((i) => ({ ...i, estado: 'listo' })) };
+  };
+
+  it('lo terminado se queda en «Listas» y se puede regresar', async () => {
+    const { usuario } = montar('Chef', [lista()]);
+    const franja = screen.getByRole('region', { name: 'Listas en Cocina' });
+    expect(franja.textContent).toContain('La entrega el mesero');
+    expect(
+      within(franja).queryByRole('button', { name: 'Entregar' }),
+    ).toBeNull();
+    await usuario.click(
+      within(franja).getByRole('button', { name: 'Regresar' }),
+    );
+    expect(guardada().items.map((i) => i.estado)).toEqual([
+      'pendiente',
+      'pendiente',
+    ]);
+  });
+
+  it('la de Mostrador se entrega ahí, con hora y con quién', async () => {
+    const { usuario } = montar('Chef', [
+      lista({ mesa: 'Mostrador', mesa_id: null }),
+    ]);
+    await usuario.click(screen.getByRole('button', { name: 'Entregar' }));
+    expect(guardada()).toMatchObject({
+      estado: 'entregada',
+      entregada_en: expect.any(String),
+    });
+    expect(h.auditado[0]).toMatchObject({
+      accion: 'MOSTRADOR_ENTREGADO',
+      usuario: 'Quien Cocina',
+    });
+  });
+
+  it('lo cancelado se queda tachado hasta tocar «Visto»', async () => {
+    const r = deCocina({ estado: 'cancelada', cancelacion_por_ver: true });
+    r.items = [
+      { ...r.items[0], cantidad: 0, canceladas: [{ unidades: 2, hora: 'x' }] },
+    ];
+    const { usuario, repintar } = montar('Chef', [r]);
+    expect(screen.getByText('Cancelado: ya no lo prepares')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Marcar Cocina/ })).toBeNull();
+    await usuario.click(screen.getByRole('button', { name: /^Visto/ }));
+    expect(guardada()).toMatchObject({
+      estado: 'cancelada',
+      cancelacion_por_ver: false,
+    });
+    repintar();
+    expect(screen.queryByText('Tacos')).toBeNull();
+  });
+});
+
 describe('KdsScreen · la cabecera en el teléfono', () => {
   const simularAncho = (esAncho) => {
     window.matchMedia = () => ({

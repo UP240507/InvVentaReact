@@ -14,8 +14,18 @@
  * pantalla los enseña: si no se oye, se ve por qué.
  */
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { comandasNuevas, textoDeAviso, canalDeAviso } from '../lib/AvisoKds';
-import { desbloquear, estaListo, sonar } from '../lib/Campana';
+import {
+  cancelacionesNuevas,
+  comandasNuevas,
+  textoDeAviso,
+  canalDeAviso,
+} from '../lib/AvisoKds';
+import {
+  desbloquear,
+  estaListo,
+  sonar,
+  sonarCancelacion,
+} from '../lib/Campana';
 import {
   estaDesatendida,
   permisoDeAvisos,
@@ -23,11 +33,13 @@ import {
   notificar,
 } from '../lib/Notificador';
 import { horaBaseMs } from '../lib/Reloj';
+import { nombreDeMesa, textoDeCanceladas } from '../lib/Rondas';
 
-export function useAvisoKds({ comandas, estacion, activo = true }) {
+export function useAvisoKds({ comandas, canceladas, estacion, activo = true }) {
   // `null` = todavía no se ha sembrado. Va en ref y no en estado porque
   // cambiarla NO debe repintar: sólo es memoria.
   const vistas = useRef(null);
+  const canceladasVistas = useRef(null);
 
   const [sonidoListo, setSonidoListo] = useState(() => estaListo());
   const [permiso, setPermiso] = useState('default');
@@ -49,13 +61,17 @@ export function useAvisoKds({ comandas, estacion, activo = true }) {
   // volver a encenderse siembre de nuevo y no descargue de golpe todo lo que
   // llegó mientras tanto.
   useEffect(() => {
-    if (!activo) vistas.current = null;
+    if (!activo) {
+      vistas.current = null;
+      canceladasVistas.current = null;
+    }
   }, [activo]);
 
   // La estación es otra pantalla: cambiar de pestaña Cocina→Barra trae una
   // lista entera distinta, y sin resembrar sonaría una vez por comanda.
   useEffect(() => {
     vistas.current = null;
+    canceladasVistas.current = null;
   }, [estacion]);
 
   const activarAvisos = useCallback(async () => {
@@ -69,6 +85,24 @@ export function useAvisoKds({ comandas, estacion, activo = true }) {
     return ok;
   }, []);
 
+  const avisar = useCallback(
+    (titulo, texto, etiqueta) => {
+      const salioPorElSistema =
+        canalDeAviso({ oculto: estaDesatendida(), permiso }) === 'sistema' &&
+        notificar({
+          titulo,
+          cuerpo: texto,
+          etiqueta: `${etiqueta}-${estacion}`,
+        });
+      // El cartel se pone SIEMPRE, también cuando salió el toast. Mientras están
+      // fuera nadie lo ve, y su temporizador no corre hasta que la ventana
+      // recupera el foco: quien vuelve de la barra encuentra el aviso todavía
+      // puesto en vez de una pantalla que no dice qué sonó.
+      setPop({ titulo, texto, id: horaBaseMs(), yaAvisado: salioPorElSistema });
+    },
+    [estacion, permiso],
+  );
+
   useEffect(() => {
     if (!activo) return;
 
@@ -79,26 +113,30 @@ export function useAvisoKds({ comandas, estacion, activo = true }) {
     vistas.current = memoria;
     if (nuevas.length === 0) return;
 
-    const texto = textoDeAviso(nuevas, estacion);
     // Más largo cuando cae más de una: se distingue sin mirar.
     sonar(nuevas.length);
+    avisar('Comanda nueva', textoDeAviso(nuevas, estacion), 'kds');
+  }, [comandas, estacion, activo, avisar]);
 
-    const oculto = estaDesatendida();
-
-    const salioPorElSistema =
-      canalDeAviso({ oculto, permiso }) === 'sistema' &&
-      notificar({
-        titulo: 'Comanda nueva',
-        cuerpo: texto,
-        etiqueta: `kds-${estacion}`,
-      });
-
-    // El cartel se pone SIEMPRE, también cuando salió el toast. Mientras están
-    // fuera nadie lo ve, y su temporizador no corre hasta que la ventana
-    // recupera el foco: quien vuelve de la barra encuentra el aviso todavía
-    // puesto en vez de una pantalla que no dice qué sonó.
-    setPop({ texto, id: horaBaseMs(), yaAvisado: salioPorElSistema });
-  }, [comandas, estacion, activo, permiso]);
+  // Lo cancelado suena distinto y manda sobre lo nuevo: es trabajo que se está
+  // tirando en este momento (0.3.21).
+  useEffect(() => {
+    if (!activo) return;
+    const { nuevas, vistas: memoria } = cancelacionesNuevas(
+      canceladasVistas.current,
+      canceladas,
+    );
+    canceladasVistas.current = memoria;
+    if (nuevas.length === 0) return;
+    sonarCancelacion();
+    avisar(
+      'Cancelado: ya no va',
+      nuevas
+        .map((c) => `${nombreDeMesa(c)} · ${textoDeCanceladas(c)}`)
+        .join('; '),
+      'kds-cancelado',
+    );
+  }, [canceladas, activo, avisar]);
 
   // El cartel se va solo: nadie en una cocina va a cerrarlo con las manos
   // ocupadas. Pero la cuenta atrás sólo corre con la ventana atendida — si no,
