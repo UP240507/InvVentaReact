@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useAppStore } from '../../store/useAppStore';
 import { PageShell, PageHeader, Button } from '../../components/ui';
 import { ESTACION_POR_OMISION } from '../../lib/Estaciones';
+import { esPaquete } from '../../lib/Inventario';
 import {
   Printer,
   ReceiptText,
@@ -74,14 +75,20 @@ export default function ZonasImpresionScreen() {
     return [...new Set([...deRecetas, ...deConfig])].filter(Boolean).sort();
   }, [recetas, configuracion]);
 
-  const platillosPorCategoria = useMemo(() => {
+  const { platillosPorCategoria, soloPaquetes } = useMemo(() => {
     const cuenta = new Map();
+    const conPlatillo = new Set();
     for (const r of recetas || []) {
       if (r.activo === false) continue;
       const c = r.categoria || 'Sin Categoría';
       cuenta.set(c, (cuenta.get(c) || 0) + 1);
+      if (!esPaquete(r)) conPlatillo.add(c);
     }
-    return cuenta;
+    // Un paquete no va a una estación: `construirItemsComanda` manda cada
+    // platillo suyo a la de su propia categoría. Pedir estación para una
+    // categoría que sólo trae paquetes sería preguntar algo que nadie lee.
+    const solo = new Set([...cuenta.keys()].filter((c) => !conPlatillo.has(c)));
+    return { platillosPorCategoria: cuenta, soloPaquetes: solo };
   }, [recetas]);
 
   useEffect(() => {
@@ -128,7 +135,7 @@ export default function ZonasImpresionScreen() {
   // Hasta la 0.3.20 una categoría sin repartir se enseñaba como si fuera a la
   // primera estación, y en realidad caía en Cocina sin decirlo.
   const sinEstacion = categoriasMenu.filter(
-    (c) => !zonas.includes(enrutamiento[c]),
+    (c) => !soloPaquetes.has(c) && !zonas.includes(enrutamiento[c]),
   );
   // Con las estaciones en el puesto, una donde no trabaja nadie sólo se mira.
   const sinPuesto = zonas.filter(
@@ -494,27 +501,36 @@ export default function ZonasImpresionScreen() {
                             {falta && ', sin repartir'}
                           </span>
                         </th>
-                        {zonas.map((z) => {
-                          const aqui = enrutamiento[cat] === z;
-                          return (
-                            <td
-                              key={z}
-                              className={`p-0 text-center ${aqui ? 'bg-adm-info/10' : 'group-hover:bg-adm-bg'}`}
-                            >
-                              {/* Toda la celda se toca, no sólo el círculo. */}
-                              <label className="flex items-center justify-center min-h-12 cursor-pointer">
-                                <input
-                                  type="radio"
-                                  name={`estacion-${cat}`}
-                                  aria-label={`${cat} a ${z}`}
-                                  checked={aqui}
-                                  onChange={() => asignarCategoria(cat, z)}
-                                  className="w-5 h-5 accent-adm-info cursor-pointer"
-                                />
-                              </label>
-                            </td>
-                          );
-                        })}
+                        {soloPaquetes.has(cat) ? (
+                          <td
+                            colSpan={zonas.length}
+                            className="px-3 py-1.5 text-center text-xs font-bold text-adm-muted"
+                          >
+                            Cada platillo del paquete sale en su estación
+                          </td>
+                        ) : (
+                          zonas.map((z) => {
+                            const aqui = enrutamiento[cat] === z;
+                            return (
+                              <td
+                                key={z}
+                                className={`p-0 text-center ${aqui ? 'bg-adm-info/10' : 'group-hover:bg-adm-bg'}`}
+                              >
+                                {/* Toda la celda se toca, no sólo el círculo. */}
+                                <label className="flex items-center justify-center min-h-12 cursor-pointer">
+                                  <input
+                                    type="radio"
+                                    name={`estacion-${cat}`}
+                                    aria-label={`${cat} a ${z}`}
+                                    checked={aqui}
+                                    onChange={() => asignarCategoria(cat, z)}
+                                    className="w-5 h-5 accent-adm-info cursor-pointer"
+                                  />
+                                </label>
+                              </td>
+                            );
+                          })
+                        )}
                       </tr>
                     );
                   })}

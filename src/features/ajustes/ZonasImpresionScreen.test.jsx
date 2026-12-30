@@ -139,4 +139,29 @@ describe('minutos y categorías sin repartir (0.3.21)', () => {
     });
     Object.assign(app, antes);
   });
+
+  it('una categoría de puros paquetes no pide estación ni cuenta como falta', () => {
+    const antes = { ...app };
+    Object.assign(app, {
+      configuracion: {
+        zonas_produccion: ['Cocina', 'Barra'],
+        enrutamiento: { Jugos: 'Barra', Fuertes: 'Cocina' },
+      },
+      recetas: [
+        { id: 1, categoria: 'Jugos' },
+        { id: 2, categoria: 'Fuertes' },
+        {
+          id: 3,
+          categoria: 'Paquetes',
+          componentes: [{ recetaId: 1 }, { recetaId: 2 }],
+        },
+      ],
+    });
+    const v = render(<ZonasImpresionScreen />);
+    expect(v.queryByRole('status')).toBeNull();
+    expect(v.queryByLabelText('Paquetes a Cocina')).toBeNull();
+    expect(v.getByText(/Cada platillo del paquete/)).toBeTruthy();
+    expect(v.getByLabelText('Jugos a Barra').checked).toBe(true);
+    Object.assign(app, antes);
+  });
 });
