@@ -118,6 +118,17 @@ export function sonarCancelacion() {
   });
 }
 
+// ── LA RONDA ESTÁ LISTA (0.3.21) ────────────────────────────────────────────
+// Agudo y corto, dos toques: ni la campana de la cocina, que sube en tres, ni
+// el recado, que baja en dos.
+export function sonarRondaLista() {
+  return tocar([1568, 2093, 1568, 2093], {
+    veces: 1,
+    duracion: 0.11,
+    tipo: 'sine',
+  });
+}
+
 function tocar(notas, { veces, duracion, tipo }) {
   const c = ctx;
   if (!c || c.state !== 'running') return false;

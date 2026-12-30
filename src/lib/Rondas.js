@@ -8,6 +8,7 @@
  *
  * Puro: sin React, sin almacenes, sin red.
  */
+import { estacionesDeRonda } from './Estaciones';
 import { horaBase, horaBaseMs } from './Reloj';
 
 /** El minuto en que se regresa sin PIN (Chris, 23-oct). */
@@ -336,3 +337,31 @@ export const nombreDeMesa = (comanda) =>
     : /^(mesa|mostrador)\b/i.test(comanda.mesa)
       ? comanda.mesa
       : `Mesa ${comanda.mesa}`;
+
+// ── EL AVISO A QUIEN LA MANDÓ (G7) ──────────────────────────────────────────
+
+/**
+ * Las rondas de mesa ya listas que mandó esta persona. Se compara por clave y
+ * no por nombre: dos personas pueden llamarse igual. Las de Mostrador no
+ * entran: las entrega la estación.
+ */
+export const listasDe = (comandas, clave) =>
+  !clave
+    ? []
+    : (comandas || []).filter(
+        (c) =>
+          c.mandada_por === clave &&
+          c.mesa_id != null &&
+          !rondaTerminada(c) &&
+          rondaLista(c),
+      );
+
+/** «Mesa 4 · Barra: listo», o las que sean en una sola línea. */
+export const avisoDeListas = (rondas) => {
+  const donde = rondas.map(
+    (c) => `${nombreDeMesa(c)} · ${estacionesDeRonda(c).join(' y ')}`,
+  );
+  return donde.length === 1
+    ? `${donde[0]}: listo`
+    : `${donde.length} listas: ${donde.join(', ')}`;
+};

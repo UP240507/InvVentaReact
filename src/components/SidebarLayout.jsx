@@ -43,6 +43,7 @@ import FranjaConexion from './FranjaConexion';
 import StatusBar from './StatusBar';
 import Topbar from './Topbar';
 import PilaAvisos from './PilaAvisos';
+import AvisosDeRonda from '../features/operacion/AvisosDeRonda';
 import { BandejaRecados } from '../features/operacion/Recados';
 import CommandPalette from './CommandPalette';
 import AyudaAtajos from './AyudaAtajos';
@@ -500,6 +501,7 @@ export default function SidebarLayout() {
         {/* Arriba de todo y sin flotar (0.3.18, H68): no tapa ningún botón, y su
             `z` la deja a la vista con la comanda abierta (z-40). */}
         <FranjaConexion />
+        <AvisosDeRonda />
         {!isFullScreenRoute && <Topbar />}
         <FranjaCierre />
         {/* También en La Caja, que es pantalla completa: ahí está quien cobró. */}

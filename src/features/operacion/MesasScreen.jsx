@@ -61,6 +61,7 @@ import {
   Clock,
   Search,
 } from 'lucide-react';
+import { rondaLista } from '../../lib/Rondas';
 import { horaBase, horaBaseMs } from '../../lib/Reloj';
 import { mesaDeAyer } from '../../lib/CierreAutomatico';
 
@@ -69,15 +70,8 @@ const nuevoId = () => nuevoUuid();
 
 // ¿La mesa tiene una comanda TOTALMENTE lista esperando ser entregada?
 // (todos los items listos en KDS, y la comanda aún no entregada/cerrada).
-const itemListo = (it) => it?.estado === 'listo' || it?.completado === true;
 const mesaConRondaLista = (comandasActivas, mesaId) =>
-  (comandasActivas || []).some(
-    (c) =>
-      String(c.mesa_id) === String(mesaId) &&
-      !['entregada', 'completada', 'cancelada'].includes(c.estado) &&
-      (c.items || []).length > 0 &&
-      (c.items || []).every(itemListo),
-  );
+  rondasVivasDeMesa(comandasActivas, mesaId).some(rondaLista);
 
 // Quién hace el movimiento, para Auditoría: el empleado que entró con su PIN
 // y, si no hay, el usuario de la sesión. Se lee al momento de actuar, no al
