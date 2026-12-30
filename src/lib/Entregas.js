@@ -250,23 +250,7 @@ export const TEXTO_BLOQUEO_TRASPASO = {
  */
 export function quitarRondaDeCuenta(lineas = [], comanda) {
   const lista = Array.isArray(lineas) ? lineas : [];
-  const resta = new Map(); // línea → unidades que salen
-  for (const [idOrigen, unidades] of unidadesDeRonda(comanda)) {
-    let resto = unidades;
-    for (const l of familiaDeLinea(lista, idOrigen)) {
-      if (resto <= 0) break;
-      const ya = resta.get(l) ?? 0;
-      const sinEntregar = Math.max(
-        0,
-        num(l.cantidad_enviada) - entregadas(l) - ya,
-      );
-      const toma = Math.min(sinEntregar, resto);
-      if (toma > 0) {
-        resta.set(l, ya + toma);
-        resto -= toma;
-      }
-    }
-  }
+  const resta = loQueSale(lista, comanda);
   if (resta.size === 0) return { lineas: lista, quitadas: [] };
   const quitadas = [];
   const nuevas = [];
@@ -286,6 +270,44 @@ export function quitarRondaDeCuenta(lineas = [], comanda) {
     });
   }
   return { lineas: nuevas, quitadas };
+}
+
+/**
+ * El carrito en pantalla cuando la ronda se regresa a la comanda (0.3.21): la
+ * línea conserva sus unidades, sus notas y sus extras, y esas unidades vuelven
+ * a estar sin mandar.
+ */
+export function regresarAlCarrito(lineas = [], comanda) {
+  const lista = Array.isArray(lineas) ? lineas : [];
+  const resta = loQueSale(lista, comanda);
+  if (resta.size === 0) return lista;
+  return lista.map((l) =>
+    resta.has(l)
+      ? { ...l, cantidad_enviada: num(l.cantidad_enviada) - resta.get(l) }
+      : l,
+  );
+}
+
+/** Cuántas unidades enviadas y sin entregar pone cada línea. */
+function loQueSale(lista, comanda) {
+  const resta = new Map(); // línea → unidades que salen
+  for (const [idOrigen, unidades] of unidadesDeRonda(comanda)) {
+    let resto = unidades;
+    for (const l of familiaDeLinea(lista, idOrigen)) {
+      if (resto <= 0) break;
+      const ya = resta.get(l) ?? 0;
+      const sinEntregar = Math.max(
+        0,
+        num(l.cantidad_enviada) - entregadas(l) - ya,
+      );
+      const toma = Math.min(sinEntregar, resto);
+      if (toma > 0) {
+        resta.set(l, ya + toma);
+        resto -= toma;
+      }
+    }
+  }
+  return resta;
 }
 
 /**

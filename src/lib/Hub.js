@@ -470,6 +470,15 @@ export async function enviarComanda(comanda, configuracion, opciones = {}) {
   return imprimirVarios(docs, opciones);
 }
 
+/** Manda a imprimir lo que se canceló de una ronda que ya salió en papel. */
+export async function enviarCancelacion(comanda, hora, configuracion) {
+  const { construirCancelacion } = await import('./Comanda');
+  const docs = construirCancelacion(comanda, hora, { configuracion });
+  if (docs.length === 0)
+    return { ok: true, total: 0, enviados: 0, resultados: [] };
+  return imprimirVarios(docs, {});
+}
+
 /** Manda a imprimir el ticket de cobro. */
 export async function enviarTicket(venta, configuracion, opciones = {}) {
   const { construirTicket } = await import('./Comanda');
@@ -608,7 +617,10 @@ export async function revocarTodos() {
 export async function pausarImpresion(pausada) {
   if (!enTauri()) return { ok: false, error: 'la pausa se pone desde la caja' };
   try {
-    return { ok: true, pausada: await invocar('hub_pausar', { pausada: !!pausada }) };
+    return {
+      ok: true,
+      pausada: await invocar('hub_pausar', { pausada: !!pausada }),
+    };
   } catch (e) {
     return { ok: false, error: String(e) };
   }
@@ -730,7 +742,11 @@ export async function abrirCajon({ origen = null } = {}) {
  * @returns {Promise<{ok:boolean, status?:number, persona?:object|null,
  *   frenado?:boolean, segundos?:number, error?:string}>}
  */
-export async function verificarPinEnHub({ pin, elevado = false, origen = null } = {}) {
+export async function verificarPinEnHub({
+  pin,
+  elevado = false,
+  origen = null,
+} = {}) {
   if (enTauri()) {
     try {
       return await invocar('hub_verificar_pin', { pin, elevado });

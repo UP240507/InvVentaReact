@@ -52,6 +52,8 @@ export const ACCIONES = {
   // Una ronda que mandó un aparato atrasado sí es de la gente que está en la
   // mesa (0.3.17). Quitarla es administrativo: ya salió de cocina.
   RONDA_ATRASADA_CONFIRMADA: { clase: 'operativa', audita: true },
+  // Dentro del minuto y sin que la estación marcara nada (0.3.21).
+  RONDA_REGRESADA: { clase: 'operativa', audita: true },
   RONDA_ATRASADA_QUITADA: {
     clase: 'administrativa',
     autoriza: 'flag:autoriza_descuentos',
@@ -194,16 +196,15 @@ export const ACCIONES = {
   // ── Administrativas que todavía no piden a nadie ───────────────────────────
   KDS_PURGADO: {
     clase: 'administrativa',
+    autoriza: 'flag:purga_kds',
+    motivo: true,
     audita: true,
-    deuda:
-      'Cualquiera en el KDS la hace; va la capacidad purga_kds por estación (censo §3.7): fase 3.',
   },
   CANCELACION_COMANDA: {
     clase: 'administrativa',
+    autoriza: 'flag:autoriza_descuentos',
     motivo: true,
     audita: true,
-    deuda:
-      'Sin PIN pasado el minuto de gracia y no saca de la cuenta (censo §3.1, H2): fase 3.',
   },
 
   // ── Lo que hoy no deja rastro (censo §4.7) ─────────────────────────────────

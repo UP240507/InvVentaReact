@@ -20,6 +20,7 @@ import {
 } from '../lib/Avisos';
 import { horaBase, horaBaseMs } from '../lib/Reloj';
 import { hayInternet, comprobar } from '../lib/Conexion';
+import { filtroDeRondas, sigueEnPantalla } from '../lib/Rondas';
 import {
   combinar,
   cuantasDistintas,
@@ -36,9 +37,6 @@ export function parseUTC(str) {
   if (/Z|[+-]\d{2}:\d{2}$/.test(str)) return new Date(str);
   return new Date(str + 'Z');
 }
-
-// Estados que sacan una comanda de la fila activa (ya no se cocina ni se entrega).
-const ESTADOS_TERMINADOS = ['entregada', 'completada', 'cancelada'];
 
 // Tema claro/oscuro de arranque: preferencia guardada > preferencia del sistema.
 function temaInicial() {
@@ -80,9 +78,7 @@ const DEL_SERVICIO = {
     clave: 'comandas_activas',
     huella: (c) => c.estado,
     leer: (q) =>
-      q
-        .not('estado', 'in', `(${ESTADOS_TERMINADOS.join(',')})`)
-        .order('fecha_hora', { ascending: true }),
+      q.or(filtroDeRondas()).order('fecha_hora', { ascending: true }),
   },
   mesas: { clave: 'mesas', huella: (m) => m.estado },
   recados: {
@@ -256,8 +252,8 @@ export const useAppStore = create((set, get) => ({
           asistencias: await localDB.asistencias.toArray(),
           recados: await localDB.recados.toArray(),
           // Defensivo: nunca arrastrar terminadas a la fila activa.
-          comandas_activas: (comandasLocal || []).filter(
-            (c) => !ESTADOS_TERMINADOS.includes(c.estado),
+          comandas_activas: (comandasLocal || []).filter((c) =>
+            sigueEnPantalla(c),
           ),
         });
       } catch (e) {
@@ -408,14 +404,12 @@ export const useAppStore = create((set, get) => ({
             .select('*')
             .eq('restaurante_id', restauranteId)
             .order('fecha_hora', { ascending: false }),
-          // Solo comandas vivas: ni completadas, ni entregadas, ni canceladas.
+          // Las vivas, y las canceladas que alguien tiene que ver.
           supabase
             .from('comandas')
             .select('*')
             .eq('restaurante_id', restauranteId)
-            .neq('estado', 'completada')
-            .neq('estado', 'entregada')
-            .neq('estado', 'cancelada')
+            .or(filtroDeRondas())
             .order('fecha_hora', { ascending: true }),
           // ── Fase 2.5: gastos ──
           supabase
@@ -722,12 +716,22 @@ export const useAppStore = create((set, get) => ({
 
           if (tipo === 'INSERT') {
             // No metas a la fila una comanda que ya nació terminada.
-            if (ESTADOS_TERMINADOS.includes(comanda?.estado)) return;
+            if (!sigueEnPantalla(comanda)) return;
             set((state) => {
-              const yaEsta = state.comandas_activas.some(
+              const mia = state.comandas_activas.find(
                 (c) => String(c.id) === String(comanda.id),
               );
-              if (yaEsta) return state; // dedup (insert optimista previo)
+              // El eco de la que mandó este aparato: no se repite, pero trae la
+              // hora en que la base la recibió, que es desde cuándo la tiene la
+              // estación.
+              if (mia) {
+                if (mia.recibido_en || !comanda.recibido_en) return state;
+                return {
+                  comandas_activas: state.comandas_activas.map((c) =>
+                    c === mia ? { ...c, recibido_en: comanda.recibido_en } : c,
+                  ),
+                };
+              }
               return {
                 comandas_activas: [...state.comandas_activas, comanda],
               };
@@ -739,7 +743,7 @@ export const useAppStore = create((set, get) => ({
             set((state) => {
               // Si pasó a terminada → sacarla de la fila (KDS y badge reaccionan
               // al instante, aunque el mesero la entregue desde otro dispositivo).
-              if (ESTADOS_TERMINADOS.includes(comanda?.estado)) {
+              if (!sigueEnPantalla(comanda)) {
                 return {
                   comandas_activas: state.comandas_activas.filter(
                     (c) => String(c.id) !== String(comanda.id),

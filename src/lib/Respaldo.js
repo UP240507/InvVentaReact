@@ -118,6 +118,7 @@ export const RPCS_RESPALDADAS = {
   registrar_visita_cliente: 'p_venta_id',
   canjear_puntos: 'p_canje_id',
   decrementar_stock: 'p_origen',
+  mover_insumos: 'p_origen',
 };
 
 /**

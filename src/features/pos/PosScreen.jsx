@@ -6,6 +6,7 @@ import { useSessionStore } from '../../store/useSessionStore';
 import { useAuthStore } from '../auth/useAuthStore';
 import {
   getRolEfectivo,
+  claveDePersona,
   getCapacidades,
   puedeVerRuta,
 } from '../../lib/Permisos';
@@ -50,7 +51,7 @@ import {
   rondasVivasDeMesa,
   estadoDeLineas,
   marcarEntregada,
-  quitarRondaDeCuenta,
+  regresarAlCarrito,
 } from '../../lib/Entregas';
 import EstadoDeLinea from '../operacion/EstadoDeLinea';
 import {
@@ -119,6 +120,8 @@ import {
   CAMPO_FOLIO,
 } from '../../lib/CuentasParciales';
 import { useAtajos } from '../../hooks/useAtajos';
+import { seRegreso } from '../../store/rondas';
+import { hayAvisoDeCancelacion, rondaTerminada } from '../../lib/Rondas';
 import { useCierreConEscape } from '../../hooks/useCierreConEscape';
 import {
   useConectividad,
@@ -222,7 +225,7 @@ export default function PosScreen() {
         modo === 'sin_nube' && typeof llegoALaNube === 'function'
           ? await llegoALaNube(idTarea)
           : false;
-      if (!debeImprimirComanda(modo, llego)) return;
+      if (!debeImprimirComanda(modo, llego) || seRegreso(comanda.id)) return;
 
       const r = await enviarComanda(comanda, configuracion);
       if (!r?.ok && r?.total > 0) {
@@ -231,6 +234,7 @@ export default function PosScreen() {
     })();
   };
   const { user } = useAuthStore();
+  const { persona, cap: capPos } = usePermisos();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const liberarMesa = useLiberarMesa();
@@ -1050,26 +1054,6 @@ export default function PosScreen() {
   const marcarRondaEntregada = (comanda) =>
     guardarLineasEnMesa((items) => marcarEntregada(items, comanda));
 
-  // Lo cancelado sale de la cuenta, por el mismo camino (0.3.7, H2). Devuelve
-  // qué salió, para el rastro de PanelRondas.
-  const marcarRondaCancelada = (comanda) => {
-    let quitadas = [];
-    guardarLineasEnMesa((items) => {
-      const r = quitarRondaDeCuenta(items, comanda);
-      quitadas = r.quitadas;
-      return r.lineas;
-    });
-    // Lo mismo que la purga del KDS: con la cuenta ya impresa se resta igual,
-    // y se avisa que el papel quedó con otro total (Chris, 30-nov).
-    if (quitadas.length > 0 && mesaActual?.orden_actual?.folio) {
-      showToast(
-        `${tituloCarrito} tenía la cuenta impresa: reimprímela.`,
-        'warning',
-      );
-    }
-    return quitadas;
-  };
-
   const idDeMesa = mesaActual?.id;
   const estadosDeLinea = useMemo(
     () =>
@@ -1224,6 +1208,7 @@ export default function PosScreen() {
       deltaCarrito,
       recetas,
       configuracion?.enrutamiento,
+      subs,
     );
 
     const nuevaComanda = {
@@ -1240,6 +1225,7 @@ export default function PosScreen() {
       mesa: mesaActual.nombre,
       mesa_id: mesaActual.id,
       mesero: user?.nombre ?? 'Sistema',
+      mandada_por: claveDePersona(persona),
       fecha_hora: horaBase().toISOString(),
       items: itemsParaCocina,
       estado: 'preparando',
@@ -1999,11 +1985,13 @@ export default function PosScreen() {
         mesa: 'Mostrador',
         mesa_id: null,
         mesero: user?.nombre ?? 'Sistema',
+        mandada_por: claveDePersona(persona),
         fecha_hora: horaBase().toISOString(),
         items: construirItemsComanda(
           itemsTicket,
           recetas,
           configuracion?.enrutamiento,
+          subsVenta,
         ),
         estado: 'preparando',
       };
@@ -2191,9 +2179,18 @@ export default function PosScreen() {
               return soltarCuenta(m);
             return m;
           }),
-          comandas_activas: prev.comandas_activas.filter(
-            (c) => String(c.mesa_id) !== String(mesaActual.id),
-          ),
+          comandas_activas: prev.comandas_activas
+            .map((c) =>
+              String(c.mesa_id) === String(mesaActual.id) && !rondaTerminada(c)
+                ? { ...c, estado: 'completada' }
+                : c,
+            )
+            // De esta mesa sólo queda lo cancelado que alguien no ha visto.
+            .filter(
+              (c) =>
+                String(c.mesa_id) !== String(mesaActual.id) ||
+                hayAvisoDeCancelacion(c),
+            ),
         }));
         setCarrito([]);
       }
@@ -2403,7 +2400,6 @@ export default function PosScreen() {
   // captura, lo capturado no se tira; que lo mande y salga. Por eso el «sí»
   // se recuerda hasta cambiar de mesa (estado derivado, el patrón de React
   // para ajustar estado cuando cambia una entrada).
-  const { persona: quienOperaPos, cap: capPos } = usePermisos();
   const turnoAbiertoPos = (turnos || []).find((t) => t.estado === 'abierto');
   const asignacionesPos = asignacionesVigentes({
     turnoAbierto: turnoAbiertoPos,
@@ -2413,7 +2409,7 @@ export default function PosScreen() {
     !isMesa ||
     puedeTocarMesa({
       mesa: mesaActual,
-      persona: quienOperaPos,
+      persona,
       cap: capPos,
       asignaciones: asignacionesPos,
       asistencias,
@@ -2566,7 +2562,14 @@ export default function PosScreen() {
     <PanelRondas
       mesaId={mesaActual.id}
       onRondaEntregada={marcarRondaEntregada}
-      onRondaCancelada={marcarRondaCancelada}
+      cuentaImpresa={
+        mesaActual.estado === 'por_cobrar' ||
+        !!mesaActual.orden_actual?.folio ||
+        foliosDelCarrito(carrito).length > 0
+      }
+      onRegresar={(salen) =>
+        setCarrito((prev) => regresarAlCarrito(prev, salen))
+      }
     />
   );
 

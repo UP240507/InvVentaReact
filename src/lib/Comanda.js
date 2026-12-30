@@ -368,6 +368,33 @@ export function construirComandas(
 }
 
 /**
+ * El papel de lo que se canceló (0.3.21). Sale sólo si la comanda salió en
+ * papel: sin él, una cocina sin pantalla sigue preparando lo cancelado.
+ *
+ * Es otra comanda, con lo quitado en vez de lo pedido, y con su propio id: el
+ * hub tira en silencio un id que ya imprimió, y de una ronda se puede cancelar
+ * dos veces.
+ *
+ * @param {object} comanda  la ronda ya cambiada; lo que se imprime es la última
+ *   anotación de `canceladas` de cada artículo que la tenga a la hora `hora`
+ */
+export function construirCancelacion(comanda, hora, { configuracion } = {}) {
+  const items = (comanda?.items || []).flatMap((it) => {
+    const ultima = (it?.canceladas || []).findLast((c) => c.hora === hora);
+    return ultima ? [{ ...it, cantidad: ultima.unidades }] : [];
+  });
+  return construirComandas({ ...comanda, items }, { configuracion }).map(
+    (doc) => ({
+      ...doc,
+      id: `cancelada::${comanda.id}::${doc.zona}::${hora}`,
+      titulo: 'CANCELADO',
+      subtitulo: `${doc.titulo} · ${doc.subtitulo}`,
+      avisos: ['NO PREPARAR LO DE ESTE PAPEL'],
+    }),
+  );
+}
+
+/**
  * Ticket de cobro. Muestra el NETO por línea y, debajo, el descuento concedido:
  * un cliente que ve el precio de lista sin su descuento reclama en la mesa.
  * Es la misma regla que ya aplica `TicketImpresion` en pantalla — de ahí que

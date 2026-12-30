@@ -83,7 +83,6 @@ const CENSO = {
   'features/dashboard/CierreTurnoModal.jsx': [1, 'hook'],
   'features/inventario/MermasScreen.jsx': [1, 'hook'],
   'features/operacion/MesasScreen.jsx': [6, 'hook'],
-  'features/operacion/PanelRondas.jsx': [1, 'hook'],
   'features/operacion/Recados.jsx': [1, 'hook'],
   'features/operacion/components/ModalCobro.jsx': [
     3,

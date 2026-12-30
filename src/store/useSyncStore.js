@@ -10,6 +10,7 @@ import {
   TABLAS_SOLO_SE_AÑADEN,
 } from '../lib/Respaldo';
 import { respaldar, confirmarRespaldo, respaldoPendiente } from '../lib/Hub';
+import { ESPERA_NUBE_MS } from '../lib/Rondas';
 import { horaBase, horaBaseMs, estadoDeHora } from '../lib/Reloj';
 import { comprobar, hayInternet, suscribirConexion } from '../lib/Conexion';
 
@@ -449,7 +450,10 @@ export const useSyncStore = create((set, get) => ({
    * cocina, y cocina no puede esperar. Mejor un papel de más a los dos segundos
    * que un pedido que nadie prepara.
    */
-  llegoALaNube: async (idTarea, { esperaMs = 2000, pasoMs = 150 } = {}) => {
+  llegoALaNube: async (
+    idTarea,
+    { esperaMs = ESPERA_NUBE_MS, pasoMs = 150 } = {},
+  ) => {
     if (idTarea == null) return false;
     const limite = horaBaseMs() + esperaMs;
     while (horaBaseMs() < limite) {
@@ -555,6 +559,47 @@ export const useSyncStore = create((set, get) => ({
       p_items: deltas,
       p_restaurante_id: restauranteId,
       p_origen: origen ? String(origen) : null,
+    });
+  },
+
+  /**
+   * Lo que consumió algo que se regresó o se canceló (0.3.21). El descuento ya
+   * se hizo al mandar: sin `destino` regresa al almacén; con él sólo se dice a
+   * dónde se fue, y el stock no se mueve.
+   */
+  moverInsumos: async ({ insumos, origen, destino, referencia, usuario }) => {
+    const items = (insumos || []).filter((i) => Number(i.cantidad) > 0);
+    if (items.length === 0) return;
+    if (!destino) {
+      try {
+        const { useAppStore } = await import('./useAppStore');
+        const mas = new Map(
+          items.map((i) => [String(i.productoId), Number(i.cantidad)]),
+        );
+        const sumar = (p) =>
+          mas.has(String(p.id))
+            ? { ...p, stock: (Number(p.stock) || 0) + mas.get(String(p.id)) }
+            : p;
+        useAppStore.setState((prev) => ({
+          productos: (prev.productos || []).map(sumar),
+        }));
+        await localDB.transaction('rw', localDB.productos, async () => {
+          for (const i of items) {
+            const prod = await localDB.productos.get(i.productoId);
+            if (prod) await localDB.productos.put(sumar(prod));
+          }
+        });
+      } catch (e) {
+        console.error('Error al regresar stock local:', e);
+      }
+    }
+    await get().enqueueRpc('mover_insumos', {
+      p_items: items,
+      p_restaurante_id: useAuthStore.getState().restauranteId,
+      p_origen: String(origen),
+      p_destino: destino || null,
+      p_referencia: referencia || null,
+      p_usuario: usuario || null,
     });
   },
 

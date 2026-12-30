@@ -282,10 +282,11 @@ describe('las listas no se editan sin querer', () => {
     ).toBeNull();
   });
 
-  it('y las RPC, estas tres', () => {
+  it('y las RPC, estas cuatro', () => {
     expect(Object.keys(RPCS_RESPALDADAS).sort()).toEqual([
       'canjear_puntos',
       'decrementar_stock',
+      'mover_insumos',
       'registrar_visita_cliente',
     ]);
   });

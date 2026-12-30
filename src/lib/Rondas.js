@@ -19,6 +19,12 @@ export const GRACIA_SEG = 60;
  */
 export const ESPERA_NUBE_MS = 2000;
 
+/** Los ids son los textos que quedan en `movimientos` y que lee Mermas. */
+export const DESTINOS_DE_LO_CANCELADO = [
+  { id: 'Merma', texto: 'Se tira' },
+  { id: 'Consumo del personal', texto: 'Consumo del personal' },
+];
+
 const num = (v) => {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? n : 0;
@@ -44,6 +50,40 @@ export const canceladasDe = (it) =>
 /** Unidades canceladas que la estación tiene que saber que ya no van. */
 export const unidadesCanceladas = (it) =>
   tresDecimales(canceladasDe(it).reduce((a, c) => a + num(c?.unidades), 0));
+
+/** «2x Tacos, 1x Agua»: lo cancelado de una ronda, para leerlo de un vistazo. */
+export const textoDeCanceladas = (comanda) =>
+  (comanda?.items || [])
+    .filter((it) => unidadesCanceladas(it) > 0)
+    .map((it) => `${unidadesCanceladas(it)}x ${it.nombre}`)
+    .join(', ');
+
+const TERMINADAS = ['entregada', 'completada', 'cancelada'];
+export const rondaTerminada = (c) => TERMINADAS.includes(c?.estado);
+
+/**
+ * Un aviso de cancelación que nadie contestó en medio día ya no le sirve a
+ * nadie. Sin tope, un local sin pantallas los juntaría para siempre.
+ */
+export const AVISO_CANCELACION_MS = 12 * 3_600_000;
+
+export const hayAvisoDeCancelacion = (c, ahora = horaBaseMs()) =>
+  !!(c?.cancelacion_por_ver || c?.cancelacion_por_confirmar) &&
+  ahora - (ms(c?.fecha_hora) ?? 0) < AVISO_CANCELACION_MS;
+
+/**
+ * ¿La ronda se queda en memoria? Las vivas, y las terminadas que todavía
+ * tienen algo que decir: la cocina no ha visto lo cancelado, o el mesero no ha
+ * ido a confirmarlo.
+ */
+export const sigueEnPantalla = (c, ahora = horaBaseMs()) =>
+  !rondaTerminada(c) || hayAvisoDeCancelacion(c, ahora);
+
+/** Lo mismo, como filtro de la consulta a la base. */
+export const filtroDeRondas = (ahora = horaBaseMs()) =>
+  `estado.not.in.(${TERMINADAS.join(',')}),` +
+  `and(or(cancelacion_por_ver.is.true,cancelacion_por_confirmar.is.true),` +
+  `fecha_hora.gte.${new Date(ahora - AVISO_CANCELACION_MS).toISOString()})`;
 
 // ── CUÁNDO LLEGÓ A LA ESTACIÓN ──────────────────────────────────────────────
 
@@ -205,7 +245,11 @@ export function quitarDeRonda(comanda, hermanas, pedido, datos = {}) {
   for (const ronda of [comanda, ...parientes(comanda, hermanas)]) {
     let cambio = false;
     const items = (ronda.items || []).map((it) => {
-      const q = quitar.get(lineaDe(it));
+      // «Todo» incluye la parte suelta de un paquete que ya se entregó: no sale
+      // de la cuenta, pero tampoco se queda atorada en la estación.
+      const q =
+        quitar.get(lineaDe(it)) ??
+        (!pedido && ronda === comanda ? { n: 1, unidades: 1 } : null);
       const cantidad = num(it.cantidad ?? 1);
       if (!q || cantidad <= 0) return it;
       // En las otras partes sólo se toca lo que es del paquete.

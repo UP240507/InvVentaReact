@@ -1,8 +1,9 @@
 import { useState, useMemo, useEffect } from 'react';
 import { useAppStore } from '../../store/useAppStore';
-import { useCierreConEscape } from '../../hooks/useCierreConEscape';
-import { useSyncStore } from '../../store/useSyncStore';
-import { useAuthStore } from '../auth/useAuthStore';
+import { guardarRondas, sacarDeRondas } from '../../store/rondas';
+import { BotonesDestino, RecordatoriosDeCancelacion } from './Cancelaciones';
+import { usePermisos } from '../../hooks/usePermisos';
+import { OpsButton, OpsModal } from '../../components/ui';
 import { autorizar } from '../../api/autorizar';
 import {
   Clock,
@@ -12,13 +13,24 @@ import {
   UtensilsCrossed,
   Hand,
   Ban,
-  X,
-  AlertTriangle,
+  Minus,
+  Plus,
+  Undo2,
 } from 'lucide-react';
 import { horaBase, horaBaseMs } from '../../lib/Reloj';
+import {
+  itemEstaListo,
+  itemsVivos,
+  llegoAEstacion,
+  nombreDeMesa,
+  quitarDeRonda,
+  renglonesDeRonda,
+  rondaLista,
+  segundosDeGracia,
+  sePuedeRegresar,
+} from '../../lib/Rondas';
 
 // ── Helpers de estado (compat con el modelo de item del KDS) ────────────────
-const itemEstaListo = (it) => it?.estado === 'listo' || it?.completado === true;
 const itemDestino = (it) => it?.destino || 'Cocina';
 
 // Estado derivado de una comanda a partir de sus items + su estado guardado.
@@ -28,8 +40,7 @@ const itemDestino = (it) => it?.destino || 'Cocina';
 const estadoComanda = (c) => {
   if (c.estado === 'entregada') return 'entregada';
   if (c.estado === 'cancelada') return 'cancelada';
-  const items = c.items || [];
-  if (items.length > 0 && items.every(itemEstaListo)) return 'lista';
+  if (rondaLista(c)) return 'lista';
   return 'preparando';
 };
 
@@ -65,55 +76,107 @@ const RondaTimer = ({ desde }) => {
   );
 };
 
+const segundosALaVista = (s) =>
+  `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+/**
+ * «Regresar» mientras dure el minuto; después, «Cancelar». Un solo hueco para
+ * los dos: cambia solo, y nadie tiene que saber cuál toca.
+ */
+function SacarDeLaRonda({
+  comanda,
+  rondas,
+  modo,
+  cerrada,
+  onRegresar,
+  onCancelar,
+}) {
+  const [, repintar] = useState(0);
+  const ahora = horaBaseMs();
+  const quedan =
+    !cerrada && sePuedeRegresar(comanda, rondas, modo, ahora)
+      ? segundosDeGracia(comanda, modo, ahora)
+      : 0;
+  const corre = quedan > 0;
+  useEffect(() => {
+    if (!corre) return undefined;
+    const i = setInterval(() => repintar((n) => n + 1), 500);
+    return () => clearInterval(i);
+  }, [corre]);
+
+  if (corre) {
+    // Mientras nadie la tiene (sin internet y sin papel) no hay cuenta atrás.
+    const corriendo = llegoAEstacion(comanda, modo, ahora) !== null;
+    return (
+      <button
+        onClick={() => onRegresar(comanda)}
+        className="flex-1 px-3 py-2.5 rounded-ui font-black text-xs flex items-center justify-center gap-2 bg-ops-warn/10 text-ops-warn border-2 border-ops-warn/30 transition-all active:scale-95"
+      >
+        <Undo2 className="w-4 h-4 shrink-0" />
+        <span>
+          Regresar a la comanda
+          {corriendo && (
+            <span className="tabular-nums"> · {segundosALaVista(quedan)}</span>
+          )}
+        </span>
+      </button>
+    );
+  }
+  return (
+    <button
+      onClick={() => onCancelar(comanda)}
+      aria-label="Cancelar ronda"
+      title="Cancelar ronda"
+      className="px-4 py-2.5 rounded-ui font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 bg-ops-danger/10 text-ops-danger border-2 border-ops-danger/30 hover:bg-ops-danger/15 dark:hover:bg-ops-danger/20 transition-all active:scale-95"
+    >
+      <Ban className="w-4 h-4" />
+    </button>
+  );
+}
+
 /**
  * Panel de rondas de servicio de una mesa.
  * Lee comandas_activas (camino A) y las filtra por mesa_id.
- * Permite: entregar (solo si lista) y cancelar (motivo obligatorio).
  *
  * `onRondaEntregada` (0.3.7): el POS marca lo entregado en las líneas de la
  * cuenta. La ronda sólo sabe de sí misma; la línea es del POS.
  *
- * `onRondaCancelada` (0.3.7): el POS saca de la cuenta lo que la ronda nunca
- * entregó y devuelve qué salió, para el rastro. Hasta la 0.3.6 cancelar sólo
- * cambiaba la ronda y la mesa la cobraba igual (H2). Chris, 30-nov: todo lo
- * que cancela algo de la cuenta lo saca, con su motivo; y como mueve dinero,
- * lo autoriza el PIN de `autoriza_descuentos`, el mismo candado que la
- * cortesía (decidido el 23-oct, `CENSO_21-OCT` §3.1).
+ * `onRegresar` (0.3.21): el POS vuelve a poner esas unidades sin mandar en el
+ * carrito, antes de que salgan de la cuenta guardada.
+ *
+ * Cancelar saca de la cuenta lo que la ronda nunca entregó, y como mueve
+ * dinero lo autoriza el PIN de `autoriza_descuentos` (Chris, 30-nov y 23-oct).
+ *
+ * @param {boolean} p.cuentaImpresa  el cliente ya tiene el papel: nada se
+ *   regresa sin PIN
  */
 export default function PanelRondas({
   mesaId,
+  cuentaImpresa = false,
   onRondaEntregada,
-  onRondaCancelada,
+  onRegresar,
 }) {
-  const { comandas_activas, showToast } = useAppStore();
-  const { enqueueAction } = useSyncStore();
-  const { user } = useAuthStore();
+  const { comandas_activas, configuracion, showToast } = useAppStore();
+  const { persona } = usePermisos();
+  const modo = configuracion?.imprimir_comandas;
+  const [porCancelar, setPorCancelar] = useState(null);
 
-  const [modalCancelar, setModalCancelar] = useState({
-    show: false,
-    comanda: null,
-  });
-  const [motivo, setMotivo] = useState('');
-  const [pinCancelar, setPinCancelar] = useState('');
-  const [errorCancelar, setErrorCancelar] = useState('');
-
-  // Escape cierra el cuadro de encima. Se pinta con un `div` suelto, así que
-  // no hereda el cierre de los componentes base.
-  useCierreConEscape(
-    () => setModalCancelar({ show: false, comanda: null }),
-    modalCancelar.show,
+  const deLaMesa = useMemo(
+    () =>
+      (comandas_activas || []).filter(
+        (c) => String(c.mesa_id) === String(mesaId),
+      ),
+    [comandas_activas, mesaId],
   );
-
   // Rondas activas de ESTA mesa (excluye completadas/canceladas; defensivo
   // ante el realtime que no expulsa terminadas de comandas_activas).
   const rondas = useMemo(() => {
-    return (comandas_activas || [])
-      .filter((c) => String(c.mesa_id) === String(mesaId))
+    return deLaMesa
       .filter((c) => !['completada', 'cancelada'].includes(c.estado))
       .sort(
         (a, b) => new Date(a.fecha_hora || 0) - new Date(b.fecha_hora || 0),
       );
-  }, [comandas_activas, mesaId]);
+  }, [deLaMesa]);
 
   const entregarRonda = (comanda) => {
     const est = estadoComanda(comanda);
@@ -126,72 +189,81 @@ export default function PanelRondas({
       estado: 'entregada',
       entregada_en: horaBase().toISOString(),
     };
-    enqueueAction('comandas', 'upsert', actualizada);
-    useAppStore.setState((prev) => ({
-      comandas_activas: prev.comandas_activas.map((c) =>
-        String(c.id) === String(comanda.id) ? actualizada : c,
-      ),
-    }));
+    guardarRondas([actualizada]);
     onRondaEntregada?.(actualizada);
     showToast('Ronda entregada', 'success');
   };
 
-  const abrirCancelar = (comanda) => {
-    setModalCancelar({ show: true, comanda });
-    setMotivo('');
-    setPinCancelar('');
-    setErrorCancelar('');
+  const anotar = ({ accion, comanda, detalles, nivel }) =>
+    useAppStore.getState().registrarAuditoria?.({
+      usuario: persona?.nombre || 'Sistema',
+      accion,
+      modulo: 'POS',
+      nivel,
+      detalles: `Ronda ${comanda.folio || comanda.id} de ${nombreDeMesa(comanda)}. ${detalles}`,
+    });
+
+  const regresar = (comanda) => {
+    // La cuenta atrás se pinta cada medio segundo; quien decide es esto.
+    if (cuentaImpresa || !sePuedeRegresar(comanda, rondas, modo)) {
+      showToast('Ya pasó el minuto: hay que cancelarla con PIN.', 'info');
+      return;
+    }
+    const { salen } = quitarDeRonda(comanda, rondas, null);
+    onRegresar?.(salen);
+    const r = sacarDeRondas([comanda], {
+      motivo: 'Regresada a la comanda',
+      quien: persona?.nombre || 'Sistema',
+      regreso: true,
+    });
+    anotar({
+      accion: 'RONDA_REGRESADA',
+      comanda,
+      detalles: `Regresó a la comanda: ${r.texto}.${r.sinInsumos ? SIN_INSUMOS : ''}`,
+      nivel: 'info',
+    });
+    showToast('Regresó a la comanda, sin mandar', 'success');
   };
 
-  const confirmarCancelar = async () => {
-    if (!motivo.trim()) {
-      showToast('El motivo de cancelación es obligatorio', 'error');
-      return;
-    }
-    const quien = await autorizar({
-      pin: pinCancelar,
-      flag: 'autoriza_descuentos',
+  const cancelar = ({ pedido, motivo, destino, autorizo }) => {
+    const comanda = porCancelar;
+    const r = sacarDeRondas([comanda], {
+      pedido,
+      destino,
+      motivo: `${motivo} (autorizó ${autorizo})`,
+      quien: autorizo,
     });
-    if (!quien) {
-      setPinCancelar('');
-      setErrorCancelar('PIN inválido o sin permiso para cancelar.');
+    setPorCancelar(null);
+    if (!r.texto) {
+      showToast('Esa ronda ya cambió: revísala otra vez.', 'info');
       return;
     }
-    const comanda = modalCancelar.comanda;
-    const actualizada = {
-      ...comanda,
-      estado: 'cancelada',
-      motivo_cancelacion: `${motivo.trim()} (autorizó ${quien.nombre})`,
-    };
-    enqueueAction('comandas', 'upsert', actualizada);
-    useAppStore.setState((prev) => ({
-      comandas_activas: prev.comandas_activas.map((c) =>
-        String(c.id) === String(comanda.id) ? actualizada : c,
-      ),
-    }));
-    const quitadas = onRondaCancelada?.(actualizada) || [];
-    // Auditoría: la cancelación mueve dinero, así que dice quién la pidió,
-    // quién la autorizó y qué salió de la cuenta.
-    useAppStore.getState().registrarAuditoria?.({
-      usuario: user?.nombre || 'Sistema',
+    const salio = r.salio.map((x) => x.texto).join(', ');
+    anotar({
       accion: 'CANCELACION_COMANDA',
-      modulo: 'POS',
-      nivel: 'warning',
+      comanda,
       detalles:
-        `Ronda ${comanda.folio || comanda.id} cancelada; autorizó ${quien.nombre}. ` +
-        `Motivo: ${motivo.trim()}.` +
-        (quitadas.length
-          ? ` Salió de la cuenta: ${quitadas.map((q) => `${q.unidades}x ${q.nombre}`).join(', ')}.`
-          : ''),
+        `Se canceló ${r.texto}; autorizó ${autorizo}. Motivo: ${motivo}. ` +
+        `Destino: ${destino}.` +
+        (salio ? ` Salió de la cuenta: ${salio}.` : '') +
+        (r.sinInsumos ? SIN_INSUMOS : ''),
+      nivel: 'warning',
     });
-    showToast('Ronda cancelada', 'success');
-    setModalCancelar({ show: false, comanda: null });
-    setMotivo('');
+    showToast(`Cancelado: ${r.texto}`, 'success');
+    r.impresas.forEach((mesa) =>
+      showToast(
+        `${mesa.nombre} tenía la cuenta impresa: reimprímela.`,
+        'warning',
+      ),
+    );
   };
+
+  const avisos = <RecordatoriosDeCancelacion rondas={deLaMesa} />;
 
   if (rondas.length === 0) {
     return (
-      <div className="px-5 py-4 text-center">
+      <div className="px-5 py-4 text-center space-y-3">
+        {avisos}
         <p className="text-[10px] font-black uppercase tracking-widest text-ops-muted">
           Sin rondas en producción
         </p>
@@ -201,6 +273,7 @@ export default function PanelRondas({
 
   return (
     <div className="space-y-3 px-5 py-4">
+      {avisos}
       <p className="text-[10px] font-black uppercase tracking-widest text-ops-muted flex items-center gap-2">
         <ChefHat className="w-3.5 h-3.5" /> Rondas en producción (
         {rondas.length})
@@ -208,7 +281,7 @@ export default function PanelRondas({
 
       {rondas.map((comanda) => {
         const est = estadoComanda(comanda);
-        const items = comanda.items || [];
+        const items = itemsVivos(comanda);
         const esLista = est === 'lista';
         const esEntregada = est === 'entregada';
 
@@ -286,101 +359,193 @@ export default function PanelRondas({
                 >
                   <Hand className="w-4 h-4" /> Entregar
                 </button>
-                <button
-                  onClick={() => abrirCancelar(comanda)}
-                  aria-label="Cancelar ronda"
-                  title="Cancelar ronda"
-                  className="px-4 py-2.5 rounded-ui font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 bg-ops-danger/10 text-ops-danger border-2 border-ops-danger/30 hover:bg-ops-danger/15 dark:hover:bg-ops-danger/20 transition-all active:scale-95"
-                >
-                  <Ban className="w-4 h-4" />
-                </button>
+                <SacarDeLaRonda
+                  comanda={comanda}
+                  rondas={rondas}
+                  modo={modo}
+                  cerrada={cuentaImpresa}
+                  onRegresar={regresar}
+                  onCancelar={setPorCancelar}
+                />
               </div>
             )}
           </div>
         );
       })}
 
-      {/* MODAL CANCELACIÓN (motivo obligatorio) */}
-      {modalCancelar.show && (
-        <div className="fixed inset-0 bg-ops-ink/60 dark:bg-ops-bg/80 backdrop-blur-md z-[120] flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-white dark:bg-ops-panel rounded-ui-lg border-2 border-ops-border p-6 max-w-md w-full shadow-2xl animate-in zoom-in-95">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-lg font-black font-syne text-ops-ink flex items-center gap-2">
-                <Ban className="w-5 h-5 text-ops-danger" /> Cancelar ronda
-              </h3>
-              <button
-                onClick={() => setModalCancelar({ show: false, comanda: null })}
-                className="text-ops-muted hover:text-ops-danger p-1"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Lo que pasa con la cuenta, dicho antes de pedir el PIN. Hasta
-                la 0.3.6 decía que el consumo «puede cobrarse»: no lo sacaba. */}
-            <div className="flex items-start gap-3 px-4 py-3 bg-ops-warn/10 border-2 border-ops-warn/30 rounded-ui mb-5">
-              <AlertTriangle className="w-4 h-4 text-ops-warn shrink-0 mt-0.5" />
-              <p className="text-xs font-bold text-ops-warn leading-snug">
-                Lo que esta ronda no entregó <strong>sale de la cuenta</strong>.
-                Lo ya entregado se queda y se cobra.
-              </p>
-            </div>
-
-            <label className="block text-[10px] font-black text-ops-muted uppercase tracking-widest mb-2">
-              Motivo de cancelación *
-            </label>
-            <textarea
-              value={motivo}
-              onChange={(e) => setMotivo(e.target.value)}
-              rows={3}
-              autoFocus
-              placeholder="Ej. Cliente se retiró, demora excesiva, error de captura..."
-              className="w-full px-4 py-3 bg-ops-panel-2 dark:bg-ops-bg border-2 border-ops-field rounded-ui font-bold text-sm text-ops-ink placeholder:text-ops-muted dark:placeholder:text-ops-muted/50 outline-none focus:border-ops-danger dark:focus:border-ops-danger resize-none transition-all"
-            />
-
-            <label className="block text-[10px] font-black text-ops-muted uppercase tracking-widest mt-4 mb-2">
-              PIN de quien autoriza *
-              <input
-                type="password"
-                inputMode="numeric"
-                value={pinCancelar}
-                onChange={(e) =>
-                  setPinCancelar(e.target.value.replace(/\D/g, ''))
-                }
-                onKeyDown={(e) => e.key === 'Enter' && confirmarCancelar()}
-                maxLength={6}
-                placeholder="••••"
-                className="mt-2 w-full text-center text-2xl tracking-[0.5em] font-black p-3 rounded-ui border-2 border-ops-field bg-ops-panel-2 dark:bg-ops-bg text-ops-ink"
-              />
-            </label>
-            {errorCancelar && (
-              <p
-                role="alert"
-                className="text-xs font-black text-ops-danger mt-2 text-center"
-              >
-                {errorCancelar}
-              </p>
-            )}
-
-            <div className="flex gap-3 mt-5">
-              <button
-                onClick={() => setModalCancelar({ show: false, comanda: null })}
-                className="flex-1 py-3.5 bg-ops-panel-2 dark:bg-ops-bg text-ops-muted font-bold rounded-ui border-2 border-transparent hover:border-ops-border dark:hover:border-ops-border transition-colors"
-              >
-                Volver
-              </button>
-              <button
-                onClick={confirmarCancelar}
-                disabled={!motivo.trim() || pinCancelar.length < 4}
-                className="flex-1 py-3.5 bg-ops-danger text-ops-danger-fg font-black rounded-ui shadow-lg transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                Confirmar cancelación
-              </button>
-            </div>
-          </div>
-        </div>
+      {porCancelar && (
+        <ModalCancelar
+          comanda={porCancelar}
+          rondas={rondas}
+          onCerrar={() => setPorCancelar(null)}
+          onConfirmar={cancelar}
+        />
       )}
     </div>
+  );
+}
+
+const SIN_INSUMOS =
+  ' La mandó un aparato con una versión anterior: el inventario no se movió.';
+
+/** Qué se cancela, por qué, a dónde va y con el PIN de quién. */
+function ModalCancelar({ comanda, rondas, onCerrar, onConfirmar }) {
+  const renglones = renglonesDeRonda(comanda, rondas);
+  const completa = Object.fromEntries(
+    renglones.map((r) => [r.linea, r.unidades]),
+  );
+  // Con un solo platillo no hay nada que elegir.
+  const [pedido, setPedido] = useState(() =>
+    renglones.length === 1 && renglones[0].unidades === 1 ? completa : {},
+  );
+  const [motivo, setMotivo] = useState('');
+  const [destino, setDestino] = useState(null);
+  const [pin, setPin] = useState('');
+  const [error, setError] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+
+  const total = Object.values(pedido).reduce((a, n) => a + n, 0);
+  const falta =
+    total <= 0 || !motivo.trim() || !destino || pin.length < 4 || ocupado;
+  const mover = (r, delta) =>
+    setPedido((p) => ({
+      ...p,
+      [r.linea]: Math.max(0, Math.min(r.unidades, (p[r.linea] || 0) + delta)),
+    }));
+
+  const confirmar = async () => {
+    if (falta) return;
+    setOcupado(true);
+    const quien = await autorizar({ pin, flag: 'autoriza_descuentos' });
+    if (!quien) {
+      setOcupado(false);
+      setPin('');
+      setError('PIN inválido o sin permiso para cancelar.');
+      return;
+    }
+    onConfirmar({
+      pedido,
+      motivo: motivo.trim(),
+      destino,
+      autorizo: quien.nombre,
+    });
+  };
+
+  return (
+    <OpsModal
+      titulo={`Cancelar de ${nombreDeMesa(comanda)}`}
+      icono={Ban}
+      ancho="max-w-md"
+      onClose={onCerrar}
+      pie={
+        <>
+          <OpsButton className="flex-1" onClick={onCerrar}>
+            Volver
+          </OpsButton>
+          <OpsButton
+            variante="peligro"
+            className="flex-1"
+            onClick={confirmar}
+            disabled={falta}
+          >
+            Confirmar cancelación
+          </OpsButton>
+        </>
+      }
+    >
+      <div className="flex justify-between items-center mb-2">
+        <p className="text-sm font-bold text-ops-muted">¿Qué se cancela?</p>
+        <button
+          type="button"
+          onClick={() => setPedido(completa)}
+          className="text-xs font-black text-ops-accent underline py-1"
+        >
+          Toda la ronda
+        </button>
+      </div>
+      <ul className="space-y-2 mb-3">
+        {renglones.map((r) => {
+          const n = pedido[r.linea] || 0;
+          return (
+            <li
+              key={r.linea}
+              className={`flex items-center gap-2 p-2 rounded-ui border-2 ${n > 0 ? 'border-ops-danger bg-ops-danger/10' : 'border-ops-border'}`}
+            >
+              <span className="flex-1 min-w-0 text-sm font-bold break-words">
+                {r.nombre}
+                {r.esPaquete && (
+                  <span className="block text-xs text-ops-muted">
+                    Paquete: se cancela completo
+                  </span>
+                )}
+              </span>
+              <button
+                type="button"
+                aria-label={`Uno menos de ${r.nombre}`}
+                disabled={n <= 0}
+                onClick={() => mover(r, -1)}
+                className="w-11 h-11 rounded-ui border-2 border-ops-border flex items-center justify-center disabled:opacity-30"
+              >
+                <Minus className="w-4 h-4" />
+              </button>
+              <span className="w-12 text-center text-sm font-black tabular-nums">
+                {n} de {r.unidades}
+              </span>
+              <button
+                type="button"
+                aria-label={`Uno más de ${r.nombre}`}
+                disabled={n >= r.unidades}
+                onClick={() => mover(r, 1)}
+                className="w-11 h-11 rounded-ui border-2 border-ops-border flex items-center justify-center disabled:opacity-30"
+              >
+                <Plus className="w-4 h-4" />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="text-xs font-bold text-ops-muted mb-4">
+        Lo que canceles sale de la cuenta. Lo ya entregado se queda y se cobra.
+      </p>
+
+      <label className="block text-sm font-bold text-ops-muted">
+        Motivo
+        <textarea
+          value={motivo}
+          onChange={(e) => setMotivo(e.target.value)}
+          rows={2}
+          placeholder="Ej. Cliente se retiró, demora excesiva, error de captura..."
+          className="mt-1.5 w-full px-3 py-2 bg-ops-panel-2 dark:bg-ops-bg border-2 border-ops-field rounded-ui font-bold text-sm text-ops-ink outline-none focus:border-ops-danger resize-none"
+        />
+      </label>
+
+      <p className="text-sm font-bold text-ops-muted mt-3 mb-1.5">
+        ¿A dónde va?
+      </p>
+      <BotonesDestino valor={destino} onChange={setDestino} />
+
+      <label className="block text-sm font-bold text-ops-muted mt-3">
+        PIN de quien autoriza
+        <input
+          type="password"
+          inputMode="numeric"
+          value={pin}
+          onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+          onKeyDown={(e) => e.key === 'Enter' && confirmar()}
+          maxLength={6}
+          placeholder="••••"
+          className="mt-1.5 w-full text-center text-2xl tracking-[0.5em] font-black p-3 rounded-ui border-2 border-ops-field bg-ops-panel-2 dark:bg-ops-bg text-ops-ink"
+        />
+      </label>
+      {error && (
+        <p
+          role="alert"
+          className="text-xs font-black text-ops-danger mt-2 text-center"
+        >
+          {error}
+        </p>
+      )}
+    </OpsModal>
   );
 }
 

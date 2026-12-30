@@ -27,6 +27,7 @@ const h = vi.hoisted(() => ({
   oyentes: new Set(),
   tickets: [],
   auditoria: [],
+  insumos: [],
 }));
 
 vi.mock('../../store/useAppStore', async () => {
@@ -54,7 +55,13 @@ vi.mock('../../store/useSyncStore', () => ({
       enqueueAction: (...a) => h.enqueued.push(a),
       descontarStockVenta: () => {},
     }),
-    { getState: () => ({ pendingTasks: 0 }) },
+    {
+      getState: () => ({
+        pendingTasks: 0,
+        enqueueAction: (...a) => h.enqueued.push(a),
+        moverInsumos: (m) => h.insumos.push(m),
+      }),
+    },
   ),
 }));
 // Lo que la base sabe de la mesa (0.3.17). `null`: sin respuesta, se sigue.
@@ -100,6 +107,7 @@ const GERENTE = { id: 50, nombre: 'Sairi', rol: 'Gerente', pin: '9876' };
 
 beforeEach(() => {
   h.enqueued.length = 0;
+  h.insumos.length = 0;
   h.enBase = null;
   h.tickets.length = 0;
   h.auditoria.length = 0;
@@ -859,15 +867,22 @@ describe('Cancelar una ronda desde el POS', () => {
         cantidad: 2,
         destino: 'Barra',
         estado: 'pendiente',
+        insumos: [{ productoId: 9, cantidad: 3 }],
       },
     ],
   };
 
-  const cancelar = async (pin) => {
+  const cancelar = async (pin, elegir = 'Toda la ronda') => {
     const user = userEvent.setup();
-    h.estado.s = { ...h.estado.s, comandas_activas: [rondaEnCocina] };
+    const ronda = {
+      ...rondaEnCocina,
+      fecha_hora: new Date(Date.now() - 5 * 60_000).toISOString(),
+    };
+    h.estado.s = { ...h.estado.s, comandas_activas: [ronda] };
     montarMesa();
     await user.click(screen.getByRole('button', { name: 'Cancelar ronda' }));
+    await user.click(screen.getByRole('button', { name: elegir }));
+    await user.click(screen.getByRole('button', { name: 'Se tira' }));
     await user.type(
       screen.getByPlaceholderText(/Cliente se retiró/),
       'Se fueron sin esperar',
@@ -888,6 +903,75 @@ describe('Cancelar una ronda desde el POS', () => {
     expect(rastro.detalles).toContain('autorizó Sairi');
     expect(rastro.detalles).toContain('Motivo: Se fueron sin esperar');
     expect(rastro.detalles).toContain('Salió de la cuenta: 2x Jugo');
+  });
+
+  it('uno de dos: sale uno de la cuenta y su insumo va a Merma (0.3.21)', async () => {
+    await cancelar(GERENTE.pin, 'Uno más de Jugo');
+    const [jugo] = mesaGuardada().orden_actual.items;
+    expect(jugo).toMatchObject({ cantidad: 1, cantidad_enviada: 1 });
+    const ronda = h.enqueued.find((e) => e[0] === 'comandas')[2];
+    expect(ronda).toMatchObject({
+      estado: 'preparando',
+      cancelacion_por_ver: true,
+      // Sin ajuste, la comanda sale siempre en papel.
+      cancelacion_por_confirmar: true,
+    });
+    expect(ronda.items[0]).toMatchObject({ cantidad: 1 });
+    expect(h.insumos).toEqual([
+      expect.objectContaining({
+        insumos: [{ productoId: 9, cantidad: 3 }],
+        destino: 'Merma',
+      }),
+    ]);
+    expect(
+      screen.getByText(/Ve a confirmar a Barra que sí se canceló/),
+    ).toBeTruthy();
+  });
+
+  // El minuto (G1): sin PIN, y lo regresado queda en pantalla sin mandar.
+  const regresar = async (cambios = {}) => {
+    const user = userEvent.setup();
+    const ronda = {
+      ...rondaEnCocina,
+      fecha_hora: new Date(Date.now() - 20_000).toISOString(),
+      ...cambios,
+    };
+    h.estado.s = { ...h.estado.s, comandas_activas: [ronda] };
+    montarMesa();
+    const boton = screen.queryByRole('button', { name: /Regresar a la com/ });
+    if (boton) await user.click(boton);
+    return boton;
+  };
+
+  it('dentro del minuto regresa sin PIN, y vuelve sin mandar', async () => {
+    const boton = await regresar();
+    expect(boton.textContent).toMatch(/0:(3\d|40)/);
+    expect(mesaGuardada().orden_actual.items).toEqual([]);
+    expect(h.estado.s.comandas_activas[0]).toMatchObject({
+      estado: 'cancelada',
+      cancelacion_por_ver: false,
+    });
+    expect(h.insumos[0]).toMatchObject({
+      insumos: [{ productoId: 9, cantidad: 6 }],
+      destino: null,
+    });
+    // En pantalla sigue el jugo, listo para mandarse otra vez.
+    expect(screen.getAllByText('Jugo').length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: /Producción/ }).disabled).toBe(
+      false,
+    );
+    expect(h.auditoria.at(-1)).toMatchObject({ accion: 'RONDA_REGRESADA' });
+  });
+
+  it.each([
+    ['pasó el minuto', { fecha_hora: new Date(0).toISOString() }],
+    [
+      'la estación ya marcó algo',
+      { items: [{ ...rondaEnCocina.items[0], estado: 'listo' }] },
+    ],
+  ])('si %s, no se regresa: se cancela con PIN', async (_, cambios) => {
+    expect(await regresar(cambios)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Cancelar ronda' })).toBeTruthy();
   });
 
   it('sin un PIN que autorice, no se cancela nada', async () => {
