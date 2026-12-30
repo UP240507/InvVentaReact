@@ -8,7 +8,6 @@ import {
   Plus,
   X,
   Save,
-  ArrowRight,
   Tag,
   Server,
   Coffee,
@@ -75,6 +74,16 @@ export default function ZonasImpresionScreen() {
     return [...new Set([...deRecetas, ...deConfig])].filter(Boolean).sort();
   }, [recetas, configuracion]);
 
+  const platillosPorCategoria = useMemo(() => {
+    const cuenta = new Map();
+    for (const r of recetas || []) {
+      if (r.activo === false) continue;
+      const c = r.categoria || 'Sin Categoría';
+      cuenta.set(c, (cuenta.get(c) || 0) + 1);
+    }
+    return cuenta;
+  }, [recetas]);
+
   useEffect(() => {
     if (configuracion) {
       if (configuracion.zonas_produccion?.length > 0) {
@@ -132,9 +141,21 @@ export default function ZonasImpresionScreen() {
       ),
   );
 
+  // La tabla queda lejos del botón de arriba: sin este aviso, repartir y
+  // salirse sin guardar parece haber funcionado.
+  const repartoCambiado = categoriasMenu.some(
+    (c) => (enrutamiento[c] || '') !== (configuracion?.enrutamiento?.[c] || ''),
+  );
+
   const asignarCategoria = (categoria, zona) => {
     setEnrutamiento((prev) => ({ ...prev, [categoria]: zona }));
   };
+
+  const repartirLasQueFaltan = (zona) =>
+    setEnrutamiento((prev) => ({
+      ...prev,
+      ...Object.fromEntries(sinEstacion.map((c) => [c, zona])),
+    }));
 
   const guardar = () => {
     // Un solo camino de guardado: updateConfiguracion ya persiste (optimista +
@@ -377,11 +398,10 @@ export default function ZonasImpresionScreen() {
         {/* PANEL DERECHO: ENRUTAMIENTO */}
         <div className="w-full lg:w-2/3 bg-white dark:bg-adm-panel rounded-ui-lg border-2 border-adm-border shadow-sm p-6 lg:p-8 flex flex-col h-full">
           <h3 className="text-xl font-black text-adm-ink mb-2">
-            Mapa de Enrutamiento
+            A dónde va cada categoría
           </h3>
-          <p className="text-sm font-bold text-adm-muted mb-8">
-            Cada categoría del menú se envía a la estación que elijas cuando el
-            mesero toma la orden.
+          <p className="text-sm font-bold text-adm-muted mb-4">
+            Toca la estación que prepara cada una. Se aplica al guardar.
           </p>
 
           {sinEstacion.length > 0 && (
@@ -398,60 +418,110 @@ export default function ZonasImpresionScreen() {
             </p>
           )}
 
-          <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar space-y-3">
-            {categoriasMenu.length === 0 ? (
-              <div className="bg-adm-bg border-2 border-dashed border-adm-border rounded-ui p-10 text-center">
-                <Tag className="w-10 h-10 text-adm-muted mx-auto mb-3" />
-                <h4 className="font-black text-adm-muted dark:text-adm-ink">
-                  No hay categorías
-                </h4>
-                <p className="text-xs font-bold text-adm-muted mt-1">
-                  Crea recetas con categorías para poder enrutarlas.
-                </p>
-              </div>
-            ) : (
-              categoriasMenu.map((cat) => {
-                const zonaAsignada = zonas.includes(enrutamiento[cat])
-                  ? enrutamiento[cat]
-                  : '';
-                return (
-                  <div
-                    key={cat}
-                    className="flex flex-col sm:flex-row justify-between items-center p-4 bg-adm-bg border-2 border-adm-border rounded-ui gap-4 hover:border-adm-info/30 dark:hover:border-adm-info/40 transition-colors"
-                  >
-                    <div className="flex items-center gap-3 w-full sm:w-1/2">
-                      <div className="bg-white dark:bg-adm-panel p-2.5 rounded-ui shadow-sm border border-adm-border">
-                        <Tag className="w-4 h-4 text-adm-info" />
-                      </div>
-                      <span className="font-black text-adm-ink text-lg">
-                        {cat}
-                      </span>
-                    </div>
+          {repartoCambiado && (
+            <div className="flex items-center justify-between gap-3 mb-4 p-3 rounded-ui border-2 border-adm-accent bg-adm-accent/5">
+              <p className="text-xs font-black text-adm-ink">
+                Cambiado: falta guardar para que aplique.
+              </p>
+              <Button icono={Save} onClick={guardar}>
+                Guardar
+              </Button>
+            </div>
+          )}
 
-                    <ArrowRight className="w-5 h-5 text-adm-muted hidden sm:block shrink-0" />
-
-                    <div className="w-full sm:w-1/2">
-                      <select
-                        value={zonaAsignada}
-                        aria-label={`Estación de ${cat}`}
-                        onChange={(e) => asignarCategoria(cat, e.target.value)}
-                        className="w-full px-4 py-3 bg-white dark:bg-adm-panel border-2 border-adm-field rounded-ui font-black text-adm-info outline-none focus:border-adm-info dark:focus:border-adm-info cursor-pointer shadow-sm transition-all"
+          {categoriasMenu.length === 0 ? (
+            <div className="bg-adm-bg border-2 border-dashed border-adm-border rounded-ui p-10 text-center">
+              <Tag className="w-10 h-10 text-adm-muted mx-auto mb-3" />
+              <h4 className="font-black text-adm-muted dark:text-adm-ink">
+                No hay categorías
+              </h4>
+              <p className="text-xs font-bold text-adm-muted mt-1">
+                Crea recetas con categorías para poder enrutarlas.
+              </p>
+            </div>
+          ) : (
+            // Una columna por estación: se ve de un vistazo qué va a dónde y se
+            // cambia con un toque, sin abrir un menú por categoría.
+            <div className="overflow-x-auto custom-scrollbar border-2 border-adm-border rounded-ui">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="bg-adm-bg border-b-2 border-adm-border text-adm-ink">
+                    <th
+                      scope="col"
+                      className="sticky left-0 z-10 bg-adm-bg text-left px-3 py-2 font-black"
+                    >
+                      Categoría
+                    </th>
+                    {zonas.map((z) => (
+                      <th
+                        key={z}
+                        scope="col"
+                        className="px-2 py-2 min-w-24 font-black align-top"
                       >
-                        {!zonaAsignada && (
-                          <option value="">Elige la estación</option>
+                        {z}
+                        {sinEstacion.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => repartirLasQueFaltan(z)}
+                            aria-label={`Las que faltan, a ${z}`}
+                            className="block mx-auto py-1 text-xs font-bold text-adm-info underline"
+                          >
+                            Las que faltan
+                          </button>
                         )}
-                        {zonas.map((z) => (
-                          <option key={z} value={z}>
-                            Enviar a {z}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {categoriasMenu.map((cat) => {
+                    const falta = sinEstacion.includes(cat);
+                    const n = platillosPorCategoria.get(cat) || 0;
+                    return (
+                      <tr
+                        key={cat}
+                        className="group border-b border-adm-border last:border-b-0"
+                      >
+                        <th
+                          scope="row"
+                          className="sticky left-0 z-10 bg-white dark:bg-adm-panel group-hover:bg-adm-bg text-left px-3 py-1.5 font-bold text-adm-ink"
+                        >
+                          {cat}
+                          <span
+                            className={`block text-xs font-medium ${falta ? 'text-adm-danger' : 'text-adm-muted'}`}
+                          >
+                            {n === 1 ? '1 platillo' : `${n} platillos`}
+                            {falta && ', sin repartir'}
+                          </span>
+                        </th>
+                        {zonas.map((z) => {
+                          const aqui = enrutamiento[cat] === z;
+                          return (
+                            <td
+                              key={z}
+                              className={`p-0 text-center ${aqui ? 'bg-adm-info/10' : 'group-hover:bg-adm-bg'}`}
+                            >
+                              {/* Toda la celda se toca, no sólo el círculo. */}
+                              <label className="flex items-center justify-center min-h-12 cursor-pointer">
+                                <input
+                                  type="radio"
+                                  name={`estacion-${cat}`}
+                                  aria-label={`${cat} a ${z}`}
+                                  checked={aqui}
+                                  onChange={() => asignarCategoria(cat, z)}
+                                  className="w-5 h-5 accent-adm-info cursor-pointer"
+                                />
+                              </label>
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </div>
     </PageShell>

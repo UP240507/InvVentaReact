@@ -83,7 +83,10 @@ describe('minutos y categorías sin repartir (0.3.21)', () => {
     const usuario = userEvent.setup();
     const v = render(<ZonasImpresionScreen />);
     // Con la 0.3.20 «Cerveza» decía «Enviar a Barra» y caía en Cocina.
-    expect(v.getByLabelText('Estación de Cerveza').value).toBe('');
+    expect(v.getByLabelText('Cerveza a Barra').checked).toBe(false);
+    expect(v.getByLabelText('Cerveza a Cocina').checked).toBe(false);
+    expect(v.getByLabelText('Vinos a Barra').checked).toBe(true);
+    expect(v.queryByText(/falta guardar/)).toBeNull();
     expect(v.getByRole('status').textContent).toMatch(/Falta 1 categoría/);
     expect(v.getAllByText(/Ningún puesto trabaja aquí/)).toHaveLength(1);
 
@@ -91,14 +94,48 @@ describe('minutos y categorías sin repartir (0.3.21)', () => {
     expect(min.value).toBe('3');
     await usuario.clear(min);
     await usuario.type(min, '45');
-    await usuario.selectOptions(
-      v.getByLabelText('Estación de Cerveza'),
-      'Barra',
-    );
+    await usuario.click(v.getByLabelText('Cerveza a Barra'));
+    expect(v.getByText(/falta guardar/)).toBeTruthy();
     await usuario.click(v.getByRole('button', { name: /Guardar reglas/ }));
     expect(guardado[0]).toMatchObject({
       confirmar_listo_min: { Cocina: 30 },
       enrutamiento: { Vinos: 'Barra', Cerveza: 'Barra' },
+    });
+    Object.assign(app, antes);
+  });
+
+  it('«Las que faltan» reparte sólo lo que nadie había repartido', async () => {
+    const guardado = [];
+    const antes = { ...app };
+    Object.assign(app, {
+      configuracion: {
+        zonas_produccion: ['Cocina', 'Barra'],
+        // «Horno» ya no existe: también cuenta como sin repartir.
+        enrutamiento: { Vinos: 'Barra', Pan: 'Horno' },
+      },
+      recetas: [
+        { id: 1, categoria: 'Vinos' },
+        { id: 2, categoria: 'Tacos' },
+        { id: 3, categoria: 'Tacos' },
+        { id: 4, categoria: 'Tacos', activo: false },
+        { id: 5, categoria: 'Pan' },
+      ],
+      updateConfiguracion: (c) => guardado.push(c),
+    });
+    const usuario = userEvent.setup();
+    const v = render(<ZonasImpresionScreen />);
+    expect(v.getByText(/2 platillos, sin repartir/)).toBeTruthy();
+    await usuario.click(
+      v.getByRole('button', { name: 'Las que faltan, a Cocina' }),
+    );
+    // Ya no falta ninguna: se van el aviso y los botones.
+    expect(v.queryByRole('status')).toBeNull();
+    expect(v.queryByRole('button', { name: /Las que faltan/ })).toBeNull();
+    await usuario.click(v.getByRole('button', { name: /Guardar reglas/ }));
+    expect(guardado[0].enrutamiento).toEqual({
+      Vinos: 'Barra',
+      Tacos: 'Cocina',
+      Pan: 'Cocina',
     });
     Object.assign(app, antes);
   });
