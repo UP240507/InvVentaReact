@@ -92,6 +92,11 @@ export async function estadoDeSesion() {
 
 // Lo que queda por subir, leído de Dexie y no del contador del almacén, que
 // se actualiza al final de cada pasada.
+// Las que subieron desde que se abrió la app. Al volver el internet la cola se
+// adelanta a cualquiera que quiera contar lo pendiente (H78).
+let subidas = 0;
+export const tareasSubidas = () => subidas;
+
 export async function tareasPorSubir() {
   try {
     return await localDB.sync_queue.count();
@@ -748,6 +753,7 @@ export const useSyncStore = create((set, get) => ({
           // Éxito → fuera de la cola
           await localDB.sync_queue.delete(item.id);
           processedCount++;
+          subidas++;
 
           // Ya está en Supabase: la caja puede olvidar su copia. Se acumulan
           // para confirmarlas de una sola vez al final — una petición por venta
@@ -782,6 +788,7 @@ export const useSyncStore = create((set, get) => ({
             );
             await localDB.sync_queue.delete(item.id);
             processedCount++;
+            subidas++;
             const clave = claveDeRespaldo(item);
             if (clave) confirmadas.push(clave);
             continue;

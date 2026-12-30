@@ -3,7 +3,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const h = vi.hoisted(() => ({
   caja: true,
-  cola: [],
+  pendientes: 0,
+  subidas: 0,
   alDia: 0,
   auditoria: [],
   rid: 'r1',
@@ -21,7 +22,8 @@ vi.mock('../features/auth/useAuthStore', () => ({
   useAuthStore: { getState: () => ({ restauranteId: h.rid }) },
 }));
 vi.mock('../store/useSyncStore', () => ({
-  tareasPorSubir: async () => h.cola.shift(),
+  tareasPorSubir: async () => h.pendientes,
+  tareasSubidas: () => h.subidas,
   useSyncStore: { getState: () => ({}) },
 }));
 vi.mock('../store/ponerseAlDia', () => ({
@@ -31,7 +33,7 @@ vi.mock('../store/ponerseAlDia', () => ({
   },
 }));
 
-import { alVolver } from './useConexion';
+import { alVolver, anotarCaida } from './useConexion';
 
 const desde = Date.parse('2026-12-28T14:42:00Z');
 const corte = (seg) => ({ desde, hasta: desde + seg * 1000 });
@@ -39,15 +41,23 @@ const corte = (seg) => ({ desde, hasta: desde + seg * 1000 });
 beforeEach(() =>
   Object.assign(h, {
     caja: true,
-    cola: [5, 2],
+    pendientes: 0,
+    subidas: 0,
     alDia: 0,
     auditoria: [],
     rid: 'r1',
   }),
 );
+beforeEach(() => anotarCaida({ estado: 'en_linea' }));
 
 describe('al volver el internet', () => {
   it('la caja anota un corte de más de un minuto, y cuánto subió', async () => {
+    h.subidas = 7; // de antes del corte
+    anotarCaida({ estado: 'sin_internet' });
+    // La cola se adelanta: sube tres antes de que se declare el regreso (H78).
+    h.subidas = 10;
+    anotarCaida({ estado: 'sin_internet' });
+    h.pendientes = 2;
     await alVolver(corte(180));
     expect(h.alDia).toBe(1);
     expect(h.auditoria).toHaveLength(1);

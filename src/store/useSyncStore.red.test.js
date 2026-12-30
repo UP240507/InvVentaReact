@@ -53,7 +53,7 @@ vi.mock('../lib/Inventario', () => ({
 }));
 
 import { localDB } from './localDB';
-import { useSyncStore } from './useSyncStore';
+import { useSyncStore, tareasSubidas } from './useSyncStore';
 
 // Lo que devuelve supabase-js cuando no hay red: no lanza, entrega un error
 // con el mensaje del fetch.
@@ -102,6 +102,7 @@ afterEach(() => {
 
 describe('H37 — la red caída no mata ventas', () => {
   it('diez fallos de red seguidos no la mandan a la cola muerta; sube cuando vuelve la red', async () => {
+    const antes = tareasSubidas();
     await encolarVenta('v-red');
     supabaseInsert.mockResolvedValue(SIN_RED);
 
@@ -117,6 +118,7 @@ describe('H37 — la red caída no mata ventas', () => {
     expect(enCola[0].nextAttemptAt - Date.now()).toBeLessThanOrEqual(60_000);
     // Y los intentos que cuentan para condenarla siguen en cero.
     expect(enCola[0].intentos || 0).toBe(0);
+    expect(tareasSubidas()).toBe(antes);
 
     supabaseInsert.mockResolvedValue({ data: [], error: null });
     await vencerEsperas();
@@ -128,6 +130,8 @@ describe('H37 — la red caída no mata ventas', () => {
       id: 'v-red',
       total: 100,
     });
+    // De aquí sale la cuenta que Auditoría da del corte (H78).
+    expect(tareasSubidas()).toBe(antes + 1);
   });
 
   it('un rechazo del servidor sí la manda a la cola muerta a la primera', async () => {

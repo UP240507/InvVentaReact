@@ -13,7 +13,11 @@ import { preguntarPorInternet } from '../api/preguntarPorInternet';
 import { useAppStore } from '../store/useAppStore';
 import { useAuthStore } from '../features/auth/useAuthStore';
 import { useConexionStore } from '../store/useConexionStore';
-import { useSyncStore, tareasPorSubir } from '../store/useSyncStore';
+import {
+  useSyncStore,
+  tareasPorSubir,
+  tareasSubidas,
+} from '../store/useSyncStore';
 import { ponerseAlDia } from '../store/ponerseAlDia';
 import { enTauri } from '../lib/Hub';
 import { formatoLocal } from '../lib/Reloj';
@@ -30,12 +34,25 @@ const hora = (ms) =>
     minute: '2-digit',
   });
 
+// Cuántas llevaba subidas la cola al caerse el internet. Contar lo pendiente al
+// volver llega tarde: el regreso se declara al segundo acierto, y con el primero
+// la cola ya subió. Auditoría decía «0 de 0» con una venta del corte (H78).
+let subidasAlCaer = 0;
+let caida = false;
+
+export function anotarCaida({ estado }) {
+  const cayo = estado === 'sin_internet';
+  if (cayo && !caida) subidasAlCaer = tareasSubidas();
+  caida = cayo;
+}
+
 export async function alVolver({ desde, hasta }) {
   if (!useAuthStore.getState().restauranteId) return;
-  const habia = await tareasPorSubir();
+  const alCaer = subidasAlCaer;
   await ponerseAlDia();
   if (!enTauri() || hasta - desde <= CORTE_QUE_SE_ANOTA_MS) return;
-  const subio = Math.max(0, habia - (await tareasPorSubir()));
+  const subio = tareasSubidas() - alCaer;
+  const habia = subio + (await tareasPorSubir());
   await useAppStore.getState().registrarAuditoria({
     accion: 'CORTE_DE_INTERNET',
     modulo: 'Conexión',
@@ -85,7 +102,8 @@ export function useConexion() {
     const revisar = async () => {
       sospechas = await revisarElServicio(sospechas);
     };
-    const baja = suscribirConexion((_, volvio) => {
+    const baja = suscribirConexion((estado, volvio) => {
+      anotarCaida(estado);
       if (volvio) void alVolver(volvio);
     });
     const parar = arrancarConexion({
