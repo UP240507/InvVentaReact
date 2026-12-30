@@ -250,6 +250,9 @@ export async function abrirMesa(page, nombre) {
 }
 
 export async function agregar(page, producto, veces = 1) {
+  // Desde la 0.3.21 La Caja abre en una categoría (o en lo más vendido), y el
+  // producto que se busca puede estar en otra.
+  await page.getByRole('button', { name: 'Todas', exact: true }).click();
   const boton = page.getByRole('button', {
     name: new RegExp(`^${producto} \\$`),
   });
@@ -323,6 +326,26 @@ export async function marcarLista(page, estacion, texto) {
   await tarjeta
     .getByRole('button', { name: `Marcar ${estacion} lista` })
     .click();
+  // La cocina pregunta si marcan antes de 3 minutos (G6, 0.3.21), y una prueba
+  // siempre marca antes. La barra no pregunta.
+  if (estacion === 'Cocina')
+    await page.getByRole('button', { name: 'Sí, ya está' }).click();
+}
+
+/**
+ * Cancela la ronda completa desde la mesa. Durante el primer minuto el botón
+ * es «Regresar a la comanda»: se espera a que cambie solo, como en el local.
+ * Quien la use necesita `test.setTimeout` de sobra.
+ */
+export async function cancelarRonda(page, { motivo, pin }) {
+  const cancelar = page.getByRole('button', { name: 'Cancelar ronda' });
+  await expect(cancelar).toBeVisible({ timeout: 75_000 });
+  await cancelar.click();
+  await page.getByRole('button', { name: 'Toda la ronda' }).click();
+  await page.getByPlaceholder(/Cliente se retiró/).fill(motivo);
+  await page.getByRole('button', { name: 'Se tira', exact: true }).click();
+  await page.getByLabel(/PIN de quien autoriza/).fill(pin);
+  await page.getByRole('button', { name: 'Confirmar cancelación' }).click();
 }
 
 // ── LA COLA DE SUBIDA ───────────────────────────────────────────────────────
@@ -435,3 +458,35 @@ async function checar(page, pin, movimiento) {
 
 export const checarEntrada = (page, pin) => checar(page, pin, 'entrada');
 export const checarSalida = (page, pin) => checar(page, pin, 'salida');
+
+/**
+ * Deja un turno recién abierto, puesto en la base por el dueño. Para los
+ * flujos que necesitan la caja abierta y no prueban cómo se abre. Da su id.
+ */
+export async function turnoNuevo(d) {
+  const { data, error } = await d
+    .from('configuracion')
+    .select('restaurante_id')
+    .single();
+  expect(error).toBeNull();
+  await cerrarTurnos(d);
+  const id = crypto.randomUUID();
+  const turno = await d.from('turnos').insert({
+    id,
+    usuario: 'E2E',
+    fondo_inicial: 500,
+    estado: 'abierto',
+    fecha_apertura: new Date().toISOString(),
+    restaurante_id: data.restaurante_id,
+  });
+  expect(turno.error).toBeNull();
+  return id;
+}
+
+export async function cerrarTurnos(d) {
+  const { error } = await d
+    .from('turnos')
+    .update({ estado: 'cerrado', fecha_cierre: new Date().toISOString() })
+    .eq('estado', 'abierto');
+  expect(error).toBeNull();
+}

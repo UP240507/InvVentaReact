@@ -73,6 +73,9 @@ test('la barra purga el agua y la quesadilla de la misma ronda sigue', async ({
     await barista.page
       .getByPlaceholder(/La mesa se fue/)
       .fill('Prueba E2E: se derramó');
+    await barista.page
+      .getByRole('button', { name: 'Se tira', exact: true })
+      .click();
     const pin = barista.page.getByLabel('PIN del encargado de área');
     await pin.fill(PIN.chef);
     await barista.page.getByRole('button', { name: 'Purgar (1)' }).click();

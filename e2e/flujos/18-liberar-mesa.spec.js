@@ -5,12 +5,19 @@
 // "hay 1 mesa abierta" sin que hubiera forma de cerrarla.
 import { test, expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
-import { PIN, DUENO, abrirMesa, agregar, soltar } from './ayudantes.js';
+import {
+  PIN,
+  DUENO,
+  abrirMesa,
+  agregar,
+  cancelarRonda,
+  soltar,
+} from './ayudantes.js';
 import { fingirTelefonoEmparejado, loginEmpleado } from '../helpers.js';
 
 const MESA = 'Mesa 3';
 
-test.setTimeout(90_000);
+test.setTimeout(180_000);
 
 test('cancelada la única ronda, la mesa se libera desde el POS', async ({
   browser,
@@ -48,10 +55,7 @@ test('cancelada la única ronda, la mesa se libera desde el POS', async ({
     ).toBeVisible();
     await expect(liberar).toHaveCount(0);
 
-    await page.getByRole('button', { name: 'Cancelar ronda' }).click();
-    await page.getByPlaceholder(/Cliente se retiró/).fill('Prueba E2E');
-    await page.getByLabel(/PIN de quien autoriza/).fill(PIN.capitan);
-    await page.getByRole('button', { name: 'Confirmar cancelación' }).click();
+    await cancelarRonda(page, { motivo: 'Prueba E2E', pin: PIN.capitan });
     await expect(page.getByText('Comanda Vacía')).toBeVisible();
     // Es el estado que bloqueaba el corte.
     await expect

@@ -64,7 +64,7 @@ test('sin red y con cuatro rondas, se puede mandar, pedir la cuenta y cobrar', a
       ratio: 1,
     });
     // Lo que se deslizó sigue al alcance: la última ronda y la comanda.
-    const ultima = boton('Cancelar ronda').last();
+    const ultima = boton(/Regresar a la comanda/).last();
     await ultima.scrollIntoViewIfNeeded();
     await expect(ultima).toBeInViewport({ ratio: 1 });
     await expect(boton(/Pedir Cuenta/)).toBeInViewport({ ratio: 1 });

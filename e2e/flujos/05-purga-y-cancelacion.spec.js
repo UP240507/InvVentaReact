@@ -20,6 +20,7 @@ import {
   abrirComo,
   abrirMesa,
   agregar,
+  cancelarRonda,
   cobrarEnEfectivo,
   marcarLista,
   totalDelCarrito,
@@ -31,6 +32,8 @@ async function mandar(page, mesa) {
   await page.waitForURL(/\/mesas/, { timeout: 10_000 });
   await abrirMesa(page, mesa);
 }
+
+test.setTimeout(180_000);
 
 test('purgar y cancelar sacan de la cuenta lo no entregado', async ({
   browser,
@@ -78,6 +81,9 @@ test('purgar y cancelar sacan de la cuenta lo no entregado', async ({
     await chef.page
       .getByPlaceholder(/La mesa se fue/)
       .fill('Prueba E2E: se quemó');
+    await chef.page
+      .getByRole('button', { name: 'Se tira', exact: true })
+      .click();
     await chef.page.getByLabel('PIN del encargado de área').fill(PIN.chef);
     await chef.page.getByRole('button', { name: 'Purgar (1)' }).click();
     await expect(chef.page.getByText('1xQuesadilla')).not.toBeVisible({
@@ -99,14 +105,10 @@ test('purgar y cancelar sacan de la cuenta lo no entregado', async ({
       .poll(() => totalDelCarrito(mesero.page), { timeout: 10_000 })
       .toBe(115);
 
-    await mesero.page.getByRole('button', { name: 'Cancelar ronda' }).click();
-    await mesero.page
-      .getByPlaceholder(/Cliente se retiró/)
-      .fill('Prueba E2E: el cliente se fue');
-    await mesero.page.getByLabel(/PIN de quien autoriza/).fill(PIN.capitan);
-    await mesero.page
-      .getByRole('button', { name: 'Confirmar cancelación' })
-      .click();
+    await cancelarRonda(mesero.page, {
+      motivo: 'Prueba E2E: el cliente se fue',
+      pin: PIN.capitan,
+    });
     await expect(
       mesero.page.getByRole('heading', { level: 4, name: 'Enfrijoladas' }),
     ).not.toBeVisible({ timeout: 10_000 });
