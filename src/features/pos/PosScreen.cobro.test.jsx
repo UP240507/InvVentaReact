@@ -963,6 +963,20 @@ describe('Cancelar una ronda desde el POS', () => {
     expect(h.auditoria.at(-1)).toMatchObject({ accion: 'RONDA_REGRESADA' });
   });
 
+  it('el aviso atrasado de cuando se mandó no se lleva lo regresado', async () => {
+    await regresar();
+    const { useAppStore } = await import('../../store/useAppStore');
+    const eco = (mesa) => act(() => useAppStore.setState({ mesas: [mesa] }));
+    const sinRonda = mesaGuardada();
+    // La base repite primero la copia de antes, y luego la buena.
+    eco(structuredClone(mesaConJugos()));
+    eco(structuredClone(sinRonda));
+    expect(screen.queryByText('Comanda Vacía')).toBeNull();
+    expect(screen.getByRole('button', { name: /Producción/ }).disabled).toBe(
+      false,
+    );
+  });
+
   it.each([
     ['pasó el minuto', { fecha_hora: new Date(0).toISOString() }],
     [

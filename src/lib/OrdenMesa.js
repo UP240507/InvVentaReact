@@ -83,6 +83,16 @@ export function fusionarConGuardado(guardados = [], locales = []) {
 }
 
 /**
+ * Qué líneas trae una cuenta y cuánto se ha mandado de cada una, para saber si
+ * dos copias dicen lo mismo aunque la base cambie el orden de los campos.
+ */
+export const firmaDeLineas = (items = []) =>
+  (Array.isArray(items) ? items : [])
+    .map((l) => `${l?.id}|${num(l?.cantidad)}|${num(l?.cantidad_enviada)}`)
+    .sort()
+    .join('\n');
+
+/**
  * Aplica un descuento a `unidades` de una línea.
  *
  * Si son todas, el descuento va en la línea. Si son menos, **la línea se

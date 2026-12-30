@@ -49,6 +49,7 @@ import { usePosOrdenStore } from '../../store/posOrden';
 import { filtrarPorBusqueda } from '../../lib/BusquedaPos';
 import {
   fusionarConGuardado,
+  firmaDeLineas,
   aplicarDescuentoEnLineas,
   quitarDescuentoEnLineas,
   idDeParte,
@@ -629,10 +630,17 @@ export default function PosScreen() {
   // misma mesa, lo guardado se fusiona con lo que esta pantalla tiene sin
   // mandar (`fusionarConGuardado`). Al cambiar de mesa sí se empieza de cero:
   // lo de la otra mesa no es de ésta.
+  //
+  // Al regresar una ronda (0.3.21) puede llegar tarde el aviso de cuando se
+  // mandó. Tomarlo por bueno la da por enviada otra vez, y el aviso siguiente,
+  // ya sin ella, la borra del carrito. Las copias de antes de regresar se
+  // recuerdan y no se atienden.
   const mesaDelCarrito = useRef(null);
+  const copiasViejas = useRef(new Set());
   useEffect(() => {
     const misma = mesaDelCarrito.current === mesaId;
     mesaDelCarrito.current = mesaId;
+    if (!misma) copiasViejas.current.clear();
     if (!isMesa) {
       setCarrito([]);
       return;
@@ -643,6 +651,7 @@ export default function PosScreen() {
       cantidad: safeNumber(item?.cantidad, 1),
       cantidad_enviada: safeNumber(item?.cantidad_enviada, 0),
     }));
+    if (copiasViejas.current.has(firmaDeLineas(guardados))) return;
     setCarrito((prev) =>
       misma ? fusionarConGuardado(guardados, prev) : guardados,
     );
@@ -2583,9 +2592,10 @@ export default function PosScreen() {
         !!mesaActual.orden_actual?.folio ||
         foliosDelCarrito(carrito).length > 0
       }
-      onRegresar={(salen) =>
-        setCarrito((prev) => regresarAlCarrito(prev, salen))
-      }
+      onRegresar={(salen) => {
+        copiasViejas.current.add(firmaDeLineas(mesaActual.orden_actual?.items));
+        setCarrito((prev) => regresarAlCarrito(prev, salen));
+      }}
     />
   );
 
