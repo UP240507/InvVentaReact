@@ -162,11 +162,13 @@ export function expandirInsumosPaquete(paquete, recetas = []) {
  *   Cocina). La cantidad del componente se multiplica por la del combo y la
  *   nota conserva el nombre del paquete para dar contexto a cocina.
  * enrutamiento = configuracion.enrutamiento { [categoria]: zona }.
+ * sustituciones = el mismo mapa de `construirDeltasStock`.
  */
 export function construirItemsComanda(
   items = [],
   recetas = [],
   enrutamiento = {},
+  sustituciones = {},
 ) {
   const mapaRecetas = new Map((recetas || []).map((r) => [String(r.id), r]));
   const destinoDe = (categoria) => enrutamiento?.[categoria] || 'Cocina';
@@ -195,9 +197,16 @@ export function construirItemsComanda(
           cantidad: (Number(comp.cantidad) || 1) * qty,
           destino: destinoDe(recetaComp?.categoria),
           estado: 'pendiente',
+          paquete: item.nombre,
           nota: [item.nota, `Paquete: ${item.nombre}`]
             .filter(Boolean)
             .join(' · '),
+          // Un componente dado de baja no descuenta: la misma regla que
+          // `expandirInsumosPaquete`.
+          insumos: consumoPorUnidad(
+            recetaComp?.activo === false ? [] : recetaComp?.insumos,
+            sustituciones,
+          ),
         });
       }
       continue;
@@ -223,7 +232,26 @@ export function construirItemsComanda(
       modificadores: Array.isArray(item.modificadores)
         ? item.modificadores
         : [],
+      insumos: consumoPorUnidad(item.insumos, sustituciones),
     });
+  }
+  return out;
+}
+
+/**
+ * Lo que gasta UNA unidad, ya con el insumo que de verdad se usó (0.3.21).
+ *
+ * Viaja en la ronda porque es lo que se devuelve si se regresa o se cancela.
+ * Recalcularlo entonces desde la receta devolvería otra cosa si se canjeó un
+ * insumo agotado o si alguien editó la receta entre medio.
+ */
+function consumoPorUnidad(insumos, sustituciones) {
+  const out = [];
+  for (const ins of Array.isArray(insumos) ? insumos : []) {
+    const pid = ins?.productoId ?? ins?.id_producto;
+    const cantidad = Number(ins?.cantidad) || 0;
+    if (pid == null || cantidad <= 0) continue;
+    out.push({ productoId: sustituciones?.[String(pid)] ?? pid, cantidad });
   }
   return out;
 }

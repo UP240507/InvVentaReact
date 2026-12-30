@@ -19,8 +19,6 @@
 //   exento_turno        bool     — navega sin turno de caja abierto
 //   admin_config        bool     — edita configuración sensible (jornada, lealtad)
 //   es_sistema          bool     — rol no borrable/renombrable (Admin)
-//   kds_solo_lectura    bool     — entra al KDS a MIRAR: no marca platillos
-//   kds_estacion_fija   bool     — sólo marca los platillos de SU estación
 //   purga_kds           bool     — su PIN purga rondas del KDS y las saca de
 //                                  la cuenta (0.3.7). Es de los encargados de
 //                                  área —Chef y Barista nacen con él—, no del
@@ -42,25 +40,23 @@
 //                                       hasta instalar la 0.3.8 (Chris, 04-dic)
 //   checa                    bool     — marca en el reloj; todos salvo el Admin
 //
+// De la 0.3.21, con relleno en la migración `estados_por_estacion`:
+//   estaciones               string[] — dónde trabaja: sólo ahí marca «listo»
+//                                       en El Comal. Vacía: sólo mira. Los dos
+//                                       interruptores del KDS que había antes
+//                                       nunca hicieron nada y se quitaron.
+//
 // De la 0.3.19, con relleno en la migración `cierre_automatico`:
 //   pospone_cierre           bool     — su PIN pospone el cierre automático y
 //                                       reabre un turno que se cerró solo.
 //                                       Aparte de `abre_caja`, que el Capitán
 //                                       tiene y no debe posponer (Chris, 14-nov)
 //
-// ── POR QUÉ LOS DOS ÚLTIMOS SON RESTRICCIONES Y NO PERMISOS ─────────────────
-// Es la diferencia entre añadir una capacidad sin romper nada y romper el KDS
-// de todos los locales a la vez. `getCapacidades` **reemplaza**: si el rol tiene
-// fila en `roles_permisos`, la base de aquí abajo NO se consulta. O sea que un
-// flag nuevo llega como `undefined` a todo tenant que ya tenga sus filas —y los
-// tienen todos— y `tieneFlag` lo lee como `false`.
-//
-// Con un flag en positivo (`kds_marca`) eso significaría que **nadie puede
-// marcar nada** en cuanto se publique la versión: la cocina se queda mirando una
-// pantalla que no responde, sin ningún error. Con el flag en negativo, ausente
-// = sin restricción = exactamente como funcionaba ayer, y cada local activa lo
-// que necesite desde Roles y Permisos. Que es además lo que se decidió el
-// 17-ago: esto se configura, no se codifica.
+// ── UNA CAPACIDAD NUEVA LLEGA VACÍA A LOS LOCALES QUE YA EXISTEN ────────────
+// `getCapacidades` **reemplaza**: si el rol tiene fila en `roles_permisos`, la
+// base de aquí abajo no se consulta, y todos los locales tienen sus filas. Una
+// capacidad nueva lleva relleno en su migración, y además la app decide qué
+// hacer cuando falta (`permisoDeMarcadoKds`: sin el dato, como antes).
 
 export const CAPACIDADES_BASE = {
   Admin: {
@@ -85,6 +81,7 @@ export const CAPACIDADES_BASE = {
     purga_estaciones: ['Barra'],
     checa: false,
     pospone_cierre: true,
+    estaciones: [],
   },
   Gerente: {
     rutas: [
@@ -131,6 +128,7 @@ export const CAPACIDADES_BASE = {
     purga_estaciones: ['Barra'],
     checa: true,
     pospone_cierre: true,
+    estaciones: [],
   },
   Cajero: {
     rutas: ['pos', 'mesas', 'propinas', 'facturas', 'reportes', 'perfil'],
@@ -154,6 +152,7 @@ export const CAPACIDADES_BASE = {
     purga_estaciones: [],
     checa: true,
     pospone_cierre: true,
+    estaciones: [],
   },
   Mesero: {
     rutas: ['mesas', 'pos', 'perfil'],
@@ -177,6 +176,7 @@ export const CAPACIDADES_BASE = {
     purga_estaciones: [],
     checa: true,
     pospone_cierre: false,
+    estaciones: [],
   },
   Chef: {
     rutas: ['kds', 'perfil'],
@@ -200,6 +200,7 @@ export const CAPACIDADES_BASE = {
     purga_estaciones: ['Cocina'],
     checa: true,
     pospone_cierre: false,
+    estaciones: ['Cocina'],
   },
   Barista: {
     rutas: ['kds', 'perfil'],
@@ -223,6 +224,7 @@ export const CAPACIDADES_BASE = {
     purga_estaciones: ['Barra'],
     checa: true,
     pospone_cierre: false,
+    estaciones: ['Barra'],
   },
 };
 
@@ -273,6 +275,13 @@ export function capacidadesOperativas(cap) {
     exento_turno: false,
   };
 }
+
+/**
+ * Una persona en una sola clave: `e:12` del personal, `u:1` del dueño. Los ids
+ * de las dos tablas se pisan (ver `esMismaPersona`).
+ */
+export const claveDePersona = (p) =>
+  p?.id == null ? null : `${p.esEmpleado ? 'e' : 'u'}:${p.id}`;
 
 // ¿Son la misma persona? Un empleado vive en `staff` y el dueño en
 // `usuarios`, y los `id` de las dos tablas se pisan: el 1 de una no es el 1 de
@@ -335,41 +344,24 @@ export function tieneFlag(cap, flag) {
 }
 
 /**
- * ¿Puede este usuario marcar ESTE platillo en el KDS?
+ * ¿Puede este puesto marcar lo de esta estación en El Comal? (0.3.21, G4 y G5)
  *
- * ── QUÉ PROBLEMA RESUELVE ───────────────────────────────────────────────────
- * Lo pidió Chris el 17-ago: que un barista no marque listo un platillo de
- * cocina por error, ni al revés; y que quien entra a supervisar —dueño,
- * gerente— entre a mirar. No es una muralla de permisos: es un seguro contra el
- * toque involuntario en una pantalla que se usa con las manos ocupadas.
+ * La estación es del puesto: `estaciones` dice dónde trabaja. Va aparte de
+ * `purga_estaciones`, porque el Gerente purga la barra y no trabaja en ella.
+ * Es un seguro contra el toque de más, no una muralla: con un PIN de gestión se
+ * abre. Devuelve un motivo y no un booleano para que la pantalla pueda decir
+ * por qué no responde.
  *
- * Devuelve un MOTIVO y no un booleano porque la pantalla tiene que poder decir
- * por qué. Un botón que está y no responde es exactamente el fallo del «Salir»
- * del barista que se arregló el 12-ago: las dos salidas honestas son no
- * pintarlo, o pintarlo apagado **diciendo por qué**.
+ * Un puesto sin el dato (base sin migrar) marca todo, como hasta la 0.3.20:
+ * nadie se queda sin poder trabajar.
  *
- * `sin_estacion` es el caso incómodo y por eso tiene nombre propio: el rol lleva
- * la restricción activada pero el empleado no tiene estación asignada, así que
- * no hay con qué comparar. Se deja pasar —bloquear todo sería un muro que nadie
- * entiende— y la pantalla avisa de que la restricción no está haciendo nada. Un
- * ajuste que promete y no cumple es peor que uno apagado.
- *
- * @returns {{puede: boolean, motivo: 'ok'|'solo_lectura'|'otra_estacion'|'sin_estacion'}}
+ * @returns {{puede: boolean, motivo: 'ok'|'solo_mirar'|'otra_estacion'}}
  */
-export function permisoDeMarcadoKds(
-  cap,
-  { estacionUsuario = null, estacionItem = null } = {},
-) {
-  if (tieneFlag(cap, 'kds_solo_lectura')) {
-    return { puede: false, motivo: 'solo_lectura' };
-  }
-  if (!tieneFlag(cap, 'kds_estacion_fija')) {
-    return { puede: true, motivo: 'ok' };
-  }
-  const suya = String(estacionUsuario || '').trim();
-  if (!suya) return { puede: true, motivo: 'sin_estacion' };
-
-  return String(estacionItem || '').trim() === suya
+export function permisoDeMarcadoKds(cap, estacion) {
+  if (!Array.isArray(cap?.estaciones)) return { puede: true, motivo: 'ok' };
+  if (cap.estaciones.length === 0)
+    return { puede: false, motivo: 'solo_mirar' };
+  return cap.estaciones.includes(estacion)
     ? { puede: true, motivo: 'ok' }
     : { puede: false, motivo: 'otra_estacion' };
 }

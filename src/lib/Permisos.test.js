@@ -1,88 +1,46 @@
 import { describe, it, expect } from 'vitest';
 import {
   permisoDeMarcadoKds,
+  claveDePersona,
   getCapacidades,
   tieneFlag,
   CAPACIDADES_BASE,
 } from './Permisos';
 
-describe('permisoDeMarcadoKds — el seguro del KDS', () => {
-  // ── LA PRUEBA QUE IMPORTA MÁS QUE NINGUNA ─────────────────────────────────
+describe('permisoDeMarcadoKds — la estación es del puesto (0.3.21)', () => {
   // Si esto falla, la cocina de todos los locales se queda mirando una pantalla
-  // que no responde en cuanto se publique la versión. `getCapacidades` NO mezcla
-  // con `CAPACIDADES_BASE` cuando el rol tiene fila propia, así que un flag
-  // nuevo llega `undefined` a todo tenant que ya esté en producción. Por eso los
-  // dos flags del KDS son restricciones y no permisos: ausente = como ayer.
-  it('sin ninguno de los dos flags, se marca igual que siempre', () => {
-    expect(permisoDeMarcadoKds({}).puede).toBe(true);
-    expect(permisoDeMarcadoKds(null).puede).toBe(true);
-    expect(permisoDeMarcadoKds(undefined).puede).toBe(true);
-    // Capacidades reales de un rol de cocina, tal cual vienen hoy de la base.
-    expect(permisoDeMarcadoKds(CAPACIDADES_BASE.Chef).puede).toBe(true);
+  // que no responde. `getCapacidades` no mezcla con la base, así que a un local
+  // sin migrar la capacidad le llega vacía.
+  it('sin el dato, se marca todo como antes', () => {
+    for (const cap of [{}, null, undefined, { estaciones: 'Cocina' }])
+      expect(permisoDeMarcadoKds(cap, 'Cocina').puede).toBe(true);
   });
 
-  it('con `kds_solo_lectura` no marca nada, ni de su propia estación', () => {
-    const cap = { kds_solo_lectura: true };
-    const r = permisoDeMarcadoKds(cap, {
-      estacionUsuario: 'Cocina',
-      estacionItem: 'Cocina',
+  it('marca lo suyo y no lo de otra estación', () => {
+    expect(permisoDeMarcadoKds(CAPACIDADES_BASE.Barista, 'Barra')).toEqual({
+      puede: true,
+      motivo: 'ok',
     });
-    expect(r.puede).toBe(false);
-    expect(r.motivo).toBe('solo_lectura');
-  });
-
-  it('«sólo lectura» gana sobre cualquier coincidencia de estación', () => {
-    // El orden importa: quien entra a supervisar no marca aunque le hayan
-    // puesto una estación por herencia de otro rol.
-    const cap = { kds_solo_lectura: true, kds_estacion_fija: true };
-    expect(
-      permisoDeMarcadoKds(cap, {
-        estacionUsuario: 'Barra',
-        estacionItem: 'Barra',
-      }).motivo,
-    ).toBe('solo_lectura');
-  });
-
-  it('con estación fija, la suya sí y la ajena no', () => {
-    const cap = { kds_estacion_fija: true };
-    expect(
-      permisoDeMarcadoKds(cap, {
-        estacionUsuario: 'Barra',
-        estacionItem: 'Barra',
-      }).puede,
-    ).toBe(true);
-
-    const ajena = permisoDeMarcadoKds(cap, {
-      estacionUsuario: 'Barra',
-      estacionItem: 'Cocina',
+    expect(permisoDeMarcadoKds(CAPACIDADES_BASE.Barista, 'Cocina')).toEqual({
+      puede: false,
+      motivo: 'otra_estacion',
     });
-    expect(ajena.puede).toBe(false);
-    expect(ajena.motivo).toBe('otra_estacion');
   });
 
-  it('la comparación no se rompe por espacios sueltos', () => {
-    // Las estaciones se teclean a mano en Zonas de Producción. Un espacio de
-    // más no puede significar «no eres de aquí».
-    const cap = { kds_estacion_fija: true };
-    expect(
-      permisoDeMarcadoKds(cap, {
-        estacionUsuario: ' Cocina ',
-        estacionItem: 'Cocina',
-      }).puede,
-    ).toBe(true);
+  it('quien no trabaja en ninguna sólo mira, aunque purgue una', () => {
+    expect(CAPACIDADES_BASE.Gerente.purga_estaciones).toEqual(['Barra']);
+    expect(permisoDeMarcadoKds(CAPACIDADES_BASE.Gerente, 'Barra')).toEqual({
+      puede: false,
+      motivo: 'solo_mirar',
+    });
   });
+});
 
-  it('restricción activada y empleado SIN estación: pasa, pero lo dice', () => {
-    // El caso incómodo. No hay con qué comparar, así que bloquear todo sería un
-    // muro que nadie entiende. Se deja pasar y se devuelve un motivo con nombre
-    // para que la pantalla avise de que el ajuste no está haciendo nada — un
-    // ajuste que promete y no cumple es peor que uno apagado.
-    const r = permisoDeMarcadoKds(
-      { kds_estacion_fija: true },
-      { estacionUsuario: null, estacionItem: 'Cocina' },
-    );
-    expect(r.puede).toBe(true);
-    expect(r.motivo).toBe('sin_estacion');
+describe('claveDePersona', () => {
+  it('no confunde al empleado 1 con el dueño 1', () => {
+    expect(claveDePersona({ id: 1, esEmpleado: true })).toBe('e:1');
+    expect(claveDePersona({ id: 1 })).toBe('u:1');
+    expect(claveDePersona(null)).toBeNull();
   });
 });
 
@@ -98,7 +56,7 @@ describe('getCapacidades — la trampa que obliga a lo de arriba', () => {
     expect(cap.rutas).toEqual(['kds']);
     // La base de Chef tiene más cosas; ninguna sobrevive.
     expect(cap.ruta_inicial).toBeUndefined();
-    expect(tieneFlag(cap, 'kds_solo_lectura')).toBe(false);
+    expect(tieneFlag(cap, 'purga_kds')).toBe(false);
   });
 
   it('sin fila, cae a la base del rol', () => {
@@ -113,7 +71,11 @@ describe('getCapacidades — la trampa que obliga a lo de arriba', () => {
 describe('una ruta que guarda algo exige su capacidad (0.3.9, S5)', () => {
   it('Permisos sin admin_config no se ve, aunque esté en la lista', async () => {
     const { puedeVerRuta } = await import('./Permisos');
-    const gerente = { rutas: ['permisos', 'empleados'], gestion: true, admin_config: false };
+    const gerente = {
+      rutas: ['permisos', 'empleados'],
+      gestion: true,
+      admin_config: false,
+    };
     expect(puedeVerRuta(gerente, '/permisos')).toBe(false);
     expect(puedeVerRuta(gerente, '/empleados')).toBe(true);
   });
@@ -121,7 +83,9 @@ describe('una ruta que guarda algo exige su capacidad (0.3.9, S5)', () => {
   it('el comodín no se salta la regla', async () => {
     const { puedeVerRuta } = await import('./Permisos');
     expect(puedeVerRuta({ rutas: ['*'] }, '/nominas')).toBe(false);
-    expect(puedeVerRuta({ rutas: ['*'], gestion: true }, '/nominas')).toBe(true);
+    expect(puedeVerRuta({ rutas: ['*'], gestion: true }, '/nominas')).toBe(
+      true,
+    );
     expect(puedeVerRuta({ rutas: ['*'] }, '/mesas')).toBe(true);
   });
 
@@ -138,7 +102,9 @@ describe('una ruta que guarda algo exige su capacidad (0.3.9, S5)', () => {
     const { readFileSync } = await import('node:fs');
     const { cumpleLaRuta } = await import('./Permisos');
     const sql = readFileSync('supabase/seed/plantilla_local.sql', 'utf8');
-    const roles = [...sql.matchAll(/\(:rid, '([^']+)', '(\{[\s\S]*?\})'::jsonb\)/g)];
+    const roles = [
+      ...sql.matchAll(/\(:rid, '([^']+)', '(\{[\s\S]*?\})'::jsonb\)/g),
+    ];
     expect(roles.length).toBeGreaterThan(5);
     for (const [, rol, json] of roles) {
       const cap = JSON.parse(json);
