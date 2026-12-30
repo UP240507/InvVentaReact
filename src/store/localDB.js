@@ -470,6 +470,47 @@ localDB
     console.log('🔄 [DB v18] Repartos de propinas para el corte');
   });
 
+localDB
+  .version(19)
+  .stores({
+    configuracion: 'id',
+    productos: 'id',
+    recetas: 'id',
+    mesas: 'id',
+    ventas: 'id, turno_id, fecha, [restaurante_id+fecha]',
+    movimientos: 'id, producto_id, fecha, [restaurante_id+fecha]',
+    ordenes_compra: 'id',
+    proveedores: 'id',
+    usuarios: 'id',
+    turnos: 'id',
+    sync_queue:
+      '++id, tabla, metodo, estado, fecha, createdAt, nextAttemptAt, intentos',
+    facturas: '++id, folio_venta, rfc_receptor, fecha_emision, estado',
+    sync_dead: '++id, tabla, metodo, estado, createdAt',
+    modificadores: 'id',
+    staff: 'id',
+    nominas: 'id',
+    roles_permisos: 'id, rol',
+    clientes: 'id',
+    auditoria: 'id, fecha',
+    asistencias: 'id',
+    comandas: 'id',
+    gastos: 'id, fecha, categoria_id, [restaurante_id+fecha]',
+    categorias_gasto: 'id',
+    gastos_recurrentes: 'id',
+    // El acceso real es «qué empaques tiene este proveedor para este insumo».
+    proveedor_producto: 'id, proveedor_id, producto_id',
+    recados: 'id, turno_id',
+    // Los repartos del Propinero (0.3.10, D8): el corte resta lo que se pagó
+    // de la caja de su turno, también sin red.
+    propinas_reparto: 'id, turno_pago_id',
+    // El orden de La Caja (0.3.21), para abrirla igual sin internet.
+    pos_orden: '[restaurante_id+carta], restaurante_id',
+  })
+  .upgrade(() => {
+    console.log('🔄 [DB v19] El orden de La Caja');
+  });
+
 // ── Defensa multipestaña: evita que un upgrade quede bloqueado a medias ──
 localDB.on('blocked', () => {
   console.warn(

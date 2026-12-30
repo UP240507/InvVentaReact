@@ -15,6 +15,7 @@ import { usePlantillaDePines } from './hooks/usePlantillaDePines';
 import { useTelefonosFuera } from './hooks/useTelefonosFuera';
 import { useRelojDeLaBase } from './hooks/useRelojDeLaBase';
 import { useCierreAutomatico } from './hooks/useCierreAutomatico';
+import { useTraerPosOrden } from './store/posOrden';
 import AvisoReloj from './components/AvisoReloj';
 import { FranjaConexionSuelta } from './components/FranjaConexion';
 import { FranjaCierreSuelta } from './features/dashboard/FranjaCierre';
@@ -164,6 +165,8 @@ export default function App() {
   useRelojDeLaBase();
   // La caja cierra sola el turno que se quedó abierto (0.3.19).
   useCierreAutomatico();
+  // El orden de La Caja: lo más vendido (0.3.21).
+  useTraerPosOrden();
 
   const checkSession = useAuthStore((s) => s.checkSession);
   const authLoading = useAuthStore((s) => s.isLoading);

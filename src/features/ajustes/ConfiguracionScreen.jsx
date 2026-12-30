@@ -1,3 +1,4 @@
+import { SIN_CATEGORIA, TODAS } from '../../lib/OrdenDelPos';
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppStore } from '../../store/useAppStore';
@@ -366,6 +367,7 @@ export default function ConfiguracionScreen() {
     // Columnas reales de `configuracion`, no `cfdi_config`: las lee el POS al
     // cobrar y el inventario al mover, así que tienen que ser consultables.
     franjas_activas: conf.franjas_activas ?? false,
+    pos_categoria_inicial: conf.pos_categoria_inicial || '',
     franja_corte: (conf.franja_corte || '16:00').slice(0, 5),
     franja_por_corte: conf.franja_por_corte ?? false,
     // El logo, ya en puntos de impresora. Ver `lib/LogoTermico.js`.
@@ -471,6 +473,20 @@ export default function ConfiguracionScreen() {
   const [nuevaCatInsumo, setNuevaCatInsumo] = useState('');
   const [nuevaUni, setNuevaUni] = useState('');
 
+  // Las que ya tienen platillos: abrir La Caja en una vacía no serviría. La
+  // guardada se ofrece aunque se haya vaciado, para que se vea y se cambie.
+  const recetas = useAppStore((s) => s.recetas);
+  const opcionesDeInicio = [
+    ...new Set(
+      [
+        ...(recetas || [])
+          .filter((r) => r.activo !== false)
+          .map((r) => r.categoria || SIN_CATEGORIA),
+        conf.pos_categoria_inicial,
+      ].filter((c) => c && c !== TODAS),
+    ),
+  ].sort((a, b) => a.localeCompare(b, 'es'));
+
   // Si el local todavía no ha fijado una lista, se está viendo la de fábrica.
   // Se dice, porque al guardar dejará de serlo.
   const deFabrica = {
@@ -531,6 +547,7 @@ export default function ConfiguracionScreen() {
       // en el POS y lo que enruta la pantalla de zonas— y `categorias_insumo`
       // es el ALMACÉN. Ver la migración del 01-sep.
       categorias: categorias,
+      pos_categoria_inicial: form.pos_categoria_inicial || null,
       categorias_insumo: categoriasInsumo,
       unidades: unidades,
       printer_baud: nuevaImp.puerto || conf.printer_baud || '9100',
@@ -1147,6 +1164,37 @@ export default function ConfiguracionScreen() {
                       </span>
                     ))}
                   </div>
+
+                  <label
+                    htmlFor="pos-categoria-inicial"
+                    className="text-[10px] font-black text-adm-muted uppercase tracking-widest block mt-6 mb-2"
+                  >
+                    La Caja abre en
+                  </label>
+                  <select
+                    id="pos-categoria-inicial"
+                    value={form.pos_categoria_inicial}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        pos_categoria_inicial: e.target.value,
+                      })
+                    }
+                    className="w-full sm:w-80 px-4 py-3 bg-adm-bg border-2 border-adm-field rounded-ui font-bold text-sm text-adm-ink outline-none focus:border-adm-info"
+                  >
+                    <option value="">La primera categoría</option>
+                    <option value={TODAS}>{TODAS}</option>
+                    {opcionesDeInicio.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-xs font-bold text-adm-muted mt-2">
+                    Vale mientras se juntan ventas. Con 7 días de venta y 100
+                    productos vendidos, La Caja abre en{' '}
+                    <strong>Lo más vendido</strong>.
+                  </p>
                 </div>
 
                 {/* ── EL ALMACÉN, QUE NO ES EL MENÚ ──────────────────────

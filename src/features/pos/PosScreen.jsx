@@ -19,7 +19,8 @@ import {
   Trash2,
   Plus,
   Minus,
-  Utensils,
+  ArrowDownAZ,
+  TrendingUp,
   ReceiptText,
   BellRing,
   Users,
@@ -39,6 +40,12 @@ import {
   totalesDeOrden,
 } from '../../lib/Fiscal';
 import { metodoDePago, montosDeVenta } from '../../lib/Pago';
+import {
+  acomodarMenu,
+  guardarOrdenElegido,
+  leerOrdenElegido,
+} from '../../lib/OrdenDelPos';
+import { usePosOrdenStore } from '../../store/posOrden';
 import { filtrarPorBusqueda } from '../../lib/BusquedaPos';
 import {
   fusionarConGuardado,
@@ -283,7 +290,10 @@ export default function PosScreen() {
   };
 
   const [carrito, setCarrito] = useState([]);
-  const [categoriaActiva, setCategoriaActiva] = useState('Todas');
+  // null: nadie ha tocado una; abre en la que toque (`acomodarMenu`).
+  const [categoriaTocada, setCategoriaTocada] = useState(null);
+  const [ordenCatalogo, setOrdenCatalogo] = useState(leerOrdenElegido);
+  const filasDeOrden = usePosOrdenStore((s) => s.filas);
   // Lo tecleado en el buscador (0.3.3). Mientras haya algo, la categoría se
   // ignora y se busca en todo; al borrarlo, vuelve la categoría que había.
   const [busqueda, setBusqueda] = useState('');
@@ -673,15 +683,21 @@ export default function PosScreen() {
   const menuList = (recetas || []).filter(
     (r) => verOtraCarta || seVendeEn(r, franjaCarta),
   );
-  const categoriasUnicas = [
-    'Todas',
-    ...new Set(menuList.map((p) => p.categoria || 'Sin Categoría')),
-  ];
+  const {
+    pestanas,
+    activa: categoriaActiva,
+    enPantalla,
+  } = acomodarMenu({
+    menu: menuList,
+    filas: filasDeOrden,
+    franja: franjaCarta,
+    orden: ordenCatalogo,
+    inicial: configuracion?.pos_categoria_inicial,
+    elegida: categoriaTocada,
+  });
   const productosFiltrados = busqueda.trim()
     ? filtrarPorBusqueda(menuList, busqueda)
-    : menuList.filter(
-        (p) => categoriaActiva === 'Todas' || p.categoria === categoriaActiva,
-      );
+    : enPantalla;
 
   // Las DOS conectividades. Aquí sólo interesa la local: sin hub no hay papel,
   // pero la venta se registra igual y sincroniza por su cuenta.
@@ -2651,52 +2667,90 @@ export default function PosScreen() {
           </div>
         </div>
 
-        <div className="bg-ops-panel px-4 py-3 border-b border-ops-border flex gap-3 overflow-x-auto custom-scrollbar shrink-0 transition-colors duration-lenta">
-          {categoriasUnicas.map((cat) => (
-            <button
-              key={cat}
-              onClick={() => setCategoriaActiva(cat)}
-              className={`px-5 py-2.5 rounded-ui font-black text-sm whitespace-nowrap transition-all border ${
-                categoriaActiva === cat
-                  ? 'bg-ops-danger text-ops-danger-fg shadow-lg shadow-ops-danger/30 border-ops-danger'
-                  : 'bg-ops-panel-2 text-ops-muted border-transparent hover:border-ops-border dark:hover:border-ops-border hover:text-ops-ink dark:hover:text-ops-ink'
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
-          {hayOtraCarta && (
-            <button
-              type="button"
-              aria-pressed={verOtraCarta}
-              onClick={() => setOtraCartaEn(verOtraCarta ? null : franjaCarta)}
-              className={`ml-auto px-5 py-2.5 rounded-ui font-black text-sm whitespace-nowrap transition-all border border-dashed ${
-                verOtraCarta
-                  ? 'bg-ops-accent/15 text-ops-ink border-ops-accent'
-                  : 'bg-ops-panel-2 text-ops-muted border-ops-border hover:text-ops-ink'
-              }`}
-            >
-              {verOtraCarta
-                ? `Ocultar carta de la ${otraCarta}`
-                : `Carta de la ${otraCarta}`}
-            </button>
-          )}
+        <div className="bg-ops-panel px-4 py-3 border-b border-ops-border flex items-center gap-3 shrink-0 transition-colors duration-lenta">
+          <div className="flex-1 min-w-0 flex gap-3 overflow-x-auto custom-scrollbar">
+            {pestanas.map((cat) => (
+              <button
+                key={cat}
+                onClick={() => setCategoriaTocada(cat)}
+                aria-pressed={categoriaActiva === cat}
+                className={`px-5 py-2.5 rounded-ui font-black text-sm whitespace-nowrap transition-all border ${
+                  categoriaActiva === cat
+                    ? 'bg-ops-danger text-ops-danger-fg shadow-lg shadow-ops-danger/30 border-ops-danger'
+                    : 'bg-ops-panel-2 text-ops-muted border-transparent hover:border-ops-border dark:hover:border-ops-border hover:text-ops-ink dark:hover:text-ops-ink'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+            {hayOtraCarta && (
+              <button
+                type="button"
+                aria-pressed={verOtraCarta}
+                onClick={() =>
+                  setOtraCartaEn(verOtraCarta ? null : franjaCarta)
+                }
+                className={`ml-auto px-5 py-2.5 rounded-ui font-black text-sm whitespace-nowrap transition-all border border-dashed ${
+                  verOtraCarta
+                    ? 'bg-ops-accent/15 text-ops-ink border-ops-accent'
+                    : 'bg-ops-panel-2 text-ops-muted border-ops-border hover:text-ops-ink'
+                }`}
+              >
+                {verOtraCarta
+                  ? `Ocultar carta de la ${otraCarta}`
+                  : `Carta de la ${otraCarta}`}
+              </button>
+            )}
+          </div>
+          {/* El mismo selector que Mesas (G11). Fuera de la fila que se
+              desliza: dentro quedaría al final y nadie lo vería. */}
+          <div
+            role="group"
+            aria-label="Orden de los productos"
+            className="flex bg-ops-panel-2 p-1 rounded-ui border border-ops-border shrink-0"
+          >
+            {[
+              ['ventas', 'Ventas', TrendingUp],
+              ['alfabetico', 'A-Z', ArrowDownAZ],
+            ].map(([id, texto, Icono]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={ordenCatalogo === id}
+                aria-label={texto}
+                title={
+                  id === 'ventas'
+                    ? 'Lo que más se vende primero'
+                    : 'Orden alfabético'
+                }
+                onClick={() => {
+                  setOrdenCatalogo(id);
+                  guardarOrdenElegido(id);
+                }}
+                className={`min-w-10 min-h-10 px-2.5 rounded-ui font-bold text-xs flex items-center justify-center gap-1.5 transition-all ${
+                  ordenCatalogo === id
+                    ? 'bg-ops-accent text-ops-accent-fg shadow-sm'
+                    : 'text-ops-muted hover:text-ops-ink'
+                }`}
+              >
+                <Icono className="w-4 h-4" />
+                <span className="hidden sm:inline">{texto}</span>
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* El hueco de abajo en estrecho es para la barra flotante del
             carrito: sin él, el último producto queda debajo y no se puede
             tocar — y es justo el que acabas de añadir al menú. */}
         <div className="flex-1 overflow-y-auto p-5 pb-24 lg:pb-5 custom-scrollbar bg-ops-panel-2 transition-colors duration-lenta">
-          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-4">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(max(7rem,calc((100%-3rem)/5)),1fr))] gap-3">
             {productosFiltrados.map((prod) => (
               <button
                 key={prod.id}
                 onClick={() => agregarAlCarrito(prod)}
-                className="bg-ops-panel border-2 border-ops-border p-5 rounded-ui-lg flex flex-col items-center justify-center text-center gap-3 hover:border-ops-accent dark:hover:border-ops-accent hover:shadow-lg hover:-translate-y-1 transition-all group"
+                className="bg-ops-panel border-2 border-ops-border px-2.5 py-3 min-h-[72px] rounded-ui-lg flex flex-col items-center justify-center text-center hover:border-ops-accent dark:hover:border-ops-accent hover:shadow-lg hover:-translate-y-1 transition-all"
               >
-                <div className="w-16 h-16 bg-ops-panel-2 rounded-full flex items-center justify-center group-hover:bg-ops-accent/10 dark:group-hover:bg-ops-accent/20 transition-colors">
-                  <Utensils className="w-6 h-6 text-ops-muted group-hover:text-ops-accent transition-colors" />
-                </div>
                 <div>
                   <p className="font-black text-ops-ink text-sm leading-tight line-clamp-2">
                     {prod.nombre}
@@ -2706,7 +2760,7 @@ export default function PosScreen() {
                       Carta de la {otraCarta}
                     </p>
                   )}
-                  <p className="text-ops-ok font-black mt-2 text-lg">
+                  <p className="text-ops-ok font-black mt-1 text-base">
                     {formatoDinero(
                       getPrecio(conPrecioDeCarta(prod, franjaCarta)),
                     )}

@@ -3,7 +3,7 @@
 // Mockea los stores (useAppStore/useSyncStore/useAuthStore) y captura el payload
 // de venta encolado para probar que IVA/subtotal salen del motor y la propina
 // queda FUERA de la base gravable (regresión D4 en el flujo completo).
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -40,6 +40,11 @@ vi.mock('../auth/useAuthStore', () => ({
   }),
 }));
 vi.mock('./components/TicketImpresion', () => ({ default: () => null }));
+
+// Quien trae el orden de la base se prueba aparte; aquí se le pone a mano.
+vi.mock('../../store/posOrden', () => ({
+  usePosOrdenStore: (elegir) => elegir({ filas: h.orden || [] }),
+}));
 
 import PosScreen from './PosScreen';
 
@@ -200,9 +205,7 @@ describe('Integración · cuenta parcial en mesa → cobro', () => {
     montarMesa();
 
     // 1 · Se elige qué se lleva el grupo: 2 de las 4 cervezas.
-    await user.click(
-      screen.getByRole('button', { name: /Separar cuenta/ }),
-    );
+    await user.click(screen.getByRole('button', { name: /Separar cuenta/ }));
     const mas = await screen.findByRole('button', {
       name: /Sumar una unidad de Cerveza/,
     });
@@ -246,9 +249,7 @@ describe('Integración · cuenta parcial en mesa → cobro', () => {
     const user = userEvent.setup();
     montarMesa();
 
-    await user.click(
-      screen.getByRole('button', { name: /Separar cuenta/ }),
-    );
+    await user.click(screen.getByRole('button', { name: /Separar cuenta/ }));
     const mas = await screen.findByRole('button', {
       name: /Sumar una unidad de Cerveza/,
     });
@@ -292,9 +293,7 @@ describe('Integración · cuenta parcial en mesa → cobro', () => {
     montarMesa(0); // sin comensales: como cualquier mesa al empezar
 
     // Se separan 2 de las 4 cervezas.
-    await user.click(
-      screen.getByRole('button', { name: /Separar cuenta/ }),
-    );
+    await user.click(screen.getByRole('button', { name: /Separar cuenta/ }));
     const mas = await screen.findByRole('button', {
       name: /Sumar una unidad de Cerveza/,
     });
@@ -455,7 +454,12 @@ describe('Integración · carta de la tarde', () => {
   const montar = (configuracion) => {
     Object.assign(h.app, {
       recetas: [AGUA, DESAYUNO, CENA],
-      configuracion: { precios_incluyen_iva: true, ...configuracion },
+      // Abre en «Todas»: aquí se mira qué carta sale, no en qué orden.
+      configuracion: {
+        precios_incluyen_iva: true,
+        pos_categoria_inicial: 'Todas',
+        ...configuracion,
+      },
     });
     return render(
       <MemoryRouter>
@@ -682,5 +686,59 @@ describe('Integración · carta de la tarde', () => {
       [34, 1],
       [38, 1],
     ]);
+  });
+});
+
+describe('Integración · en qué abre La Caja (0.3.21)', () => {
+  const RECETAS = [
+    { id: 1, nombre: 'Agua', precio_venta: 30, categoria: 'Bebidas' },
+    { id: 2, nombre: 'Pozole', precio_venta: 120, categoria: 'Platillos' },
+    { id: 3, nombre: 'Enchiladas', precio_venta: 110, categoria: 'Platillos' },
+  ];
+  const montar = (orden, configuracion = {}) => {
+    h.orden = orden;
+    Object.assign(h.app, { recetas: RECETAS, configuracion });
+    return render(
+      <MemoryRouter>
+        <PosScreen />
+      </MemoryRouter>,
+    );
+  };
+  const tarjetas = () =>
+    screen
+      .getAllByRole('button', { name: /^(Agua|Pozole|Enchiladas)/ })
+      .map((b) => b.textContent.match(/^[A-Za-z]+/)[0]);
+  const fila = (arranco) => ({
+    carta: 'todo',
+    productos: ['3', '1', '2'],
+    categorias: ['Platillos', 'Bebidas'],
+    arranco,
+  });
+  beforeEach(() => localStorage.removeItem('pos_orden_catalogo'));
+  afterEach(() => {
+    h.orden = [];
+  });
+
+  it('sin ventas suficientes, en la categoría que eligió el dueño', () => {
+    montar([fila(false)], { pos_categoria_inicial: 'Bebidas' });
+    expect(screen.queryByRole('button', { name: 'Lo más vendido' })).toBeNull();
+    expect(tarjetas()).toEqual(['Agua']);
+  });
+
+  it('con ventas, en lo más vendido; A-Z ordena las demás y se recuerda', async () => {
+    const user = userEvent.setup();
+    const { unmount } = montar([fila(true)], {
+      pos_categoria_inicial: 'Bebidas',
+    });
+    expect(tarjetas()).toEqual(['Enchiladas', 'Agua', 'Pozole']);
+    await user.click(screen.getByRole('button', { name: 'A-Z' }));
+    expect(tarjetas()).toEqual(['Enchiladas', 'Agua', 'Pozole']);
+    await user.click(screen.getByRole('button', { name: 'Todas' }));
+    expect(tarjetas()).toEqual(['Agua', 'Enchiladas', 'Pozole']);
+    unmount();
+    montar([fila(true)]);
+    expect(
+      screen.getByRole('button', { name: 'A-Z' }).getAttribute('aria-pressed'),
+    ).toBe('true');
   });
 });
