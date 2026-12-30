@@ -8,11 +8,14 @@
 //   3. "Lista" le avisa a quien mandó la ronda y a nadie más.
 //   4. Al cerrar el turno, el Mostrador entregado se queda entregado y el que
 //      nadie confirmó se cierra solo y deja rastro.
+//   5. Un platillo que sale en otra estación que su categoría: se cambia en
+//      Ajustes y el teléfono lo manda ahí al volver a abrir.
 import { test, expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import {
   DUENO,
   PIN,
+  abrirCajaDelDueno,
   abrirComo,
   abrirMesa,
   agregar,
@@ -288,5 +291,67 @@ test('al cerrar el turno, el Mostrador sin confirmar se cierra y deja rastro', a
     expect(rastro[0].detalles).not.toContain(una.folio);
   } finally {
     await barista.ctx.close();
+  }
+});
+
+test('un platillo sale en la estación que se le puso, no en la de su categoría', async ({
+  browser,
+}) => {
+  // La prueba de arriba cierra el turno.
+  await turnoNuevo(d);
+  const mesero = await abrirComo(browser, 'mesero');
+  const dueno = await abrirCajaDelDueno(browser);
+  const mesa = revisar(
+    await d.from('mesas').select('id').eq('nombre', MESA).single(),
+  );
+  try {
+    await dueno.page.goto('/zonas-produccion');
+    await dueno.page
+      .getByRole('button', { name: 'Platillos de Platos fuertes' })
+      .click();
+    await dueno.page.getByLabel('Quesadilla a Barra').click();
+    await dueno.page
+      .getByRole('button', { name: 'Guardar', exact: true })
+      .click();
+    await expect
+      .poll(
+        async () =>
+          revisar(
+            await d
+              .from('configuracion')
+              .select('enrutamiento_platillos')
+              .single(),
+          ).enrutamiento_platillos,
+        { timeout: 15_000 },
+      )
+      .toEqual({ 2: 'Barra' });
+    // Los Ajustes no viajan en vivo (H82): el teléfono los lee al abrir.
+    await mesero.page.goto('/mesas');
+    await abrirMesa(mesero.page, MESA);
+    await agregar(mesero.page, 'Quesadilla');
+    await agregar(mesero.page, 'Tacos de res');
+    await mandar(mesero.page);
+    const reparto = async () =>
+      revisar(
+        await d
+          .from('comandas')
+          .select('items')
+          .eq('mesa_id', mesa.id)
+          .eq('estado', 'preparando'),
+      )
+        .map((c) => c.items.map((i) => `${i.nombre}: ${i.destino}`).join())
+        .sort();
+    await expect
+      .poll(reparto, { timeout: 15_000 })
+      .toEqual(['Quesadilla: Barra', 'Tacos de res: Cocina']);
+  } finally {
+    revisar(
+      await d
+        .from('configuracion')
+        .update({ enrutamiento_platillos: {} })
+        .neq('enrutamiento_platillos', '{}')
+        .select('id'),
+    );
+    await soltar(mesero, dueno);
   }
 });

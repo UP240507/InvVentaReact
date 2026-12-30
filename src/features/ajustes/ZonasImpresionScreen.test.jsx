@@ -164,4 +164,51 @@ describe('minutos y categorías sin repartir (0.3.21)', () => {
     expect(v.getByLabelText('Jugos a Barra').checked).toBe(true);
     Object.assign(app, antes);
   });
+
+  it('un postre puede salir en otra estación que su categoría, y volver', async () => {
+    const guardado = [];
+    const antes = { ...app };
+    Object.assign(app, {
+      configuracion: {
+        zonas_produccion: ['Cocina', 'Barra'],
+        enrutamiento: { Postres: 'Cocina' },
+        enrutamiento_platillos: { 2: 'Barra' },
+      },
+      recetas: [
+        { id: 1, nombre: 'Flan', categoria: 'Postres' },
+        { id: 2, nombre: 'Affogato', categoria: 'Postres' },
+      ],
+      updateConfiguracion: (c) => guardado.push(c),
+    });
+    const usuario = userEvent.setup();
+    const v = render(<ZonasImpresionScreen />);
+    expect(v.getByText(/2 platillos, 1 en otra estación/)).toBeTruthy();
+    expect(v.queryByLabelText('Flan a Barra')).toBeNull();
+    await usuario.click(
+      v.getByRole('button', { name: 'Platillos de Postres' }),
+    );
+    expect(v.getByLabelText('Affogato a Barra').checked).toBe(true);
+    expect(v.getByLabelText('Flan a Cocina').checked).toBe(true);
+    expect(v.queryByText(/falta guardar/)).toBeNull();
+
+    await usuario.click(v.getByLabelText('Flan a Barra'));
+    await usuario.click(v.getByLabelText('Affogato a Cocina'));
+    expect(v.getByText(/falta guardar/)).toBeTruthy();
+    await usuario.click(v.getByRole('button', { name: /Guardar reglas/ }));
+    // Affogato volvió a su categoría: no se guarda como excepción.
+    expect(guardado[0].enrutamiento_platillos).toEqual({ 1: 'Barra' });
+    expect(guardado[0].enrutamiento).toEqual({ Postres: 'Cocina' });
+
+    // Si la categoría se muda a donde ya salía el platillo, tampoco.
+    await usuario.click(v.getByLabelText('Postres a Barra'));
+    await usuario.click(v.getByRole('button', { name: /Guardar reglas/ }));
+    expect(guardado[1].enrutamiento_platillos).toEqual({});
+    await usuario.click(v.getByLabelText('Postres a Cocina'));
+
+    // Quitar la barra regresa el platillo a la estación de su categoría.
+    await usuario.click(v.getByRole('button', { name: 'Quitar Barra' }));
+    await usuario.click(v.getByRole('button', { name: /Guardar reglas/ }));
+    expect(guardado[2].enrutamiento_platillos).toEqual({});
+    Object.assign(app, antes);
+  });
 });

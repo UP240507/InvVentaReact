@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { Fragment, useState, useEffect, useMemo } from 'react';
 import { useAppStore } from '../../store/useAppStore';
 import { PageShell, PageHeader, Button } from '../../components/ui';
 import { ESTACION_POR_OMISION } from '../../lib/Estaciones';
@@ -6,6 +6,8 @@ import { esPaquete } from '../../lib/Inventario';
 import {
   Printer,
   ReceiptText,
+  ChevronDown,
+  ChevronRight,
   Plus,
   X,
   Save,
@@ -21,6 +23,41 @@ const iconoEstacion = (nombre) => {
   return UtensilsCrossed;
 };
 
+/** Las celdas de una fila: una por estación, y se toca la celda entera. */
+function CeldasDeEstacion({ zonas, grupo, nombre, elegida, tenue, onElegir }) {
+  return zonas.map((z) => {
+    const aqui = elegida === z;
+    return (
+      <td
+        key={z}
+        className={`p-0 text-center ${aqui && !tenue ? 'bg-adm-info/10' : 'group-hover:bg-adm-bg'}`}
+      >
+        <label className="flex items-center justify-center min-h-12 cursor-pointer">
+          <input
+            type="radio"
+            name={grupo}
+            aria-label={`${nombre} a ${z}`}
+            checked={aqui}
+            onChange={() => onElegir(z)}
+            className={`w-5 h-5 accent-adm-info cursor-pointer ${tenue ? 'opacity-40' : ''}`}
+          />
+        </label>
+      </td>
+    );
+  });
+}
+
+function CeldaDePaquete({ columnas }) {
+  return (
+    <td
+      colSpan={columnas}
+      className="px-3 py-1.5 text-center text-xs font-bold text-adm-muted"
+    >
+      Cada platillo del paquete sale en su estación
+    </td>
+  );
+}
+
 export default function ZonasImpresionScreen() {
   const {
     configuracion,
@@ -33,6 +70,9 @@ export default function ZonasImpresionScreen() {
   const [zonas, setZonas] = useState(['Cocina', 'Barra']);
   const [nuevaZona, setNuevaZona] = useState('');
   const [enrutamiento, setEnrutamiento] = useState({});
+  // Sólo los que NO salen donde su categoría: { [id de receta]: estación }.
+  const [porPlatillo, setPorPlatillo] = useState({});
+  const [abiertas, setAbiertas] = useState(() => new Set());
   // Los minutos en que «listo» pide confirmar, por estación (G6).
   const [minutos, setMinutos] = useState({});
 
@@ -76,19 +116,24 @@ export default function ZonasImpresionScreen() {
   }, [recetas, configuracion]);
 
   const { platillosPorCategoria, soloPaquetes } = useMemo(() => {
-    const cuenta = new Map();
-    const conPlatillo = new Set();
+    const porCategoria = new Map();
     for (const r of recetas || []) {
       if (r.activo === false) continue;
       const c = r.categoria || 'Sin Categoría';
-      cuenta.set(c, (cuenta.get(c) || 0) + 1);
-      if (!esPaquete(r)) conPlatillo.add(c);
+      if (!porCategoria.has(c)) porCategoria.set(c, []);
+      porCategoria.get(c).push(r);
     }
+    for (const lista of porCategoria.values())
+      lista.sort((a, b) =>
+        String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es'),
+      );
     // Un paquete no va a una estación: `construirItemsComanda` manda cada
-    // platillo suyo a la de su propia categoría. Pedir estación para una
-    // categoría que sólo trae paquetes sería preguntar algo que nadie lee.
-    const solo = new Set([...cuenta.keys()].filter((c) => !conPlatillo.has(c)));
-    return { platillosPorCategoria: cuenta, soloPaquetes: solo };
+    // platillo suyo a la que le toca. Pedir estación para una categoría que
+    // sólo trae paquetes sería preguntar algo que nadie lee.
+    const solo = new Set(
+      [...porCategoria].filter(([, l]) => l.every(esPaquete)).map(([c]) => c),
+    );
+    return { platillosPorCategoria: porCategoria, soloPaquetes: solo };
   }, [recetas]);
 
   useEffect(() => {
@@ -105,6 +150,7 @@ export default function ZonasImpresionScreen() {
       if (configuracion.enrutamiento) {
         setEnrutamiento(configuracion.enrutamiento);
       }
+      setPorPlatillo(configuracion.enrutamiento_platillos || {});
       setMinutos(configuracion.confirmar_listo_min || {});
     }
   }, [configuracion]);
@@ -129,6 +175,12 @@ export default function ZonasImpresionScreen() {
       if (nuevoEnr[cat] === zonaEliminar) nuevoEnr[cat] = fallback;
     });
     setEnrutamiento(nuevoEnr);
+    // El platillo que salía ahí vuelve a la estación de su categoría.
+    setPorPlatillo((p) =>
+      Object.fromEntries(
+        Object.entries(p).filter(([, z]) => z !== zonaEliminar),
+      ),
+    );
     setMinutos(({ [zonaEliminar]: _, ...resto }) => resto);
   };
 
@@ -150,9 +202,43 @@ export default function ZonasImpresionScreen() {
 
   // La tabla queda lejos del botón de arriba: sin este aviso, repartir y
   // salirse sin guardar parece haber funcionado.
-  const repartoCambiado = categoriasMenu.some(
-    (c) => (enrutamiento[c] || '') !== (configuracion?.enrutamiento?.[c] || ''),
-  );
+  const repartoCambiado =
+    categoriasMenu.some(
+      (c) =>
+        (enrutamiento[c] || '') !== (configuracion?.enrutamiento?.[c] || ''),
+    ) ||
+    [...platillosPorCategoria.values()]
+      .flat()
+      .some(
+        (r) =>
+          (porPlatillo[r.id] || '') !==
+          (configuracion?.enrutamiento_platillos?.[r.id] || ''),
+      );
+
+  // Tocar la estación de la categoría quita la excepción en vez de guardarla:
+  // si mañana la categoría se muda, el platillo se muda con ella.
+  const asignarPlatillo = (receta, categoria, zona) =>
+    setPorPlatillo((prev) => {
+      const { [receta.id]: _, ...resto } = prev;
+      return enrutamiento[categoria] === zona
+        ? resto
+        : { ...resto, [receta.id]: zona };
+    });
+
+  // Con muchas categorías la tabla se parte en dos, lado a lado, para que la
+  // página no crezca. Con más de tres estaciones cada mitad ya no cabría.
+  const mitad = Math.ceil(categoriasMenu.length / 2);
+  const columnas =
+    categoriasMenu.length > 7 && zonas.length <= 3
+      ? [categoriasMenu.slice(0, mitad), categoriasMenu.slice(mitad)]
+      : [categoriasMenu];
+
+  const abrirCategoria = (cat) =>
+    setAbiertas((prev) => {
+      const n = new Set(prev);
+      if (!n.delete(cat)) n.add(cat);
+      return n;
+    });
 
   const asignarCategoria = (categoria, zona) => {
     setEnrutamiento((prev) => ({ ...prev, [categoria]: zona }));
@@ -164,6 +250,22 @@ export default function ZonasImpresionScreen() {
       ...Object.fromEntries(sinEstacion.map((c) => [c, zona])),
     }));
 
+  // Lo que coincide con su categoría deja de ser excepción, también cuando fue
+  // la categoría la que se mudó: así sólo se guarda lo que de verdad va aparte.
+  const soloExcepciones = () => {
+    const deCategoria = new Map(
+      (recetas || []).map((r) => [
+        String(r.id),
+        enrutamiento[r.categoria || 'Sin Categoría'],
+      ]),
+    );
+    return Object.fromEntries(
+      Object.entries(porPlatillo).filter(
+        ([id, z]) => deCategoria.get(id) !== z,
+      ),
+    );
+  };
+
   const guardar = () => {
     // Un solo camino de guardado: updateConfiguracion ya persiste (optimista +
     // Supabase/cola). NO duplicar con enqueueAction (causaba doble escritura).
@@ -171,6 +273,7 @@ export default function ZonasImpresionScreen() {
       ...configuracion,
       zonas_produccion: zonas,
       enrutamiento,
+      enrutamiento_platillos: soloExcepciones(),
       confirmar_listo_min: minutos,
       imprimir_comandas: imprimirComandas,
       flujo_cuenta: flujoCuenta,
@@ -311,118 +414,131 @@ export default function ZonasImpresionScreen() {
         </div>
       </div>
 
-      <div className="flex flex-col lg:flex-row gap-8 flex-1">
-        {/* PANEL IZQUIERDO: ESTACIONES */}
-        <div className="w-full lg:w-1/3 space-y-6">
-          <div className="bg-white dark:bg-adm-panel p-6 rounded-ui-lg border-2 border-adm-border shadow-sm">
-            <h3 className="text-xs font-black text-adm-muted uppercase tracking-widest mb-4 flex items-center gap-2">
+      {/* Las estaciones van arriba y a lo ancho: al lado, dejaban media página
+          en blanco y le quitaban a la tabla el sitio para partirse en dos. */}
+      <div className="space-y-8">
+        <div className="bg-white dark:bg-adm-panel p-6 rounded-ui-lg border-2 border-adm-border shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <h3 className="text-xs font-black text-adm-muted uppercase tracking-widest flex items-center gap-2">
               <Server className="w-4 h-4" /> Estaciones Activas
             </h3>
 
-            <form onSubmit={agregarZona} className="flex gap-2 mb-6">
+            <form onSubmit={agregarZona} className="flex gap-2 w-full sm:w-72">
               <input
                 type="text"
                 value={nuevaZona}
                 onChange={(e) => setNuevaZona(e.target.value)}
                 placeholder="Ej. Parrilla, Postres..."
-                className="flex-1 px-4 py-3 bg-adm-bg border-2 border-adm-field rounded-ui font-bold text-adm-ink outline-none focus:border-adm-info dark:focus:border-adm-info transition-colors"
+                className="flex-1 min-w-0 px-4 py-2 bg-adm-bg border-2 border-adm-field rounded-ui font-bold text-adm-ink outline-none focus:border-adm-info dark:focus:border-adm-info transition-colors"
               />
               <button
                 type="submit"
-                className="px-4 py-3 bg-adm-info text-adm-info-fg rounded-ui font-black hover:bg-adm-info transition-colors"
+                aria-label="Agregar estación"
+                className="px-4 py-2 bg-adm-info text-adm-info-fg rounded-ui font-black hover:bg-adm-info transition-colors"
               >
                 <Plus className="w-5 h-5" />
               </button>
             </form>
+          </div>
 
-            <div className="space-y-3">
-              {zonas.map((zona) => {
-                const Icon = iconoEstacion(zona);
-                return (
-                  <div
-                    key={zona}
-                    className="bg-adm-bg border-2 border-adm-border px-4 py-3 rounded-ui group"
-                  >
-                    <div className="flex justify-between items-center">
-                      <span className="font-black text-adm-ink flex items-center gap-3">
-                        <Icon className="w-4 h-4 text-adm-muted" /> {zona}
-                      </span>
-                      <button
-                        onClick={() => quitarZona(zona)}
-                        aria-label={`Quitar ${zona}`}
-                        className="text-adm-muted hover:text-adm-danger dark:hover:text-adm-danger opacity-0 group-hover:opacity-100 focus:opacity-100 transition-all"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-                    <label className="mt-2 flex items-center justify-between gap-3 text-xs font-bold text-adm-muted">
-                      <span>
-                        Confirmar “listo” antes de (min)
-                        <span className="block font-medium">
-                          0: no pregunta
-                        </span>
-                      </span>
-                      <input
-                        type="number"
-                        min={0}
-                        max={30}
-                        step={1}
-                        value={minutos[zona] ?? 0}
-                        onChange={(e) =>
-                          setMinutos((m) => ({
-                            ...m,
-                            [zona]: Math.min(
-                              30,
-                              Math.max(
-                                0,
-                                Math.trunc(Number(e.target.value)) || 0,
-                              ),
-                            ),
-                          }))
-                        }
-                        aria-label={`Minutos para confirmar listo en ${zona}`}
-                        className="w-16 px-2 py-2 text-center bg-white dark:bg-adm-panel border-2 border-adm-field rounded-ui font-black text-adm-ink outline-none focus:border-adm-info"
-                      />
-                    </label>
-                    {sinPuesto.includes(zona) && (
-                      <p className="mt-2 text-xs font-bold text-adm-danger">
-                        Ningún puesto trabaja aquí: nadie podrá marcar sin PIN.
-                        Se cambia en Permisos, “Trabaja en”.
-                      </p>
-                    )}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {zonas.map((zona) => {
+              const Icon = iconoEstacion(zona);
+              return (
+                <div
+                  key={zona}
+                  className="bg-adm-bg border-2 border-adm-border px-4 py-3 rounded-ui group"
+                >
+                  <div className="flex justify-between items-center">
+                    <span className="font-black text-adm-ink flex items-center gap-3">
+                      <Icon className="w-4 h-4 text-adm-muted" /> {zona}
+                    </span>
+                    <button
+                      onClick={() => quitarZona(zona)}
+                      aria-label={`Quitar ${zona}`}
+                      className="text-adm-muted hover:text-adm-danger dark:hover:text-adm-danger opacity-0 group-hover:opacity-100 focus:opacity-100 transition-all"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
                   </div>
-                );
-              })}
-              {zonas.length === 0 && (
-                <p className="text-sm font-bold text-adm-muted text-center py-4">
-                  No hay zonas configuradas.
-                </p>
-              )}
-            </div>
+                  <label className="mt-2 flex items-center justify-between gap-3 text-xs font-bold text-adm-muted">
+                    <span>
+                      Confirmar “listo” antes de (min)
+                      <span className="block font-medium">0: no pregunta</span>
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={30}
+                      step={1}
+                      value={minutos[zona] ?? 0}
+                      onChange={(e) =>
+                        setMinutos((m) => ({
+                          ...m,
+                          [zona]: Math.min(
+                            30,
+                            Math.max(
+                              0,
+                              Math.trunc(Number(e.target.value)) || 0,
+                            ),
+                          ),
+                        }))
+                      }
+                      aria-label={`Minutos para confirmar listo en ${zona}`}
+                      className="w-16 px-2 py-2 text-center bg-white dark:bg-adm-panel border-2 border-adm-field rounded-ui font-black text-adm-ink outline-none focus:border-adm-info"
+                    />
+                  </label>
+                  {sinPuesto.includes(zona) && (
+                    <p className="mt-2 text-xs font-bold text-adm-danger">
+                      Ningún puesto trabaja aquí: nadie podrá marcar sin PIN. Se
+                      cambia en Permisos, “Trabaja en”.
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+            {zonas.length === 0 && (
+              <p className="text-sm font-bold text-adm-muted text-center py-4">
+                No hay zonas configuradas.
+              </p>
+            )}
           </div>
         </div>
 
-        {/* PANEL DERECHO: ENRUTAMIENTO */}
-        <div className="w-full lg:w-2/3 bg-white dark:bg-adm-panel rounded-ui-lg border-2 border-adm-border shadow-sm p-6 lg:p-8 flex flex-col h-full">
+        <div className="bg-white dark:bg-adm-panel rounded-ui-lg border-2 border-adm-border shadow-sm p-6">
           <h3 className="text-xl font-black text-adm-ink mb-2">
             A dónde va cada categoría
           </h3>
           <p className="text-sm font-bold text-adm-muted mb-4">
-            Toca la estación que prepara cada una. Se aplica al guardar.
+            Toca la estación que prepara cada una. Si un platillo sale en otra,
+            abre su categoría y cámbialo sólo a él.
           </p>
 
           {sinEstacion.length > 0 && (
-            <p
-              role="status"
-              className="mb-4 p-3 rounded-ui border-2 border-adm-warn bg-adm-warn/10 text-sm font-bold text-adm-ink"
-            >
-              {sinEstacion.length === 1
-                ? 'Falta 1 categoría por repartir'
-                : `Faltan ${sinEstacion.length} categorías por repartir`}
-              {zonas.includes(ESTACION_POR_OMISION)
-                ? `. Mientras tanto van a ${ESTACION_POR_OMISION}.`
-                : '. Mientras tanto no salen en ninguna pantalla.'}
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 mb-4 p-3 rounded-ui border-2 border-adm-warn bg-adm-warn/10 text-sm font-bold text-adm-ink">
+              <p role="status">
+                {sinEstacion.length === 1
+                  ? 'Falta 1 categoría por repartir'
+                  : `Faltan ${sinEstacion.length} categorías por repartir`}
+                {zonas.includes(ESTACION_POR_OMISION)
+                  ? `. Mientras tanto van a ${ESTACION_POR_OMISION}.`
+                  : '. Mientras tanto no salen en ninguna pantalla.'}
+              </p>
+              <p className="flex flex-wrap items-center gap-2">
+                Mandarlas a
+                {zonas.map((z) => (
+                  <button
+                    key={z}
+                    type="button"
+                    onClick={() => repartirLasQueFaltan(z)}
+                    aria-label={`Las que faltan, a ${z}`}
+                    className="px-3 min-h-10 rounded-ui border-2 border-adm-field bg-white dark:bg-adm-panel text-adm-info font-black"
+                  >
+                    {z}
+                  </button>
+                ))}
+              </p>
+            </div>
           )}
 
           {repartoCambiado && (
@@ -449,93 +565,139 @@ export default function ZonasImpresionScreen() {
           ) : (
             // Una columna por estación: se ve de un vistazo qué va a dónde y se
             // cambia con un toque, sin abrir un menú por categoría.
-            <div className="overflow-x-auto custom-scrollbar border-2 border-adm-border rounded-ui">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="bg-adm-bg border-b-2 border-adm-border text-adm-ink">
-                    <th
-                      scope="col"
-                      className="sticky left-0 z-10 bg-adm-bg text-left px-3 py-2 font-black"
-                    >
-                      Categoría
-                    </th>
-                    {zonas.map((z) => (
-                      <th
-                        key={z}
-                        scope="col"
-                        className="px-2 py-2 min-w-24 font-black align-top"
-                      >
-                        {z}
-                        {sinEstacion.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => repartirLasQueFaltan(z)}
-                            aria-label={`Las que faltan, a ${z}`}
-                            className="block mx-auto py-1 text-xs font-bold text-adm-info underline"
-                          >
-                            Las que faltan
-                          </button>
-                        )}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {categoriasMenu.map((cat) => {
-                    const falta = sinEstacion.includes(cat);
-                    const n = platillosPorCategoria.get(cat) || 0;
-                    return (
-                      <tr
-                        key={cat}
-                        className="group border-b border-adm-border last:border-b-0"
-                      >
+            <div
+              className={`grid gap-4 items-start ${columnas.length > 1 ? 'lg:grid-cols-2' : ''}`}
+            >
+              {columnas.map((categorias) => (
+                <div
+                  key={categorias[0]}
+                  className="overflow-x-auto custom-scrollbar border-2 border-adm-border rounded-ui"
+                >
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="bg-adm-bg border-b-2 border-adm-border text-adm-ink">
                         <th
-                          scope="row"
-                          className="sticky left-0 z-10 bg-white dark:bg-adm-panel group-hover:bg-adm-bg text-left px-3 py-1.5 font-bold text-adm-ink"
+                          scope="col"
+                          className="sticky left-0 z-10 bg-adm-bg text-left px-3 py-2 font-black"
                         >
-                          {cat}
-                          <span
-                            className={`block text-xs font-medium ${falta ? 'text-adm-danger' : 'text-adm-muted'}`}
-                          >
-                            {n === 1 ? '1 platillo' : `${n} platillos`}
-                            {falta && ', sin repartir'}
-                          </span>
+                          Categoría
                         </th>
-                        {soloPaquetes.has(cat) ? (
-                          <td
-                            colSpan={zonas.length}
-                            className="px-3 py-1.5 text-center text-xs font-bold text-adm-muted"
+                        {zonas.map((z) => (
+                          <th
+                            key={z}
+                            scope="col"
+                            className="px-2 py-2 min-w-24 font-black align-top"
                           >
-                            Cada platillo del paquete sale en su estación
-                          </td>
-                        ) : (
-                          zonas.map((z) => {
-                            const aqui = enrutamiento[cat] === z;
-                            return (
-                              <td
-                                key={z}
-                                className={`p-0 text-center ${aqui ? 'bg-adm-info/10' : 'group-hover:bg-adm-bg'}`}
-                              >
-                                {/* Toda la celda se toca, no sólo el círculo. */}
-                                <label className="flex items-center justify-center min-h-12 cursor-pointer">
-                                  <input
-                                    type="radio"
-                                    name={`estacion-${cat}`}
-                                    aria-label={`${cat} a ${z}`}
-                                    checked={aqui}
-                                    onChange={() => asignarCategoria(cat, z)}
-                                    className="w-5 h-5 accent-adm-info cursor-pointer"
-                                  />
-                                </label>
-                              </td>
-                            );
-                          })
-                        )}
+                            {z}
+                          </th>
+                        ))}
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                    </thead>
+                    <tbody>
+                      {categorias.map((cat) => {
+                        const falta = sinEstacion.includes(cat);
+                        const platillos = platillosPorCategoria.get(cat) || [];
+                        const n = platillos.length;
+                        const abierta = abiertas.has(cat);
+                        const dePaquetes = soloPaquetes.has(cat);
+                        const aparte = platillos.filter(
+                          (r) =>
+                            !esPaquete(r) &&
+                            porPlatillo[r.id] &&
+                            porPlatillo[r.id] !== enrutamiento[cat],
+                        ).length;
+                        const Flecha = abierta ? ChevronDown : ChevronRight;
+                        const texto = (
+                          <span>
+                            {cat}
+                            <span
+                              className={`block text-xs font-medium ${falta ? 'text-adm-danger' : 'text-adm-muted'}`}
+                            >
+                              {n === 1 ? '1 platillo' : `${n} platillos`}
+                              {falta && ', sin repartir'}
+                              {aparte > 0 && `, ${aparte} en otra estación`}
+                            </span>
+                          </span>
+                        );
+                        return (
+                          <Fragment key={cat}>
+                            <tr className="group border-b border-adm-border last:border-b-0">
+                              <th
+                                scope="row"
+                                className="sticky left-0 z-10 bg-white dark:bg-adm-panel group-hover:bg-adm-bg text-left p-0 font-bold text-adm-ink"
+                              >
+                                {n > 0 && !dePaquetes ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => abrirCategoria(cat)}
+                                    aria-expanded={abierta}
+                                    aria-label={`Platillos de ${cat}`}
+                                    className="w-full min-h-12 px-2 py-1.5 flex items-center gap-1.5 text-left"
+                                  >
+                                    <Flecha className="w-4 h-4 shrink-0 text-adm-muted" />
+                                    {texto}
+                                  </button>
+                                ) : (
+                                  <span className="flex items-center min-h-12 py-1.5 pl-7.5 pr-2">
+                                    {texto}
+                                  </span>
+                                )}
+                              </th>
+                              {dePaquetes ? (
+                                <CeldaDePaquete columnas={zonas.length} />
+                              ) : (
+                                <CeldasDeEstacion
+                                  zonas={zonas}
+                                  grupo={`estacion-${cat}`}
+                                  nombre={cat}
+                                  elegida={enrutamiento[cat]}
+                                  onElegir={(z) => asignarCategoria(cat, z)}
+                                />
+                              )}
+                            </tr>
+                            {abierta &&
+                              platillos.map((r) => {
+                                const propia =
+                                  porPlatillo[r.id] &&
+                                  porPlatillo[r.id] !== enrutamiento[cat];
+                                return (
+                                  <tr
+                                    key={r.id}
+                                    className="group border-b border-adm-border last:border-b-0"
+                                  >
+                                    <th
+                                      scope="row"
+                                      className="sticky left-0 z-10 bg-white dark:bg-adm-panel group-hover:bg-adm-bg text-left pl-10 pr-2 py-1.5 font-medium text-adm-ink"
+                                    >
+                                      {r.nombre}
+                                    </th>
+                                    {esPaquete(r) ? (
+                                      <CeldaDePaquete columnas={zonas.length} />
+                                    ) : (
+                                      <CeldasDeEstacion
+                                        zonas={zonas}
+                                        grupo={`platillo-${r.id}`}
+                                        nombre={r.nombre}
+                                        elegida={
+                                          porPlatillo[r.id] || enrutamiento[cat]
+                                        }
+                                        // Tenue: sólo sigue a su categoría.
+                                        tenue={!propia}
+                                        onElegir={(z) =>
+                                          asignarPlatillo(r, cat, z)
+                                        }
+                                      />
+                                    )}
+                                  </tr>
+                                );
+                              })}
+                          </Fragment>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ))}
             </div>
           )}
         </div>
