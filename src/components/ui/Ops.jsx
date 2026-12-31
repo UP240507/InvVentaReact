@@ -346,6 +346,7 @@ export function AvisoOffline({ children, className = '' }) {
 // se ve como un cuadro del sistema). Todo lo que pregunte usa esto.
 export function OpsModal({
   titulo,
+  subtitulo,
   icono: Icono,
   onClose,
   children,
@@ -361,7 +362,7 @@ export function OpsModal({
   useCierreConEscape(onClose, cerrarConEscape);
 
   return (
-    <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-ops-ink/50 backdrop-blur-md animate-in fade-in">
+    <div className="fixed inset-0 z-[150] flex items-center justify-center p-3 sm:p-4 velo animate-in fade-in">
       <Elemento
         className={unir(
           'bg-ops-panel rounded-ui-lg border-2 border-ops-border shadow-2xl w-full flex flex-col max-h-[90dvh] overflow-hidden animate-in zoom-in-95 text-ops-ink',
@@ -369,31 +370,42 @@ export function OpsModal({
         )}
         {...props}
       >
-        <div className="p-6 border-b-2 border-ops-border flex justify-between items-center shrink-0">
+        <div className="px-5 py-4 border-b-2 border-ops-border flex justify-between items-center gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             {Icono && (
               <div className="bg-ops-accent/10 p-2 rounded-ui shrink-0">
                 <Icono className="w-5 h-5 text-ops-accent" />
               </div>
             )}
-            <h3 className="text-xl font-black font-syne truncate">{titulo}</h3>
+            {/* Sin `truncate`: Syne es ancha y en el teléfono el título decía
+                «Reservar Terr…». Baja a otro renglón antes que cortarse. */}
+            <div className="min-w-0">
+              <h3 className="text-lg sm:text-xl font-black font-syne leading-tight break-words text-balance">
+                {titulo}
+              </h3>
+              {subtitulo && (
+                <div className="text-xs font-bold text-ops-muted mt-1">
+                  {subtitulo}
+                </div>
+              )}
+            </div>
           </div>
           {onClose && (
             <button
               type="button"
               onClick={onClose}
               aria-label="Cerrar"
-              className="p-2 hover:bg-ops-panel-2 rounded-full transition-colors shrink-0"
+              className="w-11 h-11 -mr-2 flex items-center justify-center hover:bg-ops-panel-2 rounded-ui transition-colors shrink-0"
             >
               <X className="w-5 h-5 text-ops-muted" />
             </button>
           )}
         </div>
-        <div className="p-6 overflow-y-auto custom-scrollbar flex-1">
+        <div className="p-5 overflow-y-auto custom-scrollbar flex-1 min-h-0">
           {children}
         </div>
         {pie && (
-          <div className="p-4 border-t-2 border-ops-border shrink-0 flex gap-3">
+          <div className="px-5 py-4 border-t-2 border-ops-border shrink-0 flex gap-3 [&>button]:flex-1 [&>button]:px-3">
             {pie}
           </div>
         )}

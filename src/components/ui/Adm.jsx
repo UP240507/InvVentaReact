@@ -416,20 +416,41 @@ export function TdNum({ children, className = '', ...props }) {
 }
 
 // ── Modal ────────────────────────────────────────────────────────────────────
+//
+// Todos los cuadros de administración salen de aquí o de `ConfirmModal` (31-dic).
+// Había diecisiete pintados a mano, con tres letras de título, tres velos y
+// botones principales en azul, café, negro y terracota: el mismo gesto se veía
+// distinto en cada pantalla.
 export function Modal({
   titulo,
+  subtitulo,
+  icono: Icono,
+  // Una letra en lugar del icono: la ficha de un cliente lleva su inicial.
+  inicial,
   onClose,
   children,
   pie,
   as: Elemento = 'div',
   ancho = 'max-w-lg',
   cerrarConEscape = true,
+  // Sólo donde no hay nada que perder: un formulario a medias no se cierra por
+  // tocar el fondo.
+  cerrarAlTocarFuera = false,
+  // Para el cuerpo que trae sus propias columnas de lado a lado.
+  sinRelleno = false,
   ...props
 }) {
   useCierreConEscape(onClose, cerrarConEscape);
 
   return (
-    <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-adm-sidebar/70 backdrop-blur-sm animate-in fade-in duration-media">
+    <div
+      className="fixed inset-0 z-[150] flex items-center justify-center p-3 sm:p-4 velo animate-in fade-in duration-media"
+      onClick={
+        cerrarAlTocarFuera
+          ? (e) => e.target === e.currentTarget && onClose?.()
+          : undefined
+      }
+    >
       <Elemento
         className={unir(
           // `dvh` y no `vh`: con el teclado abierto en un teléfono, `vh` sigue
@@ -442,19 +463,44 @@ export function Modal({
         )}
         {...props}
       >
-        <div className="px-5 py-4 border-b border-adm-border flex justify-between items-center shrink-0 bg-adm-bg">
-          <h3 className="font-fraunces font-bold text-lg text-adm-ink">
-            {titulo}
-          </h3>
+        <div className="px-5 py-3.5 border-b border-adm-border flex justify-between items-center gap-3 shrink-0 bg-adm-bg">
+          <div className="flex items-center gap-3 min-w-0">
+            {(Icono || inicial) && (
+              <div className="w-10 h-10 shrink-0 rounded-ui bg-adm-accent/10 text-adm-accent flex items-center justify-center font-bold">
+                {Icono ? <Icono className="w-5 h-5" /> : inicial}
+              </div>
+            )}
+            <div className="min-w-0">
+              <h3 className="font-fraunces font-bold text-lg md:text-xl leading-tight text-adm-ink break-words text-balance">
+                {titulo}
+              </h3>
+              {subtitulo && (
+                <div className="text-xs text-adm-muted mt-0.5">{subtitulo}</div>
+              )}
+            </div>
+          </div>
           {onClose && (
-            <IconButton icono={X} titulo="Cerrar" onClick={onClose} />
+            <IconButton
+              icono={X}
+              titulo="Cerrar"
+              onClick={onClose}
+              // 44 px: es la salida del cuadro, y en el teléfono va con el dedo.
+              className="w-11 h-11 -mr-2 shrink-0 flex items-center justify-center"
+            />
           )}
         </div>
-        <div className="p-5 overflow-y-auto custom-scrollbar space-y-4">
+        <div
+          className={unir(
+            'flex-1 min-h-0 overflow-y-auto custom-scrollbar',
+            !sinRelleno && 'p-5 space-y-4',
+          )}
+        >
           {children}
         </div>
         {pie && (
-          <div className="px-5 py-4 border-t border-adm-border shrink-0 flex gap-3">
+          // El pie reparte: los botones miden lo mismo y 44 px, sin que cada
+          // pantalla tenga que acordarse.
+          <div className="px-5 py-4 border-t border-adm-border shrink-0 flex gap-3 [&>button]:flex-1 [&>button]:min-h-11 [&>button]:px-3 max-sm:[&>button:not(:only-child)>svg]:hidden">
             {pie}
           </div>
         )}
@@ -463,11 +509,20 @@ export function Modal({
   );
 }
 
-/** Modal de confirmación destructiva (ocultar/eliminar). */
+// El tono dice qué pesa la pregunta: borrar, avisar o dar entrada.
+const TONOS_CONFIRMAR = {
+  peligro: { icono: 'bg-adm-danger/10 text-adm-danger', boton: 'peligro' },
+  aviso: { icono: 'bg-adm-warn/10 text-adm-warn', boton: 'primario' },
+  ok: { icono: 'bg-adm-ok/10 text-adm-ok', boton: 'primario' },
+};
+
+/** Pregunta corta antes de hacer algo (ocultar, eliminar, salir, recibir). */
 export function ConfirmModal({
   titulo,
   mensaje,
   icono: Icono,
+  tono = 'peligro',
+  textoCancelar = 'Cancelar',
   textoConfirmar = 'Confirmar',
   onConfirmar,
   onCancelar,
@@ -475,12 +530,19 @@ export function ConfirmModal({
   // Escape CANCELA, nunca confirma. En un cuadro destructivo la tecla de
   // escape tiene que ser siempre la salida segura.
   useCierreConEscape(onCancelar);
+  const { icono: claseIcono, boton } =
+    TONOS_CONFIRMAR[tono] ?? TONOS_CONFIRMAR.peligro;
 
   return (
-    <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-adm-sidebar/70 backdrop-blur-sm animate-in fade-in duration-media">
-      <div className="bg-adm-panel border border-adm-border rounded-ui shadow-2xl w-full max-w-sm p-6 text-center animate-in zoom-in-95 duration-media font-figtree">
+    <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 velo animate-in fade-in duration-media">
+      <div className="bg-adm-panel border border-adm-border rounded-ui shadow-2xl w-full max-w-sm max-h-[90dvh] overflow-y-auto p-6 text-center animate-in zoom-in-95 duration-media font-figtree">
         {Icono && (
-          <div className="w-14 h-14 rounded-ui bg-adm-danger/10 text-adm-danger flex items-center justify-center mx-auto mb-4">
+          <div
+            className={unir(
+              'w-14 h-14 rounded-ui flex items-center justify-center mx-auto mb-4',
+              claseIcono,
+            )}
+          >
             <Icono className="w-7 h-7" />
           </div>
         )}
@@ -488,11 +550,11 @@ export function ConfirmModal({
           {titulo}
         </h2>
         <div className="text-sm text-adm-muted mb-6">{mensaje}</div>
-        <div className="flex gap-3">
-          <Button variante="secundario" className="flex-1" onClick={onCancelar}>
-            Cancelar
+        <div className="flex gap-3 [&>button]:flex-1 [&>button]:min-h-11 [&>button]:px-3">
+          <Button variante="secundario" onClick={onCancelar}>
+            {textoCancelar}
           </Button>
-          <Button variante="peligro" className="flex-1" onClick={onConfirmar}>
+          <Button variante={boton} onClick={onConfirmar}>
             {textoConfirmar}
           </Button>
         </div>

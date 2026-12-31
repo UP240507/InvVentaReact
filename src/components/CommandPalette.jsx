@@ -229,7 +229,7 @@ function PaletteAbierta({
 
   return (
     <div
-      className="fixed inset-0 z-[300] bg-adm-sidebar/70 backdrop-blur-sm flex items-start justify-center p-4 pt-[12vh] animate-in fade-in duration-media"
+      className="fixed inset-0 velo z-[300] flex items-start justify-center p-4 pt-[12vh] animate-in fade-in duration-media"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) cerrar();
       }}

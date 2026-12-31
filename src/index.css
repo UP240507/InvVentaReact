@@ -580,6 +580,15 @@
   scrollbar-color: auto;
 }
 
+/* ── El velo de los cuadros ──────────────────────────────────────────────────
+   Uno para toda la app. Con `ops-ink/50` el modo oscuro ponía un velo CREMA,
+   porque la tinta se aclara al cambiar de modo. El lateral es oscuro en los
+   tres temas y en los dos modos, así que el fondo siempre se apaga. */
+.velo {
+  background-color: color-mix(in srgb, var(--adm-sidebar) 72%, transparent);
+  backdrop-filter: blur(4px);
+}
+
 /* ── Con el dedo no hay barra que agarrar ────────────────────────────────────
    En un puntero grueso —teléfono del mesero, tablet de la caja— la barra no es
    un control: no se puede arrastrar con precisión y se desplaza empujando el
@@ -636,4 +645,10 @@
   .solo-raton {
     display: none;
   }
+}
+
+/* El icono del calendario y el del reloj los pinta el navegador en negro: en
+   el tema oscuro quedaban negro sobre azul noche, o sea invisibles. */
+.dark input::-webkit-calendar-picker-indicator {
+  filter: invert(1);
 }

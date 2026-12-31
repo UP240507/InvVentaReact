@@ -11,7 +11,6 @@ import {
   ChevronsLeft,
   ChevronsRight,
 } from 'lucide-react';
-import { useCierreConEscape } from '../hooks/useCierreConEscape';
 import { avisoPorCobrar, esMostrador } from '../lib/Mostrador';
 import { useAppStore } from '../store/useAppStore';
 import { useAuthStore } from '../features/auth/useAuthStore';
@@ -50,6 +49,7 @@ import CommandPalette from './CommandPalette';
 import AyudaAtajos from './AyudaAtajos';
 import { usePlan } from '../hooks/usePlan';
 import { useAtajos } from '../hooks/useAtajos';
+import { ConfirmModal } from './ui';
 
 // El catálogo del menú vive en lib/Navegacion.js: lo comparten el sidebar, el
 // buscador global del topbar y (tanda 3) la command palette. Una sola fuente.
@@ -74,8 +74,6 @@ export default function SidebarLayout() {
 
   // Escape cierra el cuadro de encima. Se pinta con un `div` suelto, así que
   // no hereda el cierre de los componentes base.
-  useCierreConEscape(() => setBloqueoSalida(false), bloqueoSalida);
-  useCierreConEscape(() => setConfirmLogout(false), confirmLogout);
   const [showCierreModal, setShowCierreModal] = useState(false);
   const [verAyuda, setVerAyuda] = useState(false); // F1
 
@@ -559,70 +557,37 @@ export default function SidebarLayout() {
 
       {/* MODAL: LOGOUT BLOQUEADO POR JORNADA ABIERTA */}
       {bloqueoSalida && (
-        <div className="fixed inset-0 bg-adm-ink/60 dark:bg-adm-bg/80 backdrop-blur-sm flex items-center justify-center z-[200] p-4 animate-in fade-in">
-          <div className="bg-white dark:bg-adm-panel rounded-ui-lg border border-adm-border p-8 shadow-2xl w-full max-w-sm flex flex-col text-center animate-in zoom-in-95">
-            <div className="w-16 h-16 bg-adm-warn/15 text-adm-warn rounded-full flex items-center justify-center mx-auto mb-4">
-              <Clock className="w-8 h-8" />
-            </div>
-            <h3 className="font-black text-adm-ink text-2xl mb-2 font-syne">
-              Jornada abierta
-            </h3>
-            <p className="text-adm-muted text-sm font-medium mb-8">
+        <ConfirmModal
+          tono="aviso"
+          icono={Clock}
+          titulo="Jornada abierta"
+          mensaje={
+            <>
               Tienes una <strong>entrada sin salida</strong> en el checador.
               Registra tu salida antes de cerrar sesión (si aún no cumples la
               jornada, el Admin puede autorizarla con su PIN).
-            </p>
-            <div className="flex gap-3">
-              <button
-                onClick={() => setBloqueoSalida(false)}
-                className="flex-1 py-3.5 rounded-ui border-2 border-adm-border font-bold text-adm-muted hover:bg-adm-bg dark:hover:bg-adm-border transition-colors"
-              >
-                Seguir trabajando
-              </button>
-              <button
-                onClick={() => {
-                  setBloqueoSalida(false);
-                  navigate('/checador');
-                }}
-                className="flex-1 py-3.5 rounded-ui bg-adm-warn hover:bg-adm-warn shadow-lg shadow-adm-warn/30 font-black text-adm-bg transition-transform active:scale-95"
-              >
-                Ir al checador
-              </button>
-            </div>
-          </div>
-        </div>
+            </>
+          }
+          textoCancelar="Seguir trabajando"
+          textoConfirmar="Ir al checador"
+          onCancelar={() => setBloqueoSalida(false)}
+          onConfirmar={() => {
+            setBloqueoSalida(false);
+            navigate('/checador');
+          }}
+        />
       )}
 
       {/* MODAL CERRAR SESIÓN */}
       {confirmLogout && (
-        <div className="fixed inset-0 bg-adm-ink/60 dark:bg-adm-bg/80 backdrop-blur-sm flex items-center justify-center z-[200] p-4 animate-in fade-in">
-          <div className="bg-white dark:bg-adm-panel rounded-ui-lg border border-adm-border p-8 shadow-2xl w-full max-w-sm flex flex-col text-center animate-in zoom-in-95">
-            <div className="w-16 h-16 bg-adm-danger/15 text-adm-danger rounded-full flex items-center justify-center mx-auto mb-4">
-              <LogOut className="w-8 h-8 ml-1" />
-            </div>
-            <h3 className="font-black text-adm-ink text-2xl mb-2 font-syne">
-              ¿Cerrar sesión?
-            </h3>
-            <p className="text-adm-muted text-sm font-medium mb-8">
-              Tu sesión actual se cerrará y tendrás que volver a ingresar tus
-              credenciales.
-            </p>
-            <div className="flex gap-3">
-              <button
-                onClick={() => setConfirmLogout(false)}
-                className="flex-1 py-3.5 rounded-ui border-2 border-adm-border font-bold text-adm-muted hover:bg-adm-bg dark:hover:bg-adm-border hover:text-adm-ink dark:hover:text-adm-ink transition-colors"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={handleLogout}
-                className="flex-1 py-3.5 rounded-ui bg-adm-danger dark:hover:bg-adm-warn shadow-lg shadow-adm-danger/30 font-black text-adm-danger-fg transition-transform active:scale-95"
-              >
-                Salir
-              </button>
-            </div>
-          </div>
-        </div>
+        <ConfirmModal
+          icono={LogOut}
+          titulo="¿Cerrar sesión?"
+          mensaje="Tu sesión actual se cerrará y tendrás que volver a ingresar tus credenciales."
+          textoConfirmar="Salir"
+          onCancelar={() => setConfirmLogout(false)}
+          onConfirmar={handleLogout}
+        />
       )}
     </div>
   );

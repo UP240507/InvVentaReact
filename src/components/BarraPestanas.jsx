@@ -76,7 +76,7 @@ export default function BarraPestanas({ items = [] }) {
             aria-hidden="true"
             tabIndex={-1}
             onClick={() => setVerMas(false)}
-            className="fixed inset-0 z-40 bg-ops-ink/60 backdrop-blur-sm animate-in fade-in"
+            className="fixed inset-0 velo z-40 animate-in fade-in"
           />
           <div
             role="dialog"

@@ -20,7 +20,7 @@ export default function AyudaAtajos({ abierta, onCerrar }) {
 
   return (
     <div
-      className="fixed inset-0 z-[310] bg-adm-sidebar/70 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-media"
+      className="fixed inset-0 velo z-[310] flex items-center justify-center p-4 animate-in fade-in duration-media"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onCerrar();
       }}
