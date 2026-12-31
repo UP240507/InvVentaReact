@@ -22,6 +22,7 @@ import {
   Minus,
   ArrowDownAZ,
   TrendingUp,
+  Utensils,
   ReceiptText,
   BellRing,
   Users,
@@ -2714,7 +2715,7 @@ export default function PosScreen() {
           media de productos. El mesero se pasaba el turno desplazando. */}
       <div className="flex-1 min-w-0 flex flex-col h-full lg:border-r border-ops-border bg-ops-panel-2 transition-colors duration-lenta">
         <div className="bg-ops-panel p-5 border-b border-ops-border flex items-center justify-between shadow-sm z-10 transition-colors duration-lenta">
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-4 shrink-0">
             <button
               onClick={salirDelPos}
               className="p-2 hover:bg-ops-panel-2 dark:hover:bg-ops-border rounded-ui text-ops-muted hover:text-ops-ink dark:hover:text-ops-ink transition-colors"
@@ -2724,10 +2725,10 @@ export default function PosScreen() {
             <div>
               {/* Pantalla completa: aquí no hay encabezado de arriba, así que
                   la carta la dice el propio POS, con su nombre real debajo. */}
-              <h1 className="text-xl font-black font-syne text-ops-ink">
+              <h1 className="text-xl font-black font-syne text-ops-ink whitespace-nowrap">
                 {CARTA_POS.nombre}
               </h1>
-              <p className="text-xs font-bold text-ops-muted uppercase tracking-[0.06em]">
+              <p className="text-xs font-bold text-ops-muted uppercase tracking-[0.06em] whitespace-nowrap">
                 {CARTA_POS.modulo} · {productosFiltrados.length} listos
               </p>
             </div>
@@ -2736,7 +2737,7 @@ export default function PosScreen() {
           {/* Atajos a la vista: en un turno nadie abre la ayuda, pero de tanto
               verlos aquí se aprenden. Salen del registro vivo, no de una lista
               escrita a mano. */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 min-w-0 pl-6">
             <HintsAtajos
               scope="pos"
               className="hidden xl:flex text-ops-muted"
@@ -2858,13 +2859,30 @@ export default function PosScreen() {
             carrito: sin él, el último producto queda debajo y no se puede
             tocar — y es justo el que acabas de añadir al menú. */}
         <div className="flex-1 overflow-y-auto p-5 pb-24 lg:pb-5 custom-scrollbar bg-ops-panel-2 transition-colors duration-lenta">
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(max(7rem,calc((100%-3rem)/5)),1fr))] gap-3">
+          {/* Dos tamaños de tarjeta, por el ancho (Chris, 31-dic). En el
+              teléfono manda que quepan muchos: sin icono. En computadora
+              sobra sitio y la tarjeta es la grande, con su icono de 64 px; en
+              un monitor ancho caben más columnas, no tarjetas más anchas. */}
+          <div
+            className={`grid ${
+              acoplado
+                ? 'grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-4'
+                : 'grid-cols-[repeat(auto-fill,minmax(max(7rem,calc((100%-3rem)/5)),1fr))] gap-3'
+            }`}
+          >
             {productosFiltrados.map((prod) => (
               <button
                 key={prod.id}
                 onClick={() => agregarAlCarrito(prod)}
-                className="bg-ops-panel border-2 border-ops-border px-2.5 py-3 min-h-[72px] rounded-ui-lg flex flex-col items-center justify-center text-center hover:border-ops-accent dark:hover:border-ops-accent hover:shadow-lg hover:-translate-y-1 transition-all"
+                className={`bg-ops-panel border-2 border-ops-border rounded-ui-lg flex flex-col items-center justify-center text-center hover:border-ops-accent dark:hover:border-ops-accent hover:shadow-lg hover:-translate-y-1 transition-all group ${
+                  acoplado ? 'p-5 gap-3' : 'px-2.5 py-3 min-h-[72px]'
+                }`}
               >
+                {acoplado && (
+                  <div className="w-16 h-16 shrink-0 bg-ops-panel-2 rounded-full flex items-center justify-center group-hover:bg-ops-accent/10 dark:group-hover:bg-ops-accent/20 transition-colors">
+                    <Utensils className="w-6 h-6 text-ops-muted group-hover:text-ops-accent transition-colors" />
+                  </div>
+                )}
                 <div>
                   <p className="font-black text-ops-ink text-sm leading-tight line-clamp-2">
                     {prod.nombre}
@@ -2874,7 +2892,11 @@ export default function PosScreen() {
                       Carta de la {otraCarta}
                     </p>
                   )}
-                  <p className="text-ops-ok font-black mt-1 text-base">
+                  <p
+                    className={`text-ops-ok font-black ${
+                      acoplado ? 'mt-2 text-lg' : 'mt-1 text-base'
+                    }`}
+                  >
                     {formatoDinero(
                       getPrecio(conPrecioDeCarta(prod, franjaCarta)),
                     )}
