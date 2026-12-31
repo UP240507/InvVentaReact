@@ -383,7 +383,7 @@ export default function SidebarLayout() {
                 : 'Plegar el menú (Ctrl+B)'
             }
             className={`min-h-11 flex items-center gap-2 border-t border-adm-sidebar-2 text-adm-sidebar-muted hover:text-adm-sidebar-fg hover:bg-adm-sidebar-2 transition-colors ${
-              colapsado ? 'justify-center px-0' : 'px-5'
+              colapsado ? 'justify-center px-0' : 'px-4'
             }`}
           >
             {colapsado ? (
@@ -391,7 +391,7 @@ export default function SidebarLayout() {
             ) : (
               <>
                 <ChevronsLeft className="w-5 h-5 shrink-0" />
-                <span className="flex-1 text-left text-sm font-semibold">
+                <span className="flex-1 text-left text-xs font-semibold whitespace-nowrap">
                   Plegar menú
                 </span>
                 <kbd className="text-xs font-semibold border border-adm-sidebar-2 rounded px-1.5 py-0.5">
@@ -426,19 +426,23 @@ export default function SidebarLayout() {
               title={colapsado ? (persona?.nombre ?? 'Mi perfil') : undefined}
               className={({ isActive }) =>
                 `flex items-center gap-3 rounded-ui transition-colors ${
-                  colapsado ? 'p-1' : 'flex-1 px-3 py-2 min-w-0'
+                  colapsado ? 'p-1' : 'flex-1 px-2 py-2 min-w-0'
                 } ${isActive ? 'bg-adm-sidebar-2' : 'hover:bg-adm-sidebar-2'}`
               }
             >
-              <div className="w-9 h-9 bg-adm-accent rounded-ui flex items-center justify-center text-adm-accent-fg font-bold font-fraunces text-sm shrink-0">
-                {persona?.nombre?.charAt(0).toUpperCase() ?? 'U'}
-              </div>
+              {/* La inicial sólo con el menú plegado: desplegado no dejaba
+                  sitio al nombre, que salía «D…». */}
+              {colapsado && (
+                <div className="w-9 h-9 bg-adm-accent rounded-ui flex items-center justify-center text-adm-accent-fg font-bold font-fraunces text-sm shrink-0">
+                  {persona?.nombre?.charAt(0).toUpperCase() ?? 'U'}
+                </div>
+              )}
               {!colapsado && (
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-bold text-adm-sidebar-fg leading-none truncate">
+                  <p className="text-xs font-bold text-adm-sidebar-fg leading-tight line-clamp-2">
                     {persona?.nombre ?? 'Usuario'}
                   </p>
-                  <p className="text-[10px] text-adm-sidebar-muted font-bold uppercase tracking-[0.18em] mt-1 truncate">
+                  <p className="text-[10px] text-adm-sidebar-muted font-bold uppercase tracking-[0.06em] mt-1 truncate">
                     @{persona?.username ?? persona?.rol ?? 'sin sesión'}
                   </p>
                 </div>

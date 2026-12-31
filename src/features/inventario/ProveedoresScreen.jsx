@@ -220,14 +220,16 @@ export default function ProveedoresScreen() {
                   className={inactivo ? 'opacity-70' : ''}
                 >
                   <CardBody className="flex flex-col h-full">
-                    <div className="flex justify-between items-start gap-3 mb-4">
-                      <div className="flex items-center gap-3 min-w-0">
+                    {/* `contents`: los cuatro botones bajan al pie de la tarjeta.
+                        Junto al nombre no le dejaban ni dos palabras. */}
+                    <div className="contents">
+                      <div className="flex items-center gap-3 min-w-0 mb-4">
                         <div className="w-11 h-11 rounded-ui bg-adm-chip text-adm-chip-fg flex items-center justify-center font-fraunces font-bold text-lg shrink-0">
                           {(p.nombre || '?')[0].toUpperCase()}
                         </div>
                         <div className="min-w-0">
                           <h3
-                            className="font-fraunces font-bold text-adm-ink leading-tight truncate"
+                            className="font-fraunces font-bold text-adm-ink leading-tight line-clamp-2 break-words"
                             title={p.nombre}
                           >
                             {p.nombre}
@@ -243,7 +245,7 @@ export default function ProveedoresScreen() {
                         </div>
                       </div>
 
-                      <div className="flex gap-0.5 shrink-0">
+                      <div className="order-last mt-4 pt-3 -mb-2 border-t border-adm-border flex justify-end gap-0.5 shrink-0">
                         {inactivo ? (
                           <IconButton
                             icono={ArchiveRestore}

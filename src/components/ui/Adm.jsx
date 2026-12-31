@@ -47,33 +47,39 @@ export function PageHeader({
   return (
     <header
       className={unir(
-        'flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 mb-6 border-b border-adm-border',
+        // `sm:flex-wrap`: si las acciones no caben junto al título, bajan de
+        // renglón. Antes se lo comían: en Gastos, a 820 px, la descripción
+        // quedaba en una palabra por línea.
+        'flex flex-col sm:flex-row sm:flex-wrap sm:items-end justify-between gap-4 pb-5 mb-6 border-b border-adm-border',
         className,
       )}
     >
-      <div className="flex items-center gap-4 min-w-0">
+      <div className="flex items-center gap-4 min-w-0 max-w-full">
         {Icono && (
           <div className="w-11 h-11 rounded-ui bg-adm-chip text-adm-chip-fg flex items-center justify-center shrink-0">
             <Icono className="w-5 h-5" />
           </div>
         )}
         <div className="min-w-0">
-          <h1 className="font-fraunces font-bold text-adm-ink text-2xl md:text-3xl leading-tight truncate">
+          <h1 className="font-fraunces font-bold text-adm-ink text-2xl md:text-3xl leading-tight text-balance">
             {titulo}
           </h1>
           {descripcion && (
             <p className="text-sm text-adm-muted mt-1">{descripcion}</p>
           )}
-          {scopeAtajos && (
-            <HintsAtajos
-              scope={scopeAtajos}
-              className="hidden lg:flex mt-2 text-adm-muted"
-            />
-          )}
         </div>
       </div>
       {acciones && (
-        <div className="flex items-center gap-2 shrink-0">{acciones}</div>
+        <div className="flex flex-wrap items-center gap-2 max-w-full">
+          {acciones}
+        </div>
+      )}
+      {/* En su propio renglón: junto al título competían con las acciones. */}
+      {scopeAtajos && (
+        <HintsAtajos
+          scope={scopeAtajos}
+          className="hidden lg:flex basis-full text-adm-muted"
+        />
       )}
     </header>
   );
@@ -215,7 +221,9 @@ export function SearchField({
       className={unir(
         // Contorno de CONTROL, no de tarjeta: el buscador es un campo aunque el
         // <input> viva dentro de este contenedor (ver --adm-field en index.css).
-        'flex items-center gap-2 h-10 px-3 bg-adm-panel border border-adm-field rounded-ui focus-within:border-adm-accent transition-colors',
+        // `min-h-10` además de `h-10`: con `flex-1` dentro de una columna (el
+        // teléfono) la base es 0 y el campo se aplastaba a 20 px.
+        'flex items-center gap-2 h-10 min-h-10 px-3 bg-adm-panel border border-adm-field rounded-ui focus-within:border-adm-accent transition-colors',
         className,
       )}
     >
@@ -241,7 +249,8 @@ export function SegmentedControl({
   return (
     <div
       className={unir(
-        'inline-flex bg-adm-bg border border-adm-border rounded-ui p-0.5 shrink-0',
+        // Se desliza por dentro cuando no cabe, en vez de salirse de la página.
+        'inline-flex max-w-full overflow-x-auto bg-adm-bg border border-adm-border rounded-ui p-0.5 shrink-0',
         className,
       )}
       role="tablist"
@@ -258,7 +267,7 @@ export function SegmentedControl({
             aria-selected={activo}
             onClick={() => onChange(id)}
             className={unir(
-              'px-4 h-8 rounded-ui text-xs font-bold transition-colors whitespace-nowrap',
+              'px-4 h-8 shrink-0 rounded-ui text-xs font-bold transition-colors whitespace-nowrap',
               activo
                 ? 'bg-adm-panel text-adm-ink shadow-sm'
                 : 'text-adm-muted hover:text-adm-ink',

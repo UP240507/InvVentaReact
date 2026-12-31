@@ -218,7 +218,9 @@ export default function AuditoriaScreen() {
                     <Td className="text-[10px] font-bold text-adm-muted uppercase tracking-[0.16em]">
                       {log.modulo}
                     </Td>
-                    <Td className="text-adm-muted w-1/3">{log.detalles}</Td>
+                    <Td className="text-adm-muted w-1/3 min-w-64">
+                      {log.detalles}
+                    </Td>
                     <Td className="text-center">
                       <Chip tono={TONO_NIVEL[log.nivel] || 'neutro'}>
                         {log.nivel}

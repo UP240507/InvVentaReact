@@ -87,7 +87,9 @@ export function OpsHeader({
     // una vez y no pantalla por pantalla.
     <header
       className={unir(
-        'flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-4 mb-3 lg:mb-6 shrink-0',
+        // `lg:flex-wrap`: en una laptop las acciones bajan de renglón antes que
+        // recortar el título («Mapa O…» a 1366 px con el detalle al lado).
+        'flex flex-col lg:flex-row lg:flex-wrap justify-between items-stretch lg:items-center gap-4 mb-3 lg:mb-6 shrink-0',
         className,
       )}
     >
@@ -101,7 +103,7 @@ export function OpsHeader({
           `tituloDeRuta`, o sea que existe para las 24 rutas por igual. Callar el
           chasis obligaría a que las otras 23 pantallas se acordaran de decir
           quiénes son, y alguna no se acordaría. */}
-      <div className="hidden lg:flex items-center gap-4 min-w-0">
+      <div className="hidden lg:flex items-center gap-4 min-w-0 max-w-full">
         {Icono && (
           <IconoEnvoltorio {...propsIcono}>
             <Icono className="w-7 h-7 text-ops-accent" />
@@ -116,12 +118,6 @@ export function OpsHeader({
               {subtitulo}
             </p>
           )}
-          {scopeAtajos && (
-            <HintsAtajos
-              scope={scopeAtajos}
-              className="hidden lg:flex mt-3 text-ops-muted"
-            />
-          )}
         </div>
       </div>
       {/* Las acciones se quedan: son lo único de esta cabecera que se USA. Con
@@ -132,6 +128,14 @@ export function OpsHeader({
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {acciones}
         </div>
+      )}
+      {/* En su propio renglón: metidas bajo el título ocupaban cinco líneas y
+          le quitaban el ancho. */}
+      {scopeAtajos && (
+        <HintsAtajos
+          scope={scopeAtajos}
+          className="hidden lg:flex basis-full text-ops-muted"
+        />
       )}
     </header>
   );

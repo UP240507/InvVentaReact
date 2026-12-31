@@ -509,7 +509,7 @@ export default function PropineroScreen() {
               Periodo del bote
             </h3>
             <OpsTabs
-              className="mb-4"
+              className="mb-4 flex-wrap"
               valor={modo}
               onChange={setModo}
               opciones={SCOPES}
@@ -613,15 +613,15 @@ export default function PropineroScreen() {
               </div>
               {propinasYaRepartidas > 0 && (
                 <div className="flex justify-between items-center text-sm pt-3 border-t border-ops-border/50">
-                  <span className="text-ops-muted font-bold flex items-center gap-1.5">
+                  <span className="opacity-80 font-bold flex items-center gap-1.5">
                     <CheckCircle2 className="w-3.5 h-3.5" /> Ya repartidas
                   </span>
-                  <span className="font-black text-ops-muted">
+                  <span className="font-black opacity-80">
                     ${formatoImporte(propinasYaRepartidas)}
                   </span>
                 </div>
               )}
-              <p className="text-[11px] font-bold text-ops-muted flex items-center gap-1.5 pt-1">
+              <p className="text-xs font-bold opacity-80 flex items-center gap-1.5 pt-1">
                 <ReceiptText className="w-3 h-3 shrink-0" /> Automático de las
                 propinas cobradas. El cajero no captura nada.
               </p>
