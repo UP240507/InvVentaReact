@@ -45,6 +45,31 @@ const mesasLocales = () =>
     nombre: m.nombre || `Mesa ${m.id}`,
   }));
 
+/**
+ * Qué haría la caja con el turno abierto si el horario fuera éste (H70). Es la
+ * misma cuenta que la revisión de abajo, para avisar antes de guardarlo: con un
+ * horario nuevo la salida del turno puede haber pasado hace horas.
+ *
+ * `null` si no lo cierra pronto. Sin respuesta de la base se decide con lo que
+ * sabe este aparato.
+ */
+export async function cierreConHorario(horario) {
+  const turno = turnoAbierto();
+  if (!turno) return null;
+  // Sin movimiento es lo más pronto que podría cerrarse: si ni así toca, no hay
+  // nada que preguntar.
+  if (decidirCierre({ horario, turno }).que === 'nada') return null;
+  const lectura = await lecturaParaCierre(turno.id);
+  if (lectura && lectura.estado !== 'abierto') return null;
+  const decision = decidirCierre({
+    horario,
+    turno,
+    movimiento: Math.max(instante(lectura?.movimiento), movimientoLocal(turno)),
+    mesas: (lectura?.mesas || mesasLocales()).length,
+  });
+  return decision.que === 'nada' ? null : { ...decision, turno };
+}
+
 /** Una revisión completa. Devuelve lo que decidió, para las pruebas. */
 export async function revisarCierre() {
   const { ponerAviso, toque } = useCierreStore.getState();

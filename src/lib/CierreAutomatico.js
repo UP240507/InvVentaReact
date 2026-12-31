@@ -149,6 +149,21 @@ export function posponerHasta(toca, ahora = horaBase()) {
   return new Date(Math.max(ms(toca), ms(ahora)) + QUIETO_MIN * MIN);
 }
 
+/** Lo que se le dice a quien va a guardar un horario que cierra el turno (H70). */
+export function textoDelCierre({ que, toca, turno }) {
+  const dia = formatoLocal(turno.fecha_apertura, {
+    weekday: 'long',
+    day: 'numeric',
+  });
+  const deCual = `turno que se abrió el ${dia}`;
+  if (que === 'cerrar')
+    return `Con este horario ya pasó la salida: se cierra el ${deCual}. El efectivo se cuenta después.`;
+  if (que === 'avisar_mesas')
+    return `Con este horario ya le toca cerrarse al ${deCual}: se cierra en cuanto se cobren las mesas abiertas.`;
+  const hora = formatoLocal(toca, { hour: 'numeric', minute: '2-digit' });
+  return `Con este horario, el ${deCual} se cierra a las ${hora}.`;
+}
+
 // ── LO QUE QUEDA POR REVISAR ────────────────────────────────────────────────
 
 /** Lo cerró la caja sola y nadie ha firmado su corte. */

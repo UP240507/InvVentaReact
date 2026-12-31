@@ -2,7 +2,15 @@ import { SIN_CATEGORIA, TODAS } from '../../lib/OrdenDelPos';
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppStore } from '../../store/useAppStore';
-import { PageShell, PageHeader, Card, Interruptor } from '../../components/ui';
+import {
+  PageShell,
+  PageHeader,
+  Card,
+  Interruptor,
+  Modal,
+  Button,
+} from '../../components/ui';
+import { cierreConHorario } from '../../hooks/useCierreAutomatico';
 import { usePermisos } from '../../hooks/usePermisos';
 import { useAuthStore } from '../auth/useAuthStore';
 import { usePlan } from '../../hooks/usePlan';
@@ -35,7 +43,11 @@ import {
 } from 'lucide-react';
 import { formatoDinero } from '../../lib/Dinero';
 import { horaBaseMs, formatoLocal } from '../../lib/Reloj';
-import { hayHorario, problemaDelHorario } from '../../lib/CierreAutomatico';
+import {
+  hayHorario,
+  problemaDelHorario,
+  textoDelCierre,
+} from '../../lib/CierreAutomatico';
 import HorarioSemanal from './HorarioSemanal';
 
 // (Proyecto D) Temas de color por tenant — swatches para el selector.
@@ -509,7 +521,13 @@ export default function ConfiguracionScreen() {
   const puedeHorario = flagOperador('gestion');
   const [horario, setHorario] = useState(conf.horario ?? null);
 
-  const guardar = (e) => {
+  // Lo que haría el horario nuevo con el turno abierto (H70). `null`: nada.
+  const [cierraTurno, setCierraTurno] = useState(null);
+  const horarioCambio =
+    puedeHorario &&
+    JSON.stringify(horario) !== JSON.stringify(conf.horario ?? null);
+
+  const guardar = async (e) => {
     e.preventDefault();
 
     const problema = puedeHorario && problemaDelHorario(horario);
@@ -518,6 +536,13 @@ export default function ConfiguracionScreen() {
       showToast(`No se guardó. ${problema}`, 'error');
       return;
     }
+    const cierre = horarioCambio ? await cierreConHorario(horario) : null;
+    if (cierre) setCierraTurno(cierre);
+    else await aplicar();
+  };
+
+  const aplicar = async () => {
+    setCierraTurno(null);
 
     // Mapeamos al schema real de tabla 'configuracion'
     // Los campos extra (impresoras, tickets, turnos) van en cfdi_config jsonb
@@ -586,10 +611,10 @@ export default function ConfiguracionScreen() {
       id: conf.id,
     };
 
-    updateConfiguracion(payload);
-    if (
-      JSON.stringify(payload.horario) !== JSON.stringify(conf.horario ?? null)
-    ) {
+    // Se espera a que quede anotado en el aparato: diciendo "guardada" antes,
+    // quien cerraba o cambiaba de pantalla en ese instante lo perdía (H53).
+    await updateConfiguracion(payload);
+    if (horarioCambio) {
       registrarAuditoria?.({
         usuario: persona?.nombre || user?.nombre || 'Sin identificar',
         accion: 'HORARIO_CAMBIADO',
@@ -650,6 +675,37 @@ export default function ConfiguracionScreen() {
         titulo="Configuración Global"
         descripcion="Datos del restaurante · fiscal · impresoras · turnos"
       />
+
+      {cierraTurno && (
+        <Modal
+          titulo={
+            cierraTurno.que === 'cerrar'
+              ? 'Al guardar se cierra el turno'
+              : 'Este horario va a cerrar el turno'
+          }
+          onClose={() => setCierraTurno(null)}
+          ancho="max-w-md"
+          pie={
+            <>
+              <Button
+                variante="secundario"
+                onClick={() => setCierraTurno(null)}
+              >
+                Volver
+              </Button>
+              <Button onClick={aplicar}>
+                {cierraTurno.que === 'cerrar'
+                  ? 'Guardar y cerrar el turno'
+                  : 'Guardar'}
+              </Button>
+            </>
+          }
+        >
+          <p className="text-sm font-bold text-adm-ink">
+            {textoDelCierre(cierraTurno)}
+          </p>
+        </Modal>
+      )}
 
       {/* CONTENEDOR PRINCIPAL */}
       <Card className="overflow-hidden flex flex-col md:flex-row min-h-[70vh]">

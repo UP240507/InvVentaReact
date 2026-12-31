@@ -266,10 +266,11 @@ export default function ZonasImpresionScreen() {
     );
   };
 
-  const guardar = () => {
+  const guardar = async () => {
     // Un solo camino de guardado: updateConfiguracion ya persiste (optimista +
     // Supabase/cola). NO duplicar con enqueueAction (causaba doble escritura).
-    updateConfiguracion({
+    // Se espera a que quede anotado antes de decir que se guardó (H53).
+    await updateConfiguracion({
       ...configuracion,
       zonas_produccion: zonas,
       enrutamiento,

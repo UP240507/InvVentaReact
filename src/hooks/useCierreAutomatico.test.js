@@ -38,9 +38,9 @@ vi.mock('../lib/Reloj', async (real) => ({
   horaVerificada: () => h.verificada,
 }));
 
-import { revisarCierre } from './useCierreAutomatico';
+import { cierreConHorario, revisarCierre } from './useCierreAutomatico';
 import { useCierreStore } from '../store/useCierreStore';
-import { decidirCierre } from '../lib/CierreAutomatico';
+import { decidirCierre, textoDelCierre } from '../lib/CierreAutomatico';
 
 // `horaBase` se toma aquí: dentro del módulo real la usa como valor por
 // omisión, así que la regla y el vigilante miran el mismo reloj.
@@ -176,5 +176,50 @@ describe('el vigilante', () => {
     await revisarCierre();
     expect(h.cierres).toHaveLength(0);
     expect(h.app.turnos[0].estado).toBe('cerrado');
+  });
+});
+
+// H70 (0.3.22): guardar un horario podía cerrar el turno en ese momento, y
+// nadie lo decía. En la 0.3.21 `cierreConHorario` no existe.
+describe('lo que haría un horario antes de guardarlo', () => {
+  const con = (abre, sale) =>
+    Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, [{ abre, sale }]]));
+
+  it('la salida ya pasó: se cierra al guardar, y dice qué turno', async () => {
+    h.lectura.movimiento = iso(en(2, 20, 0));
+    const r = await cierreConHorario(con('16:00', '20:00'));
+    expect(r.que).toBe('cerrar');
+    expect(textoDelCierre(r)).toMatch(
+      /ya pasó la salida: se cierra el turno que se abrió el martes 22/,
+    );
+    // Es la misma decisión que tomaría la caja al guardarlo.
+    h.app.configuracion = { horario: con('16:00', '20:00') };
+    expect((await revisarCierre()).que).toBe('cerrar');
+  });
+
+  it('faltan minutos: dice la hora', async () => {
+    h.ahora = en(2, 22, 55);
+    h.lectura.movimiento = iso(en(2, 20, 0));
+    const r = await cierreConHorario(con('16:00', '22:00'));
+    expect(r.que).toBe('avisar');
+    expect(textoDelCierre(r)).toMatch(/se cierra a las 11:00/);
+  });
+
+  it('con una mesa abierta lo dice', async () => {
+    h.lectura.movimiento = iso(en(2, 20, 0));
+    h.lectura.mesas = [{ id: 'm', nombre: '11' }];
+    const r = await cierreConHorario(con('16:00', '20:00'));
+    expect(textoDelCierre(r)).toMatch(/en cuanto se cobren las mesas/);
+  });
+
+  it('si no lo cierra pronto, ni pregunta a la base', async () => {
+    h.ahora = en(2, 18, 0);
+    expect(await cierreConHorario(con('16:00', '22:00'))).toBeNull();
+    expect(h.preguntas).toBe(0);
+  });
+
+  it('con movimiento reciente en otro aparato, no lo cierra', async () => {
+    h.lectura.movimiento = iso(en(2, 22, 58));
+    expect(await cierreConHorario(con('16:00', '20:00'))).toBeNull();
   });
 });
