@@ -1,6 +1,5 @@
 import { useRef, useState, useMemo } from 'react';
 import { useAppStore } from '../../store/useAppStore';
-import { useCierreConEscape } from '../../hooks/useCierreConEscape';
 import { corteDelReloj } from '../../lib/Franjas';
 import { categoriasDeMenu } from '../../lib/Catalogo';
 import {
@@ -13,6 +12,8 @@ import {
   SegmentedControl,
   IconButton,
   DataTable,
+  ConfirmModal,
+  Modal,
 } from '../../components/ui';
 import { useSyncStore } from '../../store/useSyncStore';
 import {
@@ -35,14 +36,11 @@ import {
   Trash2,
   X,
   UtensilsCrossed,
-  Calculator,
-  PackageMinus,
   TrendingDown,
   TrendingUp,
   ArchiveRestore,
   ListPlus,
   PlusCircle,
-  Coins,
   EyeOff,
   Save,
   AlertTriangle,
@@ -73,7 +71,6 @@ export default function RecetasScreen() {
   // Escape cierra el cuadro de encima. Se pinta con un `div` suelto, así que
   // no hereda el cierre de los componentes base.
   // El de eliminar es destructivo y permanente: Escape CANCELA.
-  useCierreConEscape(() => setRecetaAEliminar(null), !!recetaAEliminar);
   const [editId, setEditId] = useState(null);
   // Cómo estaba la receta al abrirla, para subir sólo lo que cambie.
   const [original, setOriginal] = useState(null);
@@ -213,7 +210,6 @@ export default function RecetasScreen() {
 
   // El de la ficha de receta cierra con `cerrarModal`, que además olvida qué
   // receta se estaba editando y limpia el borrador.
-  useCierreConEscape(cerrarModal, showModal);
 
   const abrirEditar = (item) => {
     const insumosNorm = (item.insumos || item.ingredientes || []).map((i) => ({
@@ -861,60 +857,106 @@ export default function RecetasScreen() {
 
       {/* ─── MODAL EXPLOSIÓN DE RECETA ─── */}
       {showModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-adm-ink/80 dark:bg-adm-bg/90 backdrop-blur-md animate-in fade-in">
-          <div className="bg-white dark:bg-adm-panel rounded-ui-lg border-2 border-adm-border p-5 md:p-10 max-w-5xl w-full shadow-2xl flex flex-col h-[90vh] animate-in zoom-in-95 duration-media">
-            {/* HEADER MODAL */}
-            <div className="flex justify-between items-start mb-6 shrink-0">
+        <Modal
+          titulo={editId ? 'Ajustar Platillo' : 'Nuevo en el Menú'}
+          ancho="max-w-5xl"
+          sinRelleno
+          onClose={cerrarModal}
+          pie={
+            <div className="w-full grid grid-cols-2 md:flex md:items-center gap-x-4 gap-y-3 md:gap-8">
               <div>
-                <h2 className="text-2xl md:text-3xl font-bold font-fraunces text-adm-ink tracking-tight">
-                  {editId ? 'Ajustar Platillo' : 'Nuevo en el Menú'}
-                </h2>
-                <div className="flex items-center gap-4 mt-3">
-                  <span className="text-xs font-black text-adm-ok flex items-center gap-1 bg-adm-ok/10 px-3 py-1 rounded-ui">
-                    <Calculator className="w-3.5 h-3.5" /> Costo: $
-                    {costoActual.toFixed(2)}
-                  </span>
-                  <span className="text-xs font-black text-adm-danger flex items-center gap-1 bg-adm-danger/10 px-3 py-1 rounded-ui">
-                    <PackageMinus className="w-3.5 h-3.5" /> Insumos:{' '}
-                    {(form.insumos || []).length}
-                  </span>
-                </div>
+                <p className="text-xs text-adm-muted mb-1">Costo</p>
+                <p className="text-lg md:text-xl font-bold text-adm-ink leading-none tabular-nums">
+                  {formatoDinero(costoActual)}
+                </p>
               </div>
-              <button
-                onClick={cerrarModal}
-                className="p-2 bg-adm-chip dark:bg-adm-bg rounded-full text-adm-muted hover:text-adm-danger dark:hover:text-adm-danger transition-colors"
+              <div>
+                <p className="text-xs text-adm-muted mb-1">Rentabilidad</p>
+                <p
+                  className={`text-lg md:text-xl font-bold leading-none tabular-nums flex items-center gap-1.5 ${margenPorcentaje >= 30 ? 'text-adm-ok' : 'text-adm-danger'}`}
+                >
+                  {margenPorcentaje.toFixed(1)}%
+                  {margenPorcentaje >= 30 ? (
+                    <TrendingUp className="w-4 h-4" />
+                  ) : (
+                    <TrendingDown className="w-4 h-4" />
+                  )}
+                </p>
+              </div>
+              <label className="flex items-center gap-2 px-3 min-h-11 bg-adm-bg border border-adm-field rounded-ui focus-within:border-adm-accent transition-colors md:ml-auto">
+                <span className="text-xs text-adm-muted whitespace-nowrap">
+                  Precio * $
+                </span>
+                <input
+                  type="number"
+                  form="formReceta"
+                  step="0.5"
+                  required
+                  min={0}
+                  aria-label="Precio público"
+                  value={form.precio_venta}
+                  onChange={(e) =>
+                    setForm({ ...form, precio_venta: e.target.value })
+                  }
+                  className="w-full md:w-24 min-w-0 bg-transparent text-adm-ink font-bold text-lg outline-none"
+                />
+              </label>
+              <Button
+                type="submit"
+                form="formReceta"
+                icono={Save}
+                className="min-h-11 md:px-6"
               >
-                <X className="w-6 h-6" />
-              </button>
+                <span>
+                  Guardar<span className="hidden sm:inline"> Platillo</span>
+                </span>
+              </Button>
             </div>
-
-            {/* TABS */}
-            <div className="flex gap-6 mb-6 border-b-2 border-adm-border shrink-0 overflow-x-auto">
+          }
+        >
+          {/* La altura no baila al cambiar de pestaña. */}
+          <div className="min-h-[60dvh]">
+            <div className="flex gap-6 sticky top-0 z-40 bg-adm-panel px-5 pt-4 border-b border-adm-border overflow-x-auto">
               {['general', 'ingredientes', 'modificadores'].map((tab) => (
                 <button
+                  type="button"
                   key={tab}
                   onClick={() => setModalTab(tab)}
-                  className={`shrink-0 whitespace-nowrap pb-4 text-xs font-black uppercase tracking-widest border-b-4 transition-all ${modalTab === tab ? 'border-adm-danger text-adm-danger' : 'border-transparent text-adm-muted hover:text-adm-ink dark:hover:text-adm-ink'}`}
+                  className={`shrink-0 whitespace-nowrap pb-3 text-sm font-bold border-b-2 transition-all ${modalTab === tab ? 'border-adm-accent text-adm-ink' : 'border-transparent text-adm-muted hover:text-adm-ink dark:hover:text-adm-ink'}`}
                 >
-                  {tab === 'general'
-                    ? 'Información Base'
-                    : tab === 'ingredientes'
-                      ? form.es_paquete
-                        ? 'Recetas del Paquete'
-                        : 'Explosión de Insumos'
-                      : 'Extras y Modificadores'}
+                  {tab === 'general' ? (
+                    <>
+                      Información
+                      <span className="hidden sm:inline"> Base</span>
+                    </>
+                  ) : tab === 'ingredientes' ? (
+                    form.es_paquete ? (
+                      'Recetas del Paquete'
+                    ) : (
+                      // En el teléfono, la palabra que distingue: con el
+                      // nombre completo la tercera pestaña no se veía.
+                      <>
+                        <span className="hidden sm:inline">Explosión de </span>
+                        Insumos
+                      </>
+                    )
+                  ) : (
+                    <>
+                      <span className="hidden sm:inline">Extras y </span>
+                      Modificadores
+                    </>
+                  )}
                 </button>
               ))}
             </div>
 
-            {/* FORMULARIO CONTENIDO */}
-            <div className="flex-1 overflow-y-auto custom-scrollbar pr-4 pb-10">
+            <div className="p-5">
               <form id="formReceta" onSubmit={guardar}>
                 {/* TAB: GENERAL */}
                 {modalTab === 'general' && (
-                  <div className="space-y-8 animate-in slide-in-from-right-4 duration-media max-w-2xl">
-                    <div className="space-y-2">
-                      <label className="text-[10px] font-black text-adm-muted uppercase px-2 tracking-widest">
+                  <div className="space-y-4 animate-in slide-in-from-right-4 duration-media">
+                    <div>
+                      <label className="block text-[10px] font-bold text-adm-muted uppercase tracking-[0.16em] mb-1.5">
                         Nombre Público *
                       </label>
                       <input
@@ -924,13 +966,13 @@ export default function RecetasScreen() {
                         onChange={(e) =>
                           setForm({ ...form, nombre: e.target.value })
                         }
-                        className="w-full px-6 py-4 bg-adm-bg border-2 border-adm-field rounded-ui font-black text-adm-ink focus:border-adm-danger outline-none"
+                        className="w-full px-3 py-2.5 bg-adm-bg border border-adm-field rounded-ui font-medium text-adm-ink outline-none focus:border-adm-accent text-sm"
                         placeholder="Ej: Hamburguesa Azul"
                       />
                     </div>
-                    <div className="grid grid-cols-2 gap-6">
-                      <div className="space-y-2">
-                        <label className="text-[10px] font-black text-adm-muted uppercase px-2 tracking-widest">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-[10px] font-bold text-adm-muted uppercase tracking-[0.16em] mb-1.5">
                           Código KDS/POS
                         </label>
                         <input
@@ -943,11 +985,11 @@ export default function RecetasScreen() {
                             })
                           }
                           placeholder="HAM-01"
-                          className="w-full px-6 py-4 bg-adm-bg border-2 border-adm-field rounded-ui font-mono font-black text-adm-ink focus:border-adm-danger outline-none"
+                          className="w-full px-3 py-2.5 bg-adm-bg border border-adm-field rounded-ui font-mono font-medium text-adm-ink outline-none focus:border-adm-accent text-sm"
                         />
                       </div>
-                      <div className="space-y-2">
-                        <label className="text-[10px] font-black text-adm-muted uppercase px-2 tracking-widest">
+                      <div>
+                        <label className="block text-[10px] font-bold text-adm-muted uppercase tracking-[0.16em] mb-1.5">
                           Categoría Menú *
                         </label>
                         <select
@@ -957,7 +999,7 @@ export default function RecetasScreen() {
                           onChange={(e) =>
                             setForm({ ...form, categoria: e.target.value })
                           }
-                          className="w-full px-6 py-4 bg-adm-bg border-2 border-adm-field rounded-ui font-black text-adm-ink focus:border-adm-danger outline-none"
+                          className="w-full px-3 py-2.5 bg-adm-bg border border-adm-field rounded-ui font-medium text-adm-ink outline-none focus:border-adm-accent text-sm"
                         >
                           <option value="">(Elige una)</option>
                           {categoriasMenu.map((cat) => (
@@ -999,8 +1041,8 @@ export default function RecetasScreen() {
                         las franjas encendidas: apagadas, no hay tarde y estos
                         campos no harían nada, que es peor que no verlos. */}
                     {configuracion?.franjas_activas && (
-                      <div className="grid grid-cols-2 gap-6 p-5 rounded-ui border-2 border-adm-border bg-adm-bg">
-                        <div className="space-y-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-5 rounded-ui border-2 border-adm-border bg-adm-bg">
+                        <div>
                           <label
                             htmlFor="receta-carta"
                             className="text-[10px] font-black text-adm-muted uppercase px-2 tracking-widest"
@@ -1013,7 +1055,7 @@ export default function RecetasScreen() {
                             onChange={(e) =>
                               setForm({ ...form, franja_carta: e.target.value })
                             }
-                            className="w-full px-4 py-3 bg-white dark:bg-adm-panel border-2 border-adm-field rounded-ui font-black text-adm-ink focus:border-adm-danger outline-none"
+                            className="w-full px-3 py-2.5 bg-white dark:bg-adm-panel border border-adm-field rounded-ui font-medium text-adm-ink outline-none focus:border-adm-accent text-sm"
                           >
                             <option value="">Todo el día</option>
                             <option value="matutino">Sólo en la mañana</option>
@@ -1021,7 +1063,7 @@ export default function RecetasScreen() {
                           </select>
                         </div>
                         {form.franja_carta !== 'matutino' && (
-                          <div className="space-y-2">
+                          <div>
                             <label
                               htmlFor="receta-precio-tarde"
                               className="text-[10px] font-black text-adm-muted uppercase px-2 tracking-widest"
@@ -1041,11 +1083,11 @@ export default function RecetasScreen() {
                                 })
                               }
                               placeholder="Igual que el normal"
-                              className="w-full px-4 py-3 bg-white dark:bg-adm-panel border-2 border-adm-field rounded-ui font-black text-adm-ink focus:border-adm-danger outline-none"
+                              className="w-full px-3 py-2.5 bg-white dark:bg-adm-panel border border-adm-field rounded-ui font-medium text-adm-ink outline-none focus:border-adm-accent text-sm"
                             />
                           </div>
                         )}
-                        <p className="col-span-2 text-xs font-bold text-adm-muted px-2">
+                        <p className="sm:col-span-2 text-xs font-bold text-adm-muted px-2">
                           La tarde empieza a las{' '}
                           {corteDelReloj(configuracion).slice(0, 5)}{' '}
                           (Configuración → Turnos). La caja sólo enseña lo que
@@ -1092,16 +1134,16 @@ export default function RecetasScreen() {
                 {/* TAB: RECETAS DEL PAQUETE (solo paquetes) */}
                 {modalTab === 'ingredientes' && form.es_paquete && (
                   <div className="space-y-6 animate-in slide-in-from-right-4 duration-media">
-                    <div className="p-6 bg-adm-bg border-2 border-adm-border rounded-ui-lg shadow-xl">
-                      <label className="text-xs font-black text-adm-info uppercase mb-4 flex items-center gap-2">
+                    <div className="p-4 bg-adm-bg border border-adm-border rounded-ui">
+                      <label className="text-xs font-bold text-adm-ink mb-3 flex items-center gap-2">
                         <PlusCircle className="w-4 h-4" /> Añadir Receta al
                         Paquete
                       </label>
-                      <div className="flex flex-col lg:flex-row gap-4">
+                      <div className="flex flex-col lg:flex-row gap-3">
                         <select
                           value={componenteSel}
                           onChange={(e) => setComponenteSel(e.target.value)}
-                          className="flex-1 bg-adm-panel border border-adm-field text-adm-ink font-black px-6 py-4 rounded-ui outline-none focus:border-adm-info transition-colors"
+                          className="flex-1 bg-adm-panel border border-adm-field text-adm-ink font-medium px-3 py-2.5 rounded-ui outline-none transition-colors focus:border-adm-accent text-sm"
                         >
                           <option value="">Buscar platillo del menú...</option>
                           {(recetas || [])
@@ -1120,7 +1162,7 @@ export default function RecetasScreen() {
                               </option>
                             ))}
                         </select>
-                        <div className="flex gap-4">
+                        <div className="flex flex-wrap gap-3">
                           <input
                             type="number"
                             min="1"
@@ -1130,12 +1172,12 @@ export default function RecetasScreen() {
                               setCantidadComponente(e.target.value)
                             }
                             placeholder="Cant."
-                            className="w-24 bg-adm-panel border border-adm-field text-adm-ink font-black px-4 py-4 rounded-ui outline-none text-center focus:border-adm-info transition-colors"
+                            className="w-24 bg-adm-panel border border-adm-field text-adm-ink font-medium px-3 py-2.5 rounded-ui outline-none text-center transition-colors focus:border-adm-accent text-sm"
                           />
                           <button
                             type="button"
                             onClick={agregarComponente}
-                            className="bg-adm-info hover:bg-adm-info text-adm-info-fg font-black px-6 py-4 rounded-ui active:scale-95 transition-all"
+                            className="min-h-11 bg-adm-accent text-adm-accent-fg font-bold text-sm px-6 rounded-ui active:scale-[0.98] transition-all"
                           >
                             Agregar
                           </button>
@@ -1150,8 +1192,8 @@ export default function RecetasScreen() {
 
                     {/* GRUPO DE ELECCIÓN: "elige 1 de N" (ej. café de olla o
                         americano). El POS pregunta la elección al vender. */}
-                    <div className="p-6 bg-adm-info/10 border-2 border-adm-info/30 rounded-ui-lg">
-                      <label className="text-xs font-black text-adm-info uppercase mb-4 flex items-center gap-2">
+                    <div className="p-4 bg-adm-info/10 border border-adm-info/30 rounded-ui">
+                      <label className="text-xs font-bold text-adm-ink mb-3 flex items-center gap-2">
                         <PlusCircle className="w-4 h-4" /> Añadir Grupo de
                         Elección (elige 1 de N)
                       </label>
@@ -1231,14 +1273,14 @@ export default function RecetasScreen() {
                           disabled={
                             !grupoNombre.trim() || grupoOpciones.length < 2
                           }
-                          className="bg-adm-info hover:bg-adm-info text-adm-info-fg font-black px-6 py-3.5 rounded-ui active:scale-95 transition-all disabled:opacity-40"
+                          className="min-h-11 bg-adm-accent text-adm-accent-fg font-bold text-sm px-6 rounded-ui active:scale-[0.98] transition-all disabled:opacity-40"
                         >
                           Agregar grupo al paquete
                         </button>
                       </div>
                     </div>
 
-                    <div className="space-y-2">
+                    <div>
                       {(form.componentes || []).length === 0 ? (
                         <p className="text-sm font-bold text-adm-muted bg-adm-bg border border-dashed border-adm-border rounded-ui p-8 text-center">
                           Sin recetas todavía. Un paquete necesita al menos una.
@@ -1253,7 +1295,7 @@ export default function RecetasScreen() {
                             return (
                               <div
                                 key={`grupo-${comp.grupo}`}
-                                className="flex items-center justify-between bg-adm-info/60 border-2 border-adm-info/30 rounded-ui px-5 py-3.5"
+                                className="flex items-center justify-between bg-adm-info/10 border border-adm-info/30 rounded-ui px-5 py-3.5"
                               >
                                 <div className="min-w-0">
                                   <p className="font-black text-adm-ink truncate">
@@ -1358,12 +1400,12 @@ export default function RecetasScreen() {
                 {/* TAB: INGREDIENTES */}
                 {modalTab === 'ingredientes' && !form.es_paquete && (
                   <div className="space-y-6 animate-in slide-in-from-right-4 duration-media">
-                    <div className="p-6 bg-adm-bg border-2 border-adm-border rounded-ui-lg shadow-xl">
-                      <label className="text-xs font-black text-adm-warn uppercase mb-4 flex items-center gap-2">
+                    <div className="p-4 bg-adm-bg border border-adm-border rounded-ui">
+                      <label className="text-xs font-bold text-adm-ink mb-3 flex items-center gap-2">
                         <PlusCircle className="w-4 h-4" /> Añadir Materia Prima
                         a la Receta
                       </label>
-                      <div className="flex flex-col lg:flex-row gap-4">
+                      <div className="flex flex-col lg:flex-row gap-3">
                         {/* ── EL BUSCADOR QUE SÍ BUSCA ──────────────────
                             Antes era un <select> cuyo primer <option> decía
                             «Buscar insumo en almacén…» y no buscaba nada: un
@@ -1394,7 +1436,7 @@ export default function RecetasScreen() {
                               setTimeout(() => setListaAbierta(false), 120)
                             }
                             onKeyDown={teclasDelBuscador}
-                            className="w-full bg-adm-panel border border-adm-field text-adm-ink font-black px-6 py-4 rounded-ui outline-none focus:border-adm-warn transition-colors"
+                            className="w-full bg-adm-panel border border-adm-field text-adm-ink font-medium px-3 py-2.5 rounded-ui outline-none transition-colors focus:border-adm-accent text-sm"
                           />
                           {listaAbierta && (
                             <div className="absolute z-30 left-0 right-0 mt-1 max-h-64 overflow-y-auto bg-white dark:bg-adm-panel border-2 border-adm-border rounded-ui shadow-xl">
@@ -1432,7 +1474,7 @@ export default function RecetasScreen() {
                             </div>
                           )}
                         </div>
-                        <div className="flex gap-4">
+                        <div className="flex flex-wrap gap-3">
                           <input
                             ref={refCantidad}
                             type="number"
@@ -1449,7 +1491,7 @@ export default function RecetasScreen() {
                               e.preventDefault();
                               agregarIngrediente();
                             }}
-                            className="w-24 bg-adm-panel border border-adm-field font-black text-adm-ink rounded-ui text-center outline-none focus:border-adm-warn"
+                            className="flex-1 lg:flex-none min-w-0 w-24 min-h-11 bg-adm-panel border border-adm-field font-bold text-adm-ink rounded-ui text-center outline-none focus:border-adm-accent text-sm"
                           />
                           {/* ── LA MERMA SÓLO CUANDO HACE FALTA ──────────
                               Vale 0 en casi todos los ingredientes y ocupaba
@@ -1495,7 +1537,7 @@ export default function RecetasScreen() {
                           <button
                             type="button"
                             onClick={agregarIngrediente}
-                            className="bg-adm-warn text-adm-warn-fg px-8 py-4 rounded-ui font-black shadow-lg shadow-adm-warn/30 transition-all hover:scale-105 active:scale-95"
+                            className="w-full lg:w-auto min-h-11 bg-adm-accent text-adm-accent-fg px-6 rounded-ui font-bold text-sm transition-all active:scale-[0.98]"
                           >
                             Agregar
                           </button>
@@ -1503,23 +1545,23 @@ export default function RecetasScreen() {
                       </div>
                     </div>
 
-                    <div className="bg-white dark:bg-adm-panel rounded-ui border-2 border-adm-border overflow-hidden">
+                    <div className="bg-white dark:bg-adm-panel rounded-ui border border-adm-border overflow-x-auto">
                       <table className="w-full text-sm text-left">
                         <thead className="bg-adm-bg text-adm-muted text-[10px] uppercase tracking-widest border-b border-adm-border">
                           <tr>
-                            <th className="px-6 py-4 font-black">
+                            <th className="px-3 sm:px-6 py-3 font-black">
                               Ingrediente
                             </th>
-                            <th className="px-4 py-4 font-black text-center">
+                            <th className="px-2 sm:px-4 py-3 font-black text-center">
                               Porción Pura
                             </th>
-                            <th className="px-4 py-4 font-black text-center">
+                            <th className="px-2 sm:px-4 py-3 font-black text-center">
                               Merma C.
                             </th>
-                            <th className="px-6 py-4 font-black text-right">
+                            <th className="px-3 sm:px-6 py-3 font-black text-right">
                               Costo Real
                             </th>
-                            <th className="px-4 py-4"></th>
+                            <th className="px-2 sm:px-4 py-3"></th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-adm-border">
@@ -1552,10 +1594,10 @@ export default function RecetasScreen() {
                                 key={ing.productoId ?? ing.id_producto}
                                 className="hover:bg-adm-bg dark:hover:bg-adm-bg/30"
                               >
-                                <td className="px-6 py-4 font-black text-adm-ink">
+                                <td className="px-3 sm:px-6 py-3 font-black text-adm-ink">
                                   {prod.nombre}
                                 </td>
-                                <td className="px-4 py-4 text-center">
+                                <td className="px-2 sm:px-4 py-3 text-center">
                                   {/* Editable en su lugar (06-oct). Antes era
                                       una etiqueta y la única forma de
                                       corregir era volver a agregar, que
@@ -1643,7 +1685,7 @@ export default function RecetasScreen() {
                                     );
                                   })()}
                                 </td>
-                                <td className="px-4 py-4 text-center">
+                                <td className="px-2 sm:px-4 py-3 text-center">
                                   {Number(mermaVal) > 0 ? (
                                     <span className="bg-adm-danger/10 text-adm-danger px-3 py-1 rounded-ui text-[10px] font-black border border-adm-danger/30">
                                       {mermaVal}%
@@ -1652,10 +1694,10 @@ export default function RecetasScreen() {
                                     <span className="text-adm-muted">-</span>
                                   )}
                                 </td>
-                                <td className="px-6 py-4 text-right font-black text-adm-ink dark:text-adm-ok">
+                                <td className="px-3 sm:px-6 py-3 text-right font-black text-adm-ink dark:text-adm-ok">
                                   {formatoDinero(costoReal)}
                                 </td>
-                                <td className="px-4 py-4 text-right">
+                                <td className="px-2 sm:px-4 py-3 text-right">
                                   <button
                                     type="button"
                                     onClick={() =>
@@ -1723,107 +1765,22 @@ export default function RecetasScreen() {
                 )}
               </form>
             </div>
-
-            {/* CALCULADORA INFERIOR FIJA */}
-            <div className="bg-adm-bg p-4 md:p-6 rounded-ui-lg border-2 border-adm-border flex flex-col md:flex-row justify-between items-center gap-4 md:gap-6 shadow-inner shrink-0 relative z-20 mt-4">
-              <div className="grid grid-cols-2 md:flex items-center gap-x-6 gap-y-3 md:gap-10 w-full md:w-auto">
-                <div>
-                  <p className="text-[10px] text-adm-muted font-black uppercase tracking-[0.2em] mb-1">
-                    Costo Producción
-                  </p>
-                  <p className="text-2xl font-black text-adm-danger leading-none">
-                    {formatoDinero(costoActual)}
-                  </p>
-                </div>
-                <div className="hidden md:block h-10 w-px bg-adm-chip dark:bg-adm-border" />
-                <div className="group relative order-last col-span-2 md:order-none">
-                  <p className="text-[10px] text-adm-muted font-black uppercase tracking-[0.2em] mb-2 flex items-center gap-1 group-hover:text-adm-ok dark:group-hover:text-adm-ok transition-colors">
-                    <Coins className="w-3 h-3" /> Precio Público *
-                  </p>
-                  <div className="flex items-center bg-white dark:bg-adm-panel rounded-ui px-5 py-2.5 border-2 border-adm-border focus-within:border-adm-ok dark:focus-within:border-adm-ok transition-all shadow-sm">
-                    <span className="text-adm-muted font-black mr-2 text-lg">
-                      $
-                    </span>
-                    <input
-                      type="number"
-                      form="formReceta"
-                      step="0.5"
-                      required
-                      min={0}
-                      value={form.precio_venta}
-                      onChange={(e) =>
-                        setForm({ ...form, precio_venta: e.target.value })
-                      }
-                      className="w-full md:w-28 bg-transparent text-adm-ok font-black text-2xl outline-none"
-                    />
-                  </div>
-                </div>
-                <div className="hidden md:block h-10 w-px bg-adm-chip dark:bg-adm-border" />
-                <div>
-                  <p className="text-[10px] text-adm-muted font-black uppercase tracking-[0.2em] mb-1">
-                    Rentabilidad
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <p
-                      className={`text-2xl font-black leading-none ${margenPorcentaje >= 30 ? 'text-adm-ok' : 'text-adm-danger'}`}
-                    >
-                      {margenPorcentaje.toFixed(1)}%
-                    </p>
-                    <div
-                      className={`p-1.5 rounded-ui ${margenPorcentaje >= 30 ? 'bg-adm-ok/15 text-adm-ok' : 'bg-adm-danger/15 text-adm-danger'}`}
-                    >
-                      {margenPorcentaje >= 30 ? (
-                        <TrendingUp className="w-4 h-4" />
-                      ) : (
-                        <TrendingDown className="w-4 h-4" />
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <button
-                type="submit"
-                form="formReceta"
-                className="w-full md:w-auto bg-adm-accent hover:opacity-90 text-adm-accent-fg font-black px-10 py-3.5 md:py-5 rounded-ui-lg shadow-xl transition-all hover:scale-105 active:scale-95 flex items-center justify-center gap-3"
-              >
-                <Save className="w-5 h-5" /> Guardar Platillo
-              </button>
-            </div>
           </div>
-        </div>
+        </Modal>
       )}
 
       {/* ─── MODAL ELIMINAR PERMANENTE (HARD DELETE) ─── */}
       {recetaAEliminar && (
-        <div className="fixed inset-0 bg-adm-ink/80 dark:bg-adm-bg/80 backdrop-blur-md z-[100] flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-white dark:bg-adm-panel rounded-ui-lg w-full max-w-md p-10 text-center shadow-2xl border-2 border-adm-border animate-in zoom-in-95">
-            <div className="w-20 h-20 bg-adm-danger/10 text-adm-danger rounded-ui-lg flex items-center justify-center mx-auto mb-8 shadow-inner">
-              <Trash2 className="w-10 h-10" />
-            </div>
-            <h2 className="text-2xl font-bold font-fraunces text-adm-ink mb-3 tracking-tight">
-              ¿Eliminar Permanentemente?
-            </h2>
-            <p className="text-adm-muted font-bold mb-10 leading-relaxed text-sm">
-              Esta acción borrará el platillo de la base de datos de forma
-              definitiva. Si solo quieres que no aparezca en el POS, usa el
-              botón de "Ocultar".
-            </p>
-            <div className="flex flex-col gap-3">
-              <button
-                onClick={confirmarEliminarRecetaTotal}
-                className="w-full py-4 bg-adm-danger dark:hover:bg-adm-warn text-adm-danger-fg font-black rounded-ui shadow-lg transition-all active:scale-95"
-              >
-                Eliminar de raíz
-              </button>
-              <button
-                onClick={() => setRecetaAEliminar(null)}
-                className="w-full py-4 bg-adm-chip dark:bg-adm-bg hover:bg-adm-chip dark:hover:bg-adm-border text-adm-muted dark:text-adm-ink font-bold rounded-ui transition-all border border-transparent hover:border-adm-border dark:hover:border-adm-border"
-              >
-                Cancelar
-              </button>
-            </div>
-          </div>
-        </div>
+        <ConfirmModal
+          icono={Trash2}
+          titulo="¿Eliminar Permanentemente?"
+          mensaje={
+            'Esta acción borrará el platillo de la base de datos de forma definitiva. Si solo quieres que no aparezca en el POS, usa el botón de "Ocultar".'
+          }
+          textoConfirmar="Eliminar de raíz"
+          onCancelar={() => setRecetaAEliminar(null)}
+          onConfirmar={confirmarEliminarRecetaTotal}
+        />
       )}
     </PageShell>
   );
