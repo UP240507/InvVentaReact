@@ -134,6 +134,10 @@ export const useAppStore = create((set, get) => ({
   // teléfono y la caja, al recargar, no lo tenía). Sin red no se cierra el
   // paso: lo operativo sigue offline y la pared vuelve con la siguiente carga.
   asistenciasCargadas: false,
+  // ¿La base ya contestó quién trabaja aquí? Una lista vacía puede ser un local
+  // que empieza o una carga que no llegó: la caja las distingue con esto antes
+  // de mandarle los PIN al hub (H93).
+  staffCargado: false,
   avisos: [],
   // (Proyecto D · tanda 3) MISMO criterio que el boot de App.jsx: sin
   // preferencia guardada manda el sistema operativo. Si aquí asumiéramos
@@ -504,6 +508,7 @@ export const useAppStore = create((set, get) => ({
         ...separarVentas(todasLasVentas),
         asistenciasCargadas:
           Array.isArray(asistenciasData) || get().asistenciasCargadas,
+        staffCargado: Array.isArray(staffData) || get().staffCargado,
         _ultimoFetchOk: horaBaseMs(), // arma el TTL anti-estampida
       };
       const porTabla = {

@@ -45,11 +45,21 @@ export function cargaDeLaBase(respuesta, staff = []) {
   return armarCarga({ llave: respuesta?.llave, pines, staff });
 }
 
-export async function enviarPlantillaAlHub({ staff = [] } = {}) {
+/**
+ * @param {Array}   opciones.staff
+ * @param {boolean} opciones.staffCargado  la base ya contestó quién trabaja
+ *   aquí. Un local que empieza no tiene empleados, y el dueño solo también
+ *   tiene que poder firmar sin internet (H93).
+ */
+export async function enviarPlantillaAlHub({
+  staff = [],
+  staffCargado = false,
+} = {}) {
   if (!enTauri()) return { ok: false, error: 'sólo en la caja' };
   // Sin la plantilla de staff cargada, todos los empleados parecerían de
   // baja y el hub se quedaría vacío, pisando la copia buena que tenía.
-  if (!(staff || []).length) return { ok: false, error: 'sin plantilla de staff' };
+  if (!(staff || []).length && !staffCargado)
+    return { ok: false, error: 'sin plantilla de staff' };
   // Desde C2 (17-dic) nadie lee `pines.hash` ni `pin_llaves`: la plantilla la
   // da una función que sólo contesta a la caja registrada del dueño (H58).
   const { data, error } = await supabase.rpc('plantilla_de_pines_para_caja');

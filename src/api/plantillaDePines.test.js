@@ -1,5 +1,17 @@
-import { describe, it, expect } from 'vitest';
-import { armarCarga, cargaDeLaBase } from './plantillaDePines';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+const h = vi.hoisted(() => ({ rpc: null, cargar: null }));
+vi.mock('./supabase', () => ({ supabase: { rpc: (...a) => h.rpc(...a) } }));
+vi.mock('../lib/Hub', () => ({
+  enTauri: () => true,
+  cargarPinesEnHub: (...a) => h.cargar(...a),
+}));
+
+import {
+  armarCarga,
+  cargaDeLaBase,
+  enviarPlantillaAlHub,
+} from './plantillaDePines';
 
 describe('armarCarga', () => {
   it('lleva a quien está de alta y al dueño; no al que se dio de baja', () => {
@@ -46,5 +58,32 @@ describe('cargaDeLaBase', () => {
         { hash: 'c', tabla: 'usuarios', id: 9, tipo: 'operativo' },
       ],
     });
+  });
+});
+
+describe('enviarPlantillaAlHub · un local sin empleados (H93)', () => {
+  beforeEach(() => {
+    h.cargar = vi.fn(async () => ({ ok: true }));
+    h.rpc = vi.fn(async () => ({
+      data: {
+        llave: '\\xabcd',
+        pines: [{ hash: 'c', tabla: 'usuarios', id: 9, tipo: 'operativo' }],
+      },
+      error: null,
+    }));
+  });
+
+  it('manda el PIN del dueño que trabaja solo', async () => {
+    await enviarPlantillaAlHub({ staff: [], staffCargado: true });
+    expect(h.cargar).toHaveBeenCalledWith({
+      llave: '\\xabcd',
+      pines: [{ hash: 'c', tabla: 'usuarios', id: 9, tipo: 'operativo' }],
+    });
+  });
+
+  it('si la plantilla de staff no ha cargado, no pisa la copia del hub', async () => {
+    const r = await enviarPlantillaAlHub({ staff: [], staffCargado: false });
+    expect(r.ok).toBe(false);
+    expect(h.cargar).not.toHaveBeenCalled();
   });
 });

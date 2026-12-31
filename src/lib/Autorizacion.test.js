@@ -7,6 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   buscarAutorizador,
+  buscarAutorizadorDePurga,
   sesionAutoriza,
   empleadoActivo,
 } from './Autorizacion';
@@ -63,14 +64,58 @@ describe('buscarAutorizador', () => {
 
   it('una cuenta de `usuarios` no es la ficha de staff con el mismo id', () => {
     // Los id de las dos tablas se pisan: el 1 de una no es el 1 de la otra.
-    expect(buscar(de(1, 'operativo', 'usuarios'))).toBeNull();
-    expect(buscar(de(1, 'acceso', 'usuarios'))).toBeNull();
+    expect(buscar(de(1, 'operativo', 'usuarios'))?.nombre).not.toBe('Sairi');
+    expect(buscar(de(2, 'operativo', 'usuarios'))?.nombre).not.toBe('Diego');
+  });
+
+  describe('el dueño (H93)', () => {
+    const delDueno = de(9, 'operativo', 'usuarios');
+    const conUsuarios = (usuarios, roles_permisos = roles) =>
+      buscarAutorizador({
+        staff: [],
+        usuarios,
+        roles_permisos,
+        persona: delDueno,
+        flag: 'autoriza_descuentos',
+      });
+
+    it('firma con el PIN de su Perfil, sin ser empleado', () => {
+      const quien = conUsuarios([{ id: 9, nombre: 'Beto', rol: 'Admin' }]);
+      expect(quien?.nombre).toBe('Beto');
+    });
+
+    it('donde su ficha no se ve, firma como «Dueño»', () => {
+      // La caja de un cajero: la base no le enseña la fila de `usuarios`.
+      expect(conUsuarios([])).toMatchObject({ id: 9, nombre: 'Dueño' });
+    });
+
+    it('sólo puede lo que puede el Admin', () => {
+      const sinPermiso = [{ rol: 'Admin', capacidades: { gestion: true } }];
+      expect(conUsuarios([], sinPermiso)).toBeNull();
+    });
+
+    it('purga las estaciones del Admin y no las demás', () => {
+      const purgar = (destino) =>
+        buscarAutorizadorDePurga({
+          roles_permisos: [
+            { rol: 'Admin', capacidades: { purga_estaciones: ['Barra'] } },
+          ],
+          persona: delDueno,
+          rondas: [{ items: [{ nombre: 'x', destino }] }],
+        });
+      expect(purgar('Barra')?.nombre).toBe('Dueño');
+      expect(purgar('Cocina')).toBeNull();
+    });
   });
 
   it('sin persona o sin flag no autoriza a nadie', () => {
     expect(buscar(null)).toBeNull();
     expect(
-      buscarAutorizador({ staff: [jefa], roles_permisos: roles, persona: de(1) }),
+      buscarAutorizador({
+        staff: [jefa],
+        roles_permisos: roles,
+        persona: de(1),
+      }),
     ).toBeNull();
   });
 

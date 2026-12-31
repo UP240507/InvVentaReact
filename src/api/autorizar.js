@@ -31,7 +31,10 @@ async function quienEs(pin) {
     if (e instanceof PinFrenado) {
       showToast?.(e.message, 'error');
     } else {
-      showToast?.('No se pudo comprobar el PIN. Revisa la red o la caja.', 'error');
+      showToast?.(
+        'No se pudo comprobar el PIN. Revisa la red o la caja.',
+        'error',
+      );
     }
     return null;
   }
@@ -39,13 +42,19 @@ async function quienEs(pin) {
 
 export async function autorizar({ pin, flag }) {
   const persona = await quienEs(pin);
-  const { staff, roles_permisos } = useAppStore.getState();
-  return buscarAutorizador({ staff, roles_permisos, persona, flag });
+  const { staff, usuarios, roles_permisos } = useAppStore.getState();
+  return buscarAutorizador({ staff, usuarios, roles_permisos, persona, flag });
 }
 
 /** Quién autoriza purgar estas rondas: ver `buscarAutorizadorDePurga`. */
 export async function autorizarPurga({ pin, rondas }) {
   const persona = await quienEs(pin);
-  const { staff, roles_permisos } = useAppStore.getState();
-  return buscarAutorizadorDePurga({ staff, roles_permisos, persona, rondas });
+  const { staff, usuarios, roles_permisos } = useAppStore.getState();
+  return buscarAutorizadorDePurga({
+    staff,
+    usuarios,
+    roles_permisos,
+    persona,
+    rondas,
+  });
 }

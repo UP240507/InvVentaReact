@@ -11,6 +11,7 @@ import { getCapacidades, tieneFlag } from '../lib/Permisos';
 
 export function usePlantillaDePines() {
   const staff = useAppStore((s) => s.staff);
+  const staffCargado = useAppStore((s) => s.staffCargado);
   const roles_permisos = useAppStore((s) => s.roles_permisos);
   const rol = useAuthStore((s) => s.user?.rol);
   const gestion = tieneFlag(getCapacidades(rol, roles_permisos), 'gestion');
@@ -26,9 +27,10 @@ export function usePlantillaDePines() {
   );
 
   useEffect(() => {
-    if (!enTauri() || !gestion || !altas) return undefined;
+    if (!enTauri() || !gestion || (!altas && !staffCargado)) return undefined;
     const enviar = () => {
-      enviarPlantillaAlHub({ staff: useAppStore.getState().staff }).catch(
+      const { staff: actual, staffCargado: cargado } = useAppStore.getState();
+      enviarPlantillaAlHub({ staff: actual, staffCargado: cargado }).catch(
         () => {},
       );
     };
@@ -45,5 +47,5 @@ export function usePlantillaDePines() {
     return () => {
       supabase.removeChannel(canal);
     };
-  }, [gestion, altas]);
+  }, [gestion, altas, staffCargado]);
 }
