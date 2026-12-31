@@ -1,4 +1,5 @@
 import { useRef, useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAppStore } from '../../store/useAppStore';
 import { corteDelReloj } from '../../lib/Franjas';
 import { categoriasDeMenu } from '../../lib/Catalogo';
@@ -172,7 +173,9 @@ export default function RecetasScreen() {
   const costoActual = form.es_paquete
     ? Math.round(costoPaquete * 100) / 100
     : costoDeInsumos(form.insumos, productos);
+  const navigate = useNavigate();
   const sinCosto = costoActual <= 0;
+  const sinGrupos = !(modificadores || []).some((m) => m.activo !== false);
   const precioVenta = Number(form.precio_venta || 0);
   const utilidadBruta = precioVenta - costoActual;
   const margenPorcentaje =
@@ -441,6 +444,7 @@ export default function RecetasScreen() {
     }
     cerrarModal();
     showToast(editId ? 'Receta actualizada' : 'Platillo guardado', 'success');
+    return true;
   };
 
   const desactivarReceta = (r) => {
@@ -1723,7 +1727,27 @@ export default function RecetasScreen() {
                 )}
 
                 {/* TAB: MODIFICADORES */}
-                {modalTab === 'modificadores' && (
+                {modalTab === 'modificadores' && sinGrupos && (
+                  <EmptyState
+                    icono={ListPlus}
+                    titulo="Todavía no hay grupos de extras"
+                    descripcion="Un grupo es lo que la caja pregunta al vender: el tipo de leche, el término de la carne, un extra con costo. Se crea una vez y se activa aquí en cada platillo que lo use."
+                    accion={
+                      <Button
+                        type="button"
+                        icono={ListPlus}
+                        onClick={(e) => {
+                          // Guarda antes de irse: salir tiraría lo capturado.
+                          if (!e.currentTarget.form?.reportValidity()) return;
+                          if (guardar(e)) navigate('/modificadores');
+                        }}
+                      >
+                        Guardar y crear el primero
+                      </Button>
+                    }
+                  />
+                )}
+                {modalTab === 'modificadores' && !sinGrupos && (
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 animate-in slide-in-from-right-4 duration-media">
                     {(modificadores || [])
                       .filter((m) => m.activo !== false)

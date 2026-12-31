@@ -2729,7 +2729,8 @@ export default function PosScreen() {
                 {CARTA_POS.nombre}
               </h1>
               <p className="text-xs font-bold text-ops-muted uppercase tracking-[0.06em] whitespace-nowrap">
-                {CARTA_POS.modulo} · {productosFiltrados.length} listos
+                {CARTA_POS.modulo} · {productosFiltrados.length}{' '}
+                {productosFiltrados.length === 1 ? 'platillo' : 'platillos'}
               </p>
             </div>
           </div>

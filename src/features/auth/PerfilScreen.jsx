@@ -385,7 +385,7 @@ export default function PerfilScreen() {
                       disabled={!filaStaff}
                       onChange={(e) => setTelefono(e.target.value)}
                       placeholder={
-                        filaStaff ? '000 000 0000' : 'Sin fila de staff'
+                        filaStaff ? '000 000 0000' : 'Sólo para empleados'
                       }
                       className="w-full pl-12 pr-4 py-3.5 bg-adm-bg border-2 border-adm-field rounded-ui font-bold text-adm-ink outline-none focus:border-adm-info dark:focus:border-adm-info transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                     />

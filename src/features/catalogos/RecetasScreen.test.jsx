@@ -10,7 +10,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 const h = vi.hoisted(() => ({
   enqueued: [],
@@ -96,7 +96,10 @@ const montar = (
   });
   return render(
     <MemoryRouter>
-      <RecetasScreen />
+      <Routes>
+        <Route path="/" element={<RecetasScreen />} />
+        <Route path="/modificadores" element={<p>Pantalla de extras</p>} />
+      </Routes>
     </MemoryRouter>,
   );
 };
@@ -214,6 +217,18 @@ describe('RecetasScreen · un platillo con sólo nombre y precio (H94)', () => {
       precio_venta: 35,
       insumos: [],
     });
+  });
+
+  it('sin grupos de extras lo explica, y guarda antes de ir a crearlos', async () => {
+    const user = userEvent.setup();
+    await nuevo(user);
+    await user.click(screen.getByRole('button', { name: /Modificadores/ }));
+    expect(screen.getByText('Todavía no hay grupos de extras')).toBeTruthy();
+    await user.click(
+      screen.getByRole('button', { name: 'Guardar y crear el primero' }),
+    );
+    expect(comoQueda().nombre).toBe('Agua fresca');
+    expect(screen.getByText('Pantalla de extras')).toBeTruthy();
   });
 
   it('en la lista sale pendiente y sin costo', () => {

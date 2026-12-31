@@ -1187,7 +1187,7 @@ export default function ModalCobro({
                   placeholder={
                     saldoPendiente > 0 ? saldoPendiente.toFixed(2) : '0.00'
                   }
-                  className="w-full bg-transparent text-3xl font-black text-ops-ink p-2 outline-none"
+                  className="w-full bg-transparent text-3xl font-black text-ops-ink placeholder:font-medium placeholder:text-ops-muted placeholder:opacity-60 p-2 outline-none"
                 />
               </div>
 
