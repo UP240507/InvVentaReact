@@ -18,6 +18,8 @@ import {
 import { useSyncStore } from '../../store/useSyncStore';
 import {
   copiaDeReceta,
+  costoDeInsumos,
+  costoDeReceta,
   filaDeReceta,
   filtrarInsumos,
   moverSeleccion,
@@ -149,25 +151,6 @@ export default function RecetasScreen() {
       .sort((a, b) => a.nombre.localeCompare(b.nombre));
   }, [recetas, busqueda, filtroEstado]);
 
-  const calcularCostoReceta = (ingredientesList = []) => {
-    if (!ingredientesList) return 0;
-    return ingredientesList.reduce((acc, ing) => {
-      const prod = productos.find(
-        (p) => String(p.id) === String(ing.productoId ?? ing.id_producto),
-      );
-      if (!prod) return acc;
-      const costoUnitario = Number(prod.precio) || 0;
-      const merma = Math.round(Number(ing.merma || 0) * 100) / 100;
-      const rendimiento = 1 - merma / 100;
-      return (
-        acc +
-        (rendimiento > 0
-          ? (costoUnitario / rendimiento) * Number(ing.cantidad)
-          : 0)
-      );
-    }, 0);
-  };
-
   // Costo del paquete = fijos al costo de su receta + grupos de elección al
   // costo de su opción MÁS CARA (peor caso: nunca subestima la rentabilidad).
   const costoPaquete = (form.componentes || []).reduce((acc, comp) => {
@@ -188,7 +171,8 @@ export default function RecetasScreen() {
 
   const costoActual = form.es_paquete
     ? Math.round(costoPaquete * 100) / 100
-    : calcularCostoReceta(form.insumos || []);
+    : costoDeInsumos(form.insumos, productos);
+  const sinCosto = costoActual <= 0;
   const precioVenta = Number(form.precio_venta || 0);
   const utilidadBruta = precioVenta - costoActual;
   const margenPorcentaje =
@@ -418,9 +402,10 @@ export default function RecetasScreen() {
     if (form.es_paquete) {
       if ((form.componentes || []).length === 0)
         return showToast('Agrega al menos 1 receta al paquete.', 'error');
-    } else if ((form.insumos || []).length === 0) {
-      return showToast('Agrega al menos 1 ingrediente.', 'error');
     }
+    // Un platillo sí se guarda sin ingredientes (H94, Chris 31-dic): un local
+    // nuevo vende con nombre y precio, y el almacén lo captura después. Queda
+    // en «Pendientes», no descuenta nada y no enseña margen.
 
     // ── EL CÓDIGO POS NO SE PUEDE REPETIR ────────────────────────────────
     // Desde el 22-ago la base lo impide con un índice único parcial por local.
@@ -615,9 +600,15 @@ export default function RecetasScreen() {
   const filas = useMemo(
     () =>
       recetasFiltradas.map((r) => {
-        const costo = calcularCostoReceta(r.insumos || r.ingredientes || []);
+        const costo = costoDeReceta(r, { productos, recetas });
         const precio = Number(r.precio_venta) || 0;
-        const margen = precio > 0 ? ((precio - costo) / precio) * 100 : 0;
+        // `null` es «no se sabe»: ni costo cero ni 100 % de margen.
+        const margen =
+          costo === null
+            ? null
+            : precio > 0
+              ? ((precio - costo) / precio) * 100
+              : 0;
         return {
           ...r,
           _costo: costo,
@@ -627,7 +618,7 @@ export default function RecetasScreen() {
         };
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [recetasFiltradas, productos],
+    [recetasFiltradas, productos, recetas],
   );
 
   const columnas = [
@@ -686,7 +677,9 @@ export default function RecetasScreen() {
       alinear: 'der',
       ancho: '1%',
       celda: (r) => (
-        <span className="text-adm-muted">{formatoDinero(r._costo)}</span>
+        <span className="text-adm-muted whitespace-nowrap">
+          {r._costo === null ? 'Sin costo' : formatoDinero(r._costo)}
+        </span>
       ),
     },
     {
@@ -710,6 +703,9 @@ export default function RecetasScreen() {
         // verde: un número que dice saber y no sabe. No se enseña.
         if (!r._captura.completa) {
           return <span className="text-adm-muted">Incompleta</span>;
+        }
+        if (r._margen === null) {
+          return <span className="text-adm-muted">Sin costo</span>;
         }
         // Umbral de 30%: por debajo el platillo no paga su parte de los costos
         // fijos. Es el mismo criterio que usaba la barra de la tarjeta vieja.
@@ -867,16 +863,16 @@ export default function RecetasScreen() {
               <div>
                 <p className="text-xs text-adm-muted mb-1">Costo</p>
                 <p className="text-lg md:text-xl font-bold text-adm-ink leading-none tabular-nums">
-                  {formatoDinero(costoActual)}
+                  {sinCosto ? 'Sin costo' : formatoDinero(costoActual)}
                 </p>
               </div>
               <div>
                 <p className="text-xs text-adm-muted mb-1">Rentabilidad</p>
                 <p
-                  className={`text-lg md:text-xl font-bold leading-none tabular-nums flex items-center gap-1.5 ${margenPorcentaje >= 30 ? 'text-adm-ok' : 'text-adm-danger'}`}
+                  className={`text-lg md:text-xl font-bold leading-none tabular-nums flex items-center gap-1.5 ${sinCosto ? 'text-adm-muted' : margenPorcentaje >= 30 ? 'text-adm-ok' : 'text-adm-danger'}`}
                 >
-                  {margenPorcentaje.toFixed(1)}%
-                  {margenPorcentaje >= 30 ? (
+                  {sinCosto ? '—' : `${margenPorcentaje.toFixed(1)}%`}
+                  {sinCosto ? null : margenPorcentaje >= 30 ? (
                     <TrendingUp className="w-4 h-4" />
                   ) : (
                     <TrendingDown className="w-4 h-4" />
@@ -1571,7 +1567,9 @@ export default function RecetasScreen() {
                                 colSpan="5"
                                 className="p-8 text-center text-adm-muted font-bold"
                               >
-                                Sin ingredientes. Usa el buscador de arriba.
+                                Sin ingredientes. Usa el buscador de arriba, o
+                                guárdalo así: se vende igual y queda en
+                                Pendientes.
                               </td>
                             </tr>
                           )}

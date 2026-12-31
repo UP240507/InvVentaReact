@@ -377,6 +377,58 @@ export function cambiarCantidad(insumos = [], productoId, valor) {
 }
 
 /**
+ * Lo que cuestan estos ingredientes con los precios de hoy, ya con su merma.
+ * Uno que ya no está en el almacén no suma.
+ */
+export function costoDeInsumos(insumos, productos) {
+  return (insumos || []).reduce((acc, ing) => {
+    const prod = (productos || []).find(
+      (p) => String(p.id) === String(ing.productoId ?? ing.id_producto),
+    );
+    if (!prod) return acc;
+    const merma = Math.round(Number(ing.merma || 0) * 100) / 100;
+    const rendimiento = 1 - merma / 100;
+    return rendimiento > 0
+      ? acc + ((Number(prod.precio) || 0) / rendimiento) * Number(ing.cantidad)
+      : acc;
+  }, 0);
+}
+
+/**
+ * El costo de un platillo, o `null` si no se sabe.
+ *
+ * Un platillo se puede vender con sólo nombre y precio (H94). Su costo no es
+ * cero: es un dato que falta, y contarlo como cero enseña 100 % de margen en
+ * verde. Por eso quien lo pinta recibe `null` y dice «sin costo».
+ *
+ * Un paquete usa el costo guardado de lo que lo compone, y la opción más cara
+ * de cada elección; si a una pieza le falta el costo, al paquete también.
+ */
+export function costoDeReceta(receta, { productos = [], recetas = [] } = {}) {
+  if (!esPaqueteDeReceta(receta)) {
+    if (!estadoDeCaptura(receta).completa) return null;
+    const costo = costoDeInsumos(
+      receta.insumos || receta.ingredientes,
+      productos,
+    );
+    return costo > 0 ? costo : null;
+  }
+  let total = 0;
+  for (const comp of receta.componentes) {
+    const piezas = comp?.opciones?.length ? comp.opciones : [comp];
+    const costos = piezas.map((p) => {
+      const r = (recetas || []).find(
+        (x) => String(x.id) === String(p?.recetaId),
+      );
+      return r && estadoDeCaptura(r).completa ? Number(r.costo) || 0 : 0;
+    });
+    if (costos.some((c) => c <= 0)) return null;
+    total += Math.max(...costos) * (Number(comp.cantidad) || 1);
+  }
+  return total;
+}
+
+/**
  * La fila de `recetas` que sale del formulario: sólo columnas vivas.
  *
  * Un paquete guarda sus insumos vacíos: se expanden al vuelo en el POS desde

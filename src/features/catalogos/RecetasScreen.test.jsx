@@ -188,6 +188,42 @@ describe('RecetasScreen · recetas plantilla', () => {
   });
 });
 
+describe('RecetasScreen · un platillo con sólo nombre y precio (H94)', () => {
+  const nuevo = async (user) => {
+    montar([COMPLETA], { categorias: ['Bebidas'] });
+    await user.click(screen.getByRole('button', { name: /Nuevo platillo/i }));
+    await user.type(
+      screen.getByPlaceholderText(/^Ej: Hamburguesa/),
+      'Agua fresca',
+    );
+    // La categoría se pide siempre: dice a qué estación sale la comanda.
+    await user.selectOptions(
+      screen.getByLabelText('Categoría del menú'),
+      'Bebidas',
+    );
+    await user.type(screen.getByLabelText('Precio público'), '35');
+  };
+
+  it('se guarda, y no dice que deja 100 %', async () => {
+    const user = userEvent.setup();
+    await nuevo(user);
+    expect(screen.queryByText('100.0%')).toBeNull();
+    await user.click(screen.getByRole('button', { name: /^Guardar/i }));
+    expect(comoQueda()).toMatchObject({
+      nombre: 'Agua fresca',
+      precio_venta: 35,
+      insumos: [],
+    });
+  });
+
+  it('en la lista sale pendiente y sin costo', () => {
+    montar([{ ...COMPLETA, insumos: [] }]);
+    expect(screen.getByText('sin receta')).toBeTruthy();
+    expect(screen.getByText('Sin costo')).toBeTruthy();
+    expect(screen.queryByText('$0.00')).toBeNull();
+  });
+});
+
 describe('RecetasScreen · carta de la mañana y de la tarde', () => {
   const AGUA = {
     ...COMPLETA,

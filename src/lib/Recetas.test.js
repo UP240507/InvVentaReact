@@ -10,6 +10,7 @@ import {
   porcionSospechosa,
   ponerIngrediente,
   cambiarCantidad,
+  costoDeReceta,
 } from './Recetas';
 
 const base = {
@@ -419,5 +420,53 @@ describe('cambiarCantidad — el campo editable de la tabla', () => {
   it('vacío se queda vacío y cuenta como pendiente', () => {
     const r = cambiarCantidad([{ productoId: 1, cantidad: 100 }], 1, '');
     expect(estadoDeCaptura({ insumos: r }).pendientes).toBe(1);
+  });
+});
+
+describe('costoDeReceta · lo que no se sabe no es cero (H94)', () => {
+  const productos = [
+    { id: 1, precio: 0.4 },
+    { id: 2, precio: 10 },
+  ];
+  const conCosto = {
+    id: 1,
+    costo: 8,
+    insumos: [{ productoId: 1, cantidad: 20, merma: 0 }],
+  };
+
+  it('suma los ingredientes con su merma', () => {
+    expect(costoDeReceta(conCosto, { productos })).toBeCloseTo(8);
+    const conMerma = { insumos: [{ productoId: 2, cantidad: 1, merma: 20 }] };
+    expect(costoDeReceta(conMerma, { productos })).toBeCloseTo(12.5);
+  });
+
+  it('sin ingredientes, a medias o con ingredientes sin precio: no se sabe', () => {
+    const casos = [
+      { insumos: [] },
+      { insumos: [{ productoId: 1, cantidad: 0 }] },
+      { insumos: [{ productoId: 77, cantidad: 3 }] },
+    ];
+    for (const receta of casos)
+      expect(costoDeReceta(receta, { productos })).toBeNull();
+  });
+
+  it('un paquete suma sus piezas y toma la opción más cara', () => {
+    const cara = { ...conCosto, id: 2, costo: 30 };
+    const paquete = {
+      insumos: [],
+      componentes: [
+        { recetaId: 1, cantidad: 2 },
+        {
+          grupo: 'Plato',
+          cantidad: 1,
+          opciones: [{ recetaId: 1 }, { recetaId: 2 }],
+        },
+      ],
+    };
+    const recetas = [conCosto, cara];
+    expect(costoDeReceta(paquete, { productos, recetas })).toBe(46);
+    // A una pieza le falta el costo: al paquete también.
+    recetas[1] = { id: 2, costo: 0, insumos: [] };
+    expect(costoDeReceta(paquete, { productos, recetas })).toBeNull();
   });
 });
