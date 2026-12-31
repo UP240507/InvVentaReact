@@ -8,10 +8,13 @@ import { useAppStore } from '../../store/useAppStore';
 import { useAuthStore } from '../auth/useAuthStore';
 import { usePermisos } from '../../hooks/usePermisos';
 import { tienePinOperativo } from '../../api/pinOperativo';
-import { primerosPasos } from '../../lib/PrimerosPasos';
+import { primerosPasos, BLOQUES } from '../../lib/PrimerosPasos';
 import { Card, CardBody, Button } from '../../components/ui';
 
+// Ajustes abre en «Restaurante», que es donde están los dos primeros.
 const PANTALLA = {
+  nombre: { ruta: '/configuracion', texto: 'Poner el nombre' },
+  ticket: { ruta: '/configuracion', texto: 'Ir a Ajustes' },
   carta: { ruta: '/recetas', texto: 'Ir a la carta' },
   mesas: { ruta: '/mesas', texto: 'Ir a las mesas' },
   pin: { ruta: '/perfil', texto: 'Ir a mi perfil' },
@@ -27,6 +30,7 @@ export default function PrimerosPasos({
   const { flag, puedeVerRuta } = usePermisos();
   const esDueno = useAuthStore((s) => !!s.user && !s.user.esEmpleado);
   const cargado = useAppStore((s) => s.staffCargado);
+  const configuracion = useAppStore((s) => s.configuracion);
   const recetas = useAppStore((s) => s.recetas);
   const mesas = useAppStore((s) => s.mesas);
   const staff = useAppStore((s) => s.staff);
@@ -40,6 +44,7 @@ export default function PrimerosPasos({
         cargado,
         esDueno,
         tienePin,
+        configuracion,
         recetas,
         mesas,
         staff,
@@ -87,48 +92,60 @@ export default function PrimerosPasos({
           Tus primeros pasos
         </h2>
         <p className="text-sm text-adm-muted mt-0.5">
-          De la carta vacía a tu primer corte.
+          Primero lo básico, después tu local, hasta el primer corte.
         </p>
-        <ol className="mt-4 divide-y divide-adm-border">
-          {pasos.map((p, i) => {
-            const accion = p.hecho ? null : accionDe(p);
-            return (
-              <li key={p.id} className="flex items-center gap-3 py-3">
-                <span
-                  aria-hidden="true"
-                  className={`w-7 h-7 shrink-0 rounded-full border flex items-center justify-center text-xs font-bold tabular-nums ${
-                    p.hecho
-                      ? 'bg-adm-ok/15 border-transparent text-adm-ok'
-                      : 'border-adm-border text-adm-muted'
-                  }`}
-                >
-                  {p.hecho ? <Check className="w-4 h-4" /> : i + 1}
-                </span>
-                <div className="flex-1 min-w-0">
-                  <p
-                    className={`font-bold text-sm ${p.hecho ? 'text-adm-muted' : 'text-adm-ink'}`}
-                  >
-                    {p.titulo}
-                    {p.hecho && <span className="sr-only"> (hecho)</span>}
-                  </p>
-                  {!p.hecho && (
-                    <p className="text-xs text-adm-muted mt-0.5">{p.detalle}</p>
-                  )}
-                </div>
-                {accion && (
-                  <Button
-                    tamano="sm"
-                    variante={p.id === siguiente ? 'primario' : 'secundario'}
-                    onClick={accion.ir}
-                    className="shrink-0"
-                  >
-                    {accion.texto}
-                  </Button>
-                )}
-              </li>
-            );
-          })}
-        </ol>
+        {BLOQUES.map((bloque) => (
+          <section key={bloque.id} className="mt-5">
+            <h3 className="text-xs font-bold text-adm-muted">
+              {bloque.titulo}
+            </h3>
+            <ol className="mt-1 divide-y divide-adm-border">
+              {pasos.map((p, i) => {
+                if (p.bloque !== bloque.id) return null;
+                const accion = p.hecho ? null : accionDe(p);
+                return (
+                  <li key={p.id} className="flex items-center gap-3 py-3">
+                    <span
+                      aria-hidden="true"
+                      className={`w-7 h-7 shrink-0 rounded-full border flex items-center justify-center text-xs font-bold tabular-nums ${
+                        p.hecho
+                          ? 'bg-adm-ok/15 border-transparent text-adm-ok'
+                          : 'border-adm-border text-adm-muted'
+                      }`}
+                    >
+                      {p.hecho ? <Check className="w-4 h-4" /> : i + 1}
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <p
+                        className={`font-bold text-sm ${p.hecho ? 'text-adm-muted' : 'text-adm-ink'}`}
+                      >
+                        {p.titulo}
+                        {p.hecho && <span className="sr-only"> (hecho)</span>}
+                      </p>
+                      {!p.hecho && (
+                        <p className="text-xs text-adm-muted mt-0.5">
+                          {p.detalle}
+                        </p>
+                      )}
+                    </div>
+                    {accion && (
+                      <Button
+                        tamano="sm"
+                        variante={
+                          p.id === siguiente ? 'primario' : 'secundario'
+                        }
+                        onClick={accion.ir}
+                        className="shrink-0"
+                      >
+                        {accion.texto}
+                      </Button>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+        ))}
       </CardBody>
     </Card>
   );

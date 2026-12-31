@@ -1,21 +1,29 @@
 import { describe, it, expect } from 'vitest';
-import { primerosPasos } from './PrimerosPasos';
+import { readFileSync } from 'node:fs';
+import { primerosPasos, NOMBRE_DE_PLANTILLA } from './PrimerosPasos';
 
-const nuevo = { cargado: true, esDueno: true, tienePin: false };
+const nuevo = {
+  cargado: true,
+  esDueno: true,
+  tienePin: false,
+  configuracion: { nombre_empresa: NOMBRE_DE_PLANTILLA },
+};
 const hechos = (datos) =>
   primerosPasos(datos)
     .filter((p) => p.hecho)
     .map((p) => p.id);
 
 describe('primerosPasos', () => {
-  it('un local nuevo los ve todos, sin ninguno hecho', () => {
-    expect(primerosPasos(nuevo).map((p) => p.id)).toEqual([
-      'carta',
-      'mesas',
-      'pin',
-      'personal',
-      'venta',
-      'corte',
+  it('un local nuevo los ve todos, primero lo básico, sin ninguno hecho', () => {
+    expect(primerosPasos(nuevo).map((p) => [p.bloque, p.id])).toEqual([
+      ['basica', 'nombre'],
+      ['basica', 'ticket'],
+      ['basica', 'pin'],
+      ['local', 'carta'],
+      ['local', 'mesas'],
+      ['local', 'personal'],
+      ['local', 'venta'],
+      ['local', 'corte'],
     ]);
     expect(hechos(nuevo)).toEqual([]);
   });
@@ -25,13 +33,37 @@ describe('primerosPasos', () => {
       hechos({
         ...nuevo,
         tienePin: true,
+        configuracion: {
+          nombre_empresa: 'La Fonda',
+          direccion: 'Calle 1',
+          telefono: '55',
+        },
         recetas: [{ id: 1 }],
         mesas: [{ id: 1, nombre: 'Mesa 1' }],
         staff: [{ id: 1 }],
         ventas: [{ id: 1 }],
         turnos: [{ id: 1, estado: 'abierto' }],
       }),
-    ).toEqual(['carta', 'mesas', 'pin', 'personal', 'venta']);
+    ).toEqual([
+      'nombre',
+      'ticket',
+      'pin',
+      'carta',
+      'mesas',
+      'personal',
+      'venta',
+    ]);
+  });
+
+  it('el nombre de la plantilla no cuenta como nombre (H102)', () => {
+    const con = (nombre_empresa) =>
+      hechos({ ...nuevo, configuracion: { nombre_empresa } });
+    expect(con(NOMBRE_DE_PLANTILLA)).toEqual([]);
+    expect(con('  ')).toEqual([]);
+    expect(con('La Fonda')).toEqual(['nombre']);
+    // Si la plantilla cambia de texto y esto no, el paso nacería palomeado.
+    const sql = readFileSync('supabase/seed/plantilla_local.sql', 'utf8');
+    expect(sql).toContain(`'${NOMBRE_DE_PLANTILLA}',`);
   });
 
   it('con un corte hecho no salen: AZUL no los ve', () => {

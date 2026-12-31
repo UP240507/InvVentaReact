@@ -43,6 +43,17 @@ describe('la tarjeta de primeros pasos', () => {
     expect(screen.queryByRole('button', { name: 'Ir a mi perfil' })).toBeNull();
   });
 
+  it('primero lo básico: el botón fuerte es el del nombre', () => {
+    montar();
+    expect(
+      screen.getAllByRole('heading', { level: 3 }).map((t) => t.textContent),
+    ).toEqual(['Configuración básica', 'Tu local']);
+    const [primero, segundo] = screen.getAllByRole('button');
+    expect(primero.textContent).toBe('Poner el nombre');
+    // Los opcionales no llevan el botón fuerte.
+    expect(primero.className).not.toBe(segundo.className);
+  });
+
   it('la caja se abre y se cierra desde aquí, según el turno', async () => {
     const onAbrirCaja = vi.fn();
     const onHacerCorte = vi.fn();

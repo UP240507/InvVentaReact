@@ -45,10 +45,30 @@ test('la dueña sola llega de la carta vacía a su primer corte', async ({
   };
 
   try {
-    // ── 1 · La carta: nombre, precio y categoría, sin almacén ──
+    // ── 1 · Lo básico: el nombre del local ──
     await expect(page.getByText('Tus primeros pasos')).toBeVisible({
       timeout: 15_000,
     });
+    await page.getByRole('button', { name: 'Poner el nombre' }).click();
+    const nombre = page.getByPlaceholder('AZUL Restaurante');
+    await expect(nombre).toHaveValue('Nombre del local');
+    await nombre.fill('Fonda de prueba');
+    await page.getByRole('button', { name: 'Guardar configuración' }).click();
+    await expect(page.getByText('Configuración guardada')).toBeVisible();
+    await alInicio();
+    await expect(paso('Ponle nombre')).toContainText('(hecho)');
+
+    // ── 2 · Su PIN ──
+    await alInicio();
+    await page.getByRole('button', { name: 'Ir a mi perfil' }).click();
+    await page.getByRole('button', { name: 'Poner', exact: true }).click();
+    await page.getByLabel('PIN operativo nuevo').fill(PIN_DUENA);
+    await page.getByRole('button', { name: 'Guardar PIN' }).click();
+    await expect(page.getByText(/Lo tienes activo/)).toBeVisible();
+    await alInicio();
+    await expect(paso('Pon tu PIN')).toContainText('(hecho)');
+
+    // ── 3 · La carta: nombre, precio y categoría, sin almacén ──
     await page.getByRole('button', { name: 'Ir a la carta' }).click();
     for (const [nombre, precio, categoria] of [
       ['Chilaquiles', '95', 'Platos fuertes'],
@@ -64,7 +84,7 @@ test('la dueña sola llega de la carta vacía a su primer corte', async ({
       );
     }
 
-    // ── 2 · Una mesa ──
+    // ── 4 · Una mesa ──
     await alInicio();
     await expect(paso('Arma tu carta')).toContainText('(hecho)');
     await page.getByRole('button', { name: 'Ir a las mesas' }).click();
@@ -76,17 +96,8 @@ test('la dueña sola llega de la carta vacía a su primer corte', async ({
       page.getByRole('button', { name: /Mesa 1\b/ }).first(),
     ).toBeVisible();
 
-    // ── 3 · Su PIN ──
+    // ── 5 · Abre la caja y vende ──
     await alInicio();
-    await page.getByRole('button', { name: 'Ir a mi perfil' }).click();
-    await page.getByRole('button', { name: 'Poner', exact: true }).click();
-    await page.getByLabel('PIN operativo nuevo').fill(PIN_DUENA);
-    await page.getByRole('button', { name: 'Guardar PIN' }).click();
-    await expect(page.getByText(/Lo tienes activo/)).toBeVisible();
-    await alInicio();
-    await expect(paso('Pon tu PIN')).toContainText('(hecho)');
-
-    // ── 4 · Abre la caja y vende ──
     await page.getByRole('button', { name: 'Abrir la caja' }).click();
     const cuadro = page
       .locator('div.fixed')
@@ -128,7 +139,7 @@ test('la dueña sola llega de la carta vacía a su primer corte', async ({
     await page.getByRole('button', { name: /Cerrar Mesa y Cobrar/ }).click();
     await cobrarEnEfectivo(page);
 
-    // ── 5 · El primer corte, firmado con el PIN de la dueña ──
+    // ── 6 · El primer corte, firmado con el PIN de la dueña ──
     await alInicio();
     await expect(paso('cobra tu primera cuenta')).toContainText('(hecho)');
     const espera = await cerrarCaja(page, {
