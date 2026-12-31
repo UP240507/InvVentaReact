@@ -26,6 +26,7 @@ import {
   quitarDeRonda,
   renglonesDeRonda,
   rondaLista,
+  rondaTerminada,
   segundosDeGracia,
   sePuedeRegresar,
 } from '../../lib/Rondas';
@@ -34,12 +35,9 @@ import {
 const itemDestino = (it) => it?.destino || 'Cocina';
 
 // Estado derivado de una comanda a partir de sus items + su estado guardado.
-//  - 'entregada' / 'cancelada' vienen del campo estado (acciones del mesero).
 //  - 'lista'      → todos los items listos en KDS (cocina + barra), aún sin entregar.
 //  - 'preparando' → al menos un item pendiente.
 const estadoComanda = (c) => {
-  if (c.estado === 'entregada') return 'entregada';
-  if (c.estado === 'cancelada') return 'cancelada';
   if (rondaLista(c)) return 'lista';
   return 'preparando';
 };
@@ -168,11 +166,12 @@ export default function PanelRondas({
       ),
     [comandas_activas, mesaId],
   );
-  // Rondas activas de ESTA mesa (excluye completadas/canceladas; defensivo
-  // ante el realtime que no expulsa terminadas de comandas_activas).
+  // Las terminadas pueden seguir en memoria hasta que la estación vea lo que se
+  // canceló de ellas. Eso es asunto de El Comal: aquí, una ronda entregada ya
+  // no está en producción.
   const rondas = useMemo(() => {
     return deLaMesa
-      .filter((c) => !['completada', 'cancelada'].includes(c.estado))
+      .filter((c) => !rondaTerminada(c))
       .sort(
         (a, b) => new Date(a.fecha_hora || 0) - new Date(b.fecha_hora || 0),
       );
@@ -283,24 +282,17 @@ export default function PanelRondas({
         const est = estadoComanda(comanda);
         const items = itemsVivos(comanda);
         const esLista = est === 'lista';
-        const esEntregada = est === 'entregada';
 
-        const badge = esEntregada
-          ? 'bg-ops-panel-2 text-ops-muted dark:bg-ops-bg border-ops-border'
-          : esLista
-            ? 'bg-ops-ok/10 text-ops-ok border-ops-ok/30'
-            : 'bg-ops-warn/10 text-ops-warn border-ops-warn/30';
+        const badge = esLista
+          ? 'bg-ops-ok/10 text-ops-ok border-ops-ok/30'
+          : 'bg-ops-warn/10 text-ops-warn border-ops-warn/30';
 
-        const etiqueta = esEntregada
-          ? 'Entregada'
-          : esLista
-            ? 'Lista para entregar'
-            : 'En preparación';
+        const etiqueta = esLista ? 'Lista para entregar' : 'En preparación';
 
         return (
           <div
             key={comanda.id}
-            className={`border-2 rounded-ui overflow-hidden ${esEntregada ? 'border-ops-border opacity-70' : 'border-ops-border'}`}
+            className="border-2 rounded-ui overflow-hidden border-ops-border"
           >
             <div className="flex items-center justify-between px-4 py-2.5 bg-ops-panel-2/60 dark:bg-ops-bg/40">
               <div className="flex items-center gap-2">
@@ -313,7 +305,7 @@ export default function PanelRondas({
                   {etiqueta}
                 </span>
               </div>
-              {!esEntregada && <RondaTimer desde={comanda.fecha_hora} />}
+              <RondaTimer desde={comanda.fecha_hora} />
             </div>
 
             <div className="px-4 py-2.5 space-y-1.5">
@@ -346,29 +338,27 @@ export default function PanelRondas({
               })}
             </div>
 
-            {!esEntregada && (
-              <div className="flex gap-2 px-4 py-3 border-t-2 border-ops-border">
-                <button
-                  onClick={() => entregarRonda(comanda)}
-                  disabled={!esLista}
-                  className={`flex-1 py-2.5 rounded-ui font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 transition-all active:scale-95 ${
-                    esLista
-                      ? 'bg-ops-ok text-ops-ok-fg shadow-md'
-                      : 'bg-ops-panel-2 dark:bg-ops-bg text-ops-muted cursor-not-allowed'
-                  }`}
-                >
-                  <Hand className="w-4 h-4" /> Entregar
-                </button>
-                <SacarDeLaRonda
-                  comanda={comanda}
-                  rondas={rondas}
-                  modo={modo}
-                  cerrada={cuentaImpresa}
-                  onRegresar={regresar}
-                  onCancelar={setPorCancelar}
-                />
-              </div>
-            )}
+            <div className="flex gap-2 px-4 py-3 border-t-2 border-ops-border">
+              <button
+                onClick={() => entregarRonda(comanda)}
+                disabled={!esLista}
+                className={`flex-1 py-2.5 rounded-ui font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 transition-all active:scale-95 ${
+                  esLista
+                    ? 'bg-ops-ok text-ops-ok-fg shadow-md'
+                    : 'bg-ops-panel-2 dark:bg-ops-bg text-ops-muted cursor-not-allowed'
+                }`}
+              >
+                <Hand className="w-4 h-4" /> Entregar
+              </button>
+              <SacarDeLaRonda
+                comanda={comanda}
+                rondas={rondas}
+                modo={modo}
+                cerrada={cuentaImpresa}
+                onRegresar={regresar}
+                onCancelar={setPorCancelar}
+              />
+            </div>
           </div>
         );
       })}
@@ -553,7 +543,5 @@ function ModalCancelar({ comanda, rondas, onCerrar, onConfirmar }) {
 // Úsalo para el aviso antes de cobrar.
 export const hayRondasSinEntregar = (comandas_activas, mesaId) =>
   (comandas_activas || []).some(
-    (c) =>
-      String(c.mesa_id) === String(mesaId) &&
-      !['completada', 'cancelada', 'entregada'].includes(c.estado),
+    (c) => String(c.mesa_id) === String(mesaId) && !rondaTerminada(c),
   );
