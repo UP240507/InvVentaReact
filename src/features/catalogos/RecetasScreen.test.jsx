@@ -219,6 +219,15 @@ describe('RecetasScreen · un platillo con sólo nombre y precio (H94)', () => {
     });
   });
 
+  it('sin categoría no se guarda, aunque se guarde desde otra pestaña', async () => {
+    const user = userEvent.setup();
+    await nuevo(user);
+    await user.selectOptions(screen.getByLabelText('Categoría del menú'), '');
+    await user.click(screen.getByRole('button', { name: /Modificadores/ }));
+    await user.click(screen.getByRole('button', { name: /^Guardar Platillo/ }));
+    expect(h.enqueued).toEqual([]);
+  });
+
   it('sin grupos de extras lo explica, y guarda antes de ir a crearlos', async () => {
     const user = userEvent.setup();
     await nuevo(user);

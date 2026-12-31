@@ -410,6 +410,13 @@ export default function RecetasScreen() {
     // nuevo vende con nombre y precio, y el almacén lo captura después. Queda
     // en «Pendientes», no descuenta nada y no enseña margen.
 
+    const categoriaFinal =
+      form.categoria === '__nueva__' ? inputNuevaCat.trim() : form.categoria;
+    // El formulario la marca obligatoria, pero sólo la revisa si su pestaña está
+    // a la vista. En uno nuevo es la que dice a qué estación sale la comanda.
+    if (!editId && !categoriaFinal)
+      return showToast('Elige la categoría del menú.', 'error');
+
     // ── EL CÓDIGO POS NO SE PUEDE REPETIR ────────────────────────────────
     // Desde el 22-ago la base lo impide con un índice único parcial por local.
     // Pero el índice RECHAZA y no EXPLICA: sin esta comprobación, guardar un
@@ -429,8 +436,6 @@ export default function RecetasScreen() {
       );
     }
 
-    const categoriaFinal =
-      form.categoria === '__nueva__' ? inputNuevaCat.trim() : form.categoria;
     const payload = filaDeReceta(form, {
       id: editId || horaBaseMs(),
       categoria: categoriaFinal,
