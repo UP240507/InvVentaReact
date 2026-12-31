@@ -121,3 +121,65 @@ describe('el papel que ya se cobró con otro folio (H72)', () => {
     expect(screen.getByText('A-V-5')).toBeTruthy();
   });
 });
+
+describe('lo comprado y lo que cuesta cada platillo (H98)', () => {
+  const montar = () => {
+    const hoy = new Date().toISOString();
+    const compra = (id, estado, total) => ({ id, estado, total, fecha: hoy });
+    useAppStore.setState({
+      ventas: [
+        {
+          id: 1,
+          folio: 'A-V-1',
+          total: 135,
+          efectivo: 135,
+          fecha: hoy,
+          items: [
+            { nombre: 'Americano', cantidad: 1 },
+            { nombre: 'Agua fresca', cantidad: 1 },
+          ],
+        },
+      ],
+      ventas_anuladas: [],
+      // Así las guarda Recepción; `Recibida` es como quedaron las de antes.
+      ordenesCompra: [
+        compra(1, 'completada', 20),
+        compra(2, 'Recibida', 5),
+        compra(3, 'cancelada', 900),
+        compra(4, 'pendiente', 700),
+      ],
+      nominas: [],
+      productos: [{ id: 12, nombre: 'Café', precio: 0.5, stock: 0 }],
+      recetas: [
+        {
+          id: 1,
+          nombre: 'Americano',
+          precio_venta: 100,
+          insumos: [{ productoId: 12, cantidad: 40, merma: 0 }],
+        },
+        { id: 2, nombre: 'Agua fresca', precio_venta: 35, insumos: [] },
+      ],
+    });
+    render(
+      <MemoryRouter>
+        <ReportesScreen />
+      </MemoryRouter>,
+    );
+  };
+
+  it('suma las compras recibidas, y sólo ésas', () => {
+    montar();
+    expect(screen.getByText('$25.00')).toBeTruthy();
+    expect(screen.getByText('$110.00')).toBeTruthy();
+  });
+
+  it('el margen sale de los ingredientes; sin ellos, no se inventa', async () => {
+    montar();
+    await userEvent.click(screen.getByText('Rentabilidad (ABC)'));
+    const fila = (nombre) => screen.getByText(nombre).closest('tr').textContent;
+    expect(fila('Americano')).toContain('$20.00');
+    expect(fila('Americano')).toContain('80.0%');
+    expect(fila('Agua fresca')).toContain('Sin costo');
+    expect(fila('Agua fresca')).not.toContain('100.0%');
+  });
+});

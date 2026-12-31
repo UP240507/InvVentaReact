@@ -447,7 +447,7 @@ export default function DashboardScreen() {
                   </dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-adm-muted">Costo de insumos</dt>
+                  <dt className="text-adm-muted">Costo de lo vendido</dt>
                   <dd className="tabular-nums font-bold">
                     −{formatoDinero(pyl.costo)}
                   </dd>

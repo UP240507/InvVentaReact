@@ -34,7 +34,8 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { aISOLocal, deISOLocal, enPeriodo, sumarDias } from '../../lib/Fechas';
-import { dineroPorMetodo } from '../../lib/Metricas';
+import { compraRecibida, dineroPorMetodo } from '../../lib/Metricas';
+import { costoDeReceta } from '../../lib/Recetas';
 import { FRANJAS, soloDeFranja, cuantasSinFranja } from '../../lib/Franjas';
 import { foliosSinVenta, separarHuecos } from '../../lib/Folio';
 import { estaAnulada, repetidoCon } from '../../lib/Cuenta';
@@ -138,22 +139,6 @@ export default function ReportesScreen() {
   // Arranca en «todos»: mientras nadie elija, no se esconde nada.
   const [franja, setFranja] = useState('todos');
 
-  // ── Costo de receta ─────────────────────────────────────────────────────────
-  const costoReceta = (ingredientes = []) =>
-    ingredientes.reduce((acc, ing) => {
-      const p = (productos || []).find(
-        (x) => String(x.id) === String(ing.id_producto),
-      );
-      if (!p) return acc;
-      const rendimiento = 1 - (ing.merma || 0) / 100;
-      return (
-        acc +
-        (rendimiento > 0
-          ? (Number(p.precio) / rendimiento) * Number(ing.cantidad)
-          : 0)
-      );
-    }, 0);
-
   // ── Motor de cálculo ────────────────────────────────────────────────────────
   const data = useMemo(() => {
     // Días del local (H36): en UTC, lo cobrado después de las 18:00 caía en el
@@ -178,7 +163,7 @@ export default function ReportesScreen() {
       : vDelPeriodo;
     const sinClasificar = franjaActiva ? cuantasSinFranja(vDelPeriodo) : 0;
     const cPeriodo = (ordenesCompra || []).filter(
-      (c) => c.estado === 'Completada' && cae(c.fecha || c.created_at),
+      (c) => compraRecibida(c) && cae(c.fecha || c.created_at),
     );
     const nPeriodo = (nominas || []).filter((n) =>
       cae(n.fecha_fin || n.created_at),
@@ -221,10 +206,12 @@ export default function ReportesScreen() {
     // ABC Menú
     const analisisMenu = (recetas || [])
       .map((r) => {
-        const costo = costoReceta(r.ingredientes || []);
+        const costo = costoDeReceta(r, { productos, recetas });
         const precio = Number(r.precio_venta) || 0;
-        const ganancia = precio - costo;
-        const margen = precio > 0 ? (ganancia / precio) * 100 : 0;
+        // Sin costo no hay margen que enseñar: ni cero ni 100 %.
+        const ganancia = costo === null ? null : precio - costo;
+        const margen =
+          costo === null ? null : precio > 0 ? (ganancia / precio) * 100 : 0;
         let uds = 0,
           ingresosGenerados = 0;
         vPeriodo.forEach((v) =>
@@ -699,7 +686,7 @@ export default function ReportesScreen() {
                 icono={TrendingDown}
                 accentBg="bg-adm-danger/10"
                 accentText="text-adm-danger"
-                subtitulo="Insumos + Nómina"
+                subtitulo="Compras recibidas + nómina"
               />
               <KPI
                 titulo="Utilidad Neta"
@@ -1298,7 +1285,9 @@ export default function ReportesScreen() {
                       </td>
                       <td className="p-5 text-right font-bold">
                         <span className="text-adm-danger">
-                          {formatoDinero(p.costo)}
+                          {p.costo === null
+                            ? 'Sin costo'
+                            : formatoDinero(p.costo)}
                         </span>
                         <span className="text-adm-muted dark:text-adm-border mx-1">
                           /
@@ -1310,10 +1299,14 @@ export default function ReportesScreen() {
                       <td className="p-5 text-right font-black">
                         <span
                           className={
-                            p.margen < 30 ? 'text-adm-warn' : 'text-adm-ok'
+                            p.margen === null
+                              ? 'text-adm-muted'
+                              : p.margen < 30
+                                ? 'text-adm-warn'
+                                : 'text-adm-ok'
                           }
                         >
-                          {p.margen.toFixed(1)}%
+                          {p.margen === null ? '—' : `${p.margen.toFixed(1)}%`}
                         </span>
                       </td>
                       <td className="p-5 text-right font-black text-adm-ink">

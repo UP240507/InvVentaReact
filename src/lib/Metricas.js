@@ -129,6 +129,18 @@ export function agregarVentas(ventas = []) {
 }
 
 /**
+ * ¿Esta orden de compra ya se recibió, y por tanto ya se gastó?
+ *
+ * Recepción guarda `completada`. Las de antes de abril de 2026 quedaron como
+ * `recibida` o `Recibida`, y son lo mismo.
+ */
+export function compraRecibida(orden) {
+  return ['completada', 'recibida'].includes(
+    String(orden?.estado || '').toLowerCase(),
+  );
+}
+
+/**
  * Costo de una línea vendida.
  * Prioridad: el costo CONGELADO en el ticket > el costo actual de la receta.
  * El del ticket manda porque es el que regía cuando se vendió; usar el de hoy
