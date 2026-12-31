@@ -144,6 +144,7 @@ import {
 } from '../../hooks/useConectividad';
 import PanelAcoplable from '../../components/PanelAcoplable';
 import HintsAtajos from '../../components/HintsAtajos';
+import BotonAyuda from '../../components/BotonAyuda';
 import { OpsButton, OpsModal } from '../../components/ui';
 import { cartaDeRuta } from '../../lib/Navegacion';
 import { formatoDinero } from '../../lib/Dinero';
@@ -2715,30 +2716,31 @@ export default function PosScreen() {
           media de productos. El mesero se pasaba el turno desplazando. */}
       <div className="flex-1 min-w-0 flex flex-col h-full lg:border-r border-ops-border bg-ops-panel-2 transition-colors duration-lenta">
         <div className="bg-ops-panel p-5 border-b border-ops-border flex items-center justify-between shadow-sm z-10 transition-colors duration-lenta">
-          <div className="flex items-center gap-4 shrink-0">
+          <div className="flex items-center gap-2 lg:gap-4 min-w-0 lg:shrink-0">
             <button
               onClick={salirDelPos}
-              className="p-2 hover:bg-ops-panel-2 dark:hover:bg-ops-border rounded-ui text-ops-muted hover:text-ops-ink dark:hover:text-ops-ink transition-colors"
+              className="p-2 shrink-0 hover:bg-ops-panel-2 dark:hover:bg-ops-border rounded-ui text-ops-muted hover:text-ops-ink dark:hover:text-ops-ink transition-colors"
             >
               <ArrowLeft className="w-6 h-6" />
             </button>
-            <div>
+            <div className="min-w-0">
               {/* Pantalla completa: aquí no hay encabezado de arriba, así que
                   la carta la dice el propio POS, con su nombre real debajo. */}
               <h1 className="text-xl font-black font-syne text-ops-ink whitespace-nowrap">
                 {CARTA_POS.nombre}
               </h1>
-              <p className="text-xs font-bold text-ops-muted uppercase tracking-[0.06em] whitespace-nowrap">
+              <p className="text-xs font-bold text-ops-muted uppercase tracking-[0.06em] truncate">
                 {CARTA_POS.modulo} · {productosFiltrados.length}{' '}
                 {productosFiltrados.length === 1 ? 'platillo' : 'platillos'}
               </p>
             </div>
+            <BotonAyuda familia="ops" />
           </div>
 
           {/* Atajos a la vista: en un turno nadie abre la ayuda, pero de tanto
               verlos aquí se aprenden. Salen del registro vivo, no de una lista
               escrita a mano. */}
-          <div className="flex items-center gap-3 min-w-0 pl-6">
+          <div className="flex items-center gap-3 min-w-0 shrink-0 lg:shrink pl-3 lg:pl-6">
             <HintsAtajos
               scope="pos"
               className="hidden xl:flex text-ops-muted"

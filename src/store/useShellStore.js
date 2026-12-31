@@ -48,4 +48,14 @@ export const useShellStore = create((set, get) => ({
 
   abrirBuscador: () => set({ buscadorAbierto: true }),
   cerrarBuscador: () => set({ buscadorAbierto: false }),
+
+  // La ayuda (31-dic). La tarea abierta se guarda aquí y no en el panel, que se
+  // desmonta al cerrar: en el teléfono se cierra para ver la pantalla y se
+  // vuelve a abrir en el mismo paso. No se persiste: al otro día estorba.
+  ayudaAbierta: false,
+  ayudaTarea: null,
+  abrirAyuda: () => set({ ayudaAbierta: true }),
+  alternarAyuda: () => set((s) => ({ ayudaAbierta: !s.ayudaAbierta })),
+  cerrarAyuda: () => set({ ayudaAbierta: false }),
+  verTareaDeAyuda: (id) => set({ ayudaTarea: id }),
 }));

@@ -41,6 +41,7 @@ import {
 } from 'lucide-react';
 import { cartaDeRuta } from '../../lib/Navegacion';
 import { useAcoplado } from '../../hooks/useAcoplado';
+import BotonAyuda from '../../components/BotonAyuda';
 import AvisoSincronizado from '../../components/AvisoSincronizado';
 import { autorizar, autorizarPurga } from '../../api/autorizar';
 import { estacionesDeRonda } from '../../lib/Estaciones';
@@ -715,6 +716,7 @@ export default function KdsScreen() {
           scopeAtajos="kds"
           acciones={
             <>
+              <BotonAyuda familia="ops" />
               {/* Pantalla completa: sin barra de arriba, el aviso de lo que
                   subió a la nube vive aquí (0.3.4). */}
               <AvisoSincronizado familia="ops" compacto={!acoplado} />

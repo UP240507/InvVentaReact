@@ -38,6 +38,7 @@ function PaletteAbierta({
   onAbrirTurno,
   onCerrarSesion,
   onVerAtajos,
+  onVerAyuda,
 }) {
   const navigate = useNavigate();
 
@@ -78,6 +79,7 @@ function PaletteAbierta({
           alternarTema: toggleTemaGlobal,
           alternarSidebar: toggleSidebar,
           verAtajos: onVerAtajos,
+          verAyuda: onVerAyuda,
           abrirTurno: onAbrirTurno,
           cerrarTurno: onCerrarTurno,
           cerrarSesion: onCerrarSesion,
@@ -92,6 +94,7 @@ function PaletteAbierta({
       temaGlobal,
       sidebarColapsado,
       onVerAtajos,
+      onVerAyuda,
       onAbrirTurno,
       onCerrarTurno,
       onCerrarSesion,
@@ -318,7 +321,7 @@ function PaletteAbierta({
           <span>Enter ejecutar</span>
           <span>Esc cerrar</span>
           <span className="flex-1" />
-          <span>F1 ver todos los atajos</span>
+          <span>F1 ayuda</span>
         </div>
       </div>
     </div>

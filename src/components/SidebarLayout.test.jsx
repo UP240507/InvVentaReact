@@ -99,3 +99,15 @@ describe('El menú lateral', () => {
     expect(useShellStore.getState().sidebarColapsado).toBe(false);
   });
 });
+
+describe('La ayuda en computadora', () => {
+  it('ocupa el lugar del menú, y al cerrarla el menú vuelve', async () => {
+    const user = userEvent.setup();
+    useShellStore.setState({ ayudaAbierta: true, ayudaTarea: null });
+    pintar();
+    expect(screen.getByText('Ayuda de La Tabla')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /El Diablito/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Cerrar la ayuda' }));
+    expect(screen.getByRole('link', { name: /El Diablito/ })).toBeVisible();
+  });
+});

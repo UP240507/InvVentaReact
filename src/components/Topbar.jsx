@@ -33,6 +33,7 @@ import { useAcoplado } from '../hooks/useAcoplado';
 import { useAuthStore } from '../features/auth/useAuthStore';
 import { useSessionStore } from '../store/useSessionStore';
 import AvisoSincronizado from './AvisoSincronizado';
+import BotonAyuda from './BotonAyuda';
 
 // Estados de comanda que cuentan como "lista para entregar" (mismo criterio que
 // tenía el sidebar; si cambia el flujo del KDS, se cambia en un solo lugar).
@@ -152,6 +153,9 @@ export default function Topbar() {
           </p>
         )}
       </div>
+
+      {/* En el teléfono no cabe con su palabra: va en «Más». */}
+      {acoplado && <BotonAyuda />}
 
       {/* Disparador de la palette. Es un BOTÓN con pinta de campo: si fuera un
           input real, el usuario teclearía aquí y en el cuadro de Ctrl+K, con

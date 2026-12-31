@@ -14,6 +14,7 @@ const ctxAdmin = (over = {}) => ({
     alternarTema: noop,
     alternarSidebar: noop,
     verAtajos: noop,
+    verAyuda: noop,
     abrirTurno: noop,
     cerrarTurno: noop,
     cerrarSesion: noop,

@@ -33,10 +33,10 @@ const DESTINOS = [
   { path: '/gastos', icon: Wallet, label: 'Gastos y Costos' },
 ];
 
-const pintar = (items = DESTINOS, ruta = '/mesas') =>
+const pintar = (items = DESTINOS, ruta = '/mesas', onAyuda) =>
   render(
     <MemoryRouter initialEntries={[ruta]}>
-      <BarraPestanas items={items} />
+      <BarraPestanas items={items} onAyuda={onAyuda} />
     </MemoryRouter>,
   );
 
@@ -139,5 +139,25 @@ describe('la barra de pestañas con cartas de lotería', () => {
     expect(
       screen.getByRole('link', { name: 'La Mesa, Mapa de Mesas' }),
     ).toBeTruthy();
+  });
+});
+
+describe('La ayuda en el teléfono', () => {
+  it('es el primer renglón de «Más», y la hoja se quita al abrirla', () => {
+    let veces = 0;
+    pintar(DESTINOS, '/mesas', () => veces++);
+    // Con «Más» no hay además una pestaña de ayuda: serían dos puertas.
+    expect(screen.queryByRole('button', { name: /Ayuda/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Más/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Ayuda/ }));
+    expect(veces).toBe(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('sin «Más», como le pasa al mesero, es una pestaña', () => {
+    let veces = 0;
+    pintar(DESTINOS.slice(0, 2), '/mesas', () => veces++);
+    fireEvent.click(screen.getByRole('button', { name: 'Ayuda' }));
+    expect(veces).toBe(1);
   });
 });

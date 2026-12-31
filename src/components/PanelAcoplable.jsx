@@ -103,7 +103,7 @@ export default function PanelAcoplable({
           type="button"
           onClick={onAbrir}
           data-figura="disparador"
-          className="fixed left-4 right-4 bottom-4 h-14 z-30 rounded-ui-lg bg-ops-accent text-ops-accent-fg shadow-2xl shadow-ops-accent/30 flex items-center justify-between px-5 font-black active:scale-[0.98] transition-transform"
+          className="fixed left-4 right-4 bottom-4 h-14 z-[36] rounded-ui-lg bg-ops-accent text-ops-accent-fg shadow-2xl shadow-ops-accent/30 flex items-center justify-between px-5 font-black active:scale-[0.98] transition-transform"
         >
           <span className="flex items-center gap-2.5">
             {insignia > 0 && (

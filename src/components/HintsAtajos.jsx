@@ -10,15 +10,19 @@
 // registrado (el módulo abierto).
 
 import { useRegistroAtajos } from '../hooks/useAtajos';
+import { useShellStore } from '../store/useShellStore';
 
 export default function HintsAtajos({ scope, className = '' }) {
   const registro = useRegistroAtajos();
+  // Con la ayuda abierta hay 360 px menos: en La Caja la tira se hacía una
+  // columna de ocho renglones y empujaba los platillos (31-dic).
+  const ayudaAbierta = useShellStore((s) => s.ayudaAbierta);
 
   const grupo = scope
     ? registro.find((g) => g.scope === scope)
     : registro[registro.length - 1];
 
-  if (!grupo || grupo.atajos.length === 0) return null;
+  if (ayudaAbierta || !grupo || grupo.atajos.length === 0) return null;
 
   return (
     <div
@@ -36,7 +40,7 @@ export default function HintsAtajos({ scope, className = '' }) {
         <kbd className="font-bold border border-current/30 rounded-ui px-1.5 py-0.5 leading-none">
           F1
         </kbd>
-        <span>todos</span>
+        <span>ayuda</span>
       </span>
     </div>
   );

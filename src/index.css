@@ -589,6 +589,12 @@
   backdrop-filter: blur(4px);
 }
 
+/* Con la ayuda abierta a la izquierda, los cuadros se centran en lo que queda:
+   si no, taparían los pasos o quedarían debajo de ellos. */
+html[data-ayuda] .velo.flex {
+  padding-left: 376px;
+}
+
 /* ── Con el dedo no hay barra que agarrar ────────────────────────────────────
    En un puntero grueso —teléfono del mesero, tablet de la caja— la barra no es
    un control: no se puede arrastrar con precisión y se desplaza empujando el

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { MoreHorizontal, X } from 'lucide-react';
+import { CircleHelp, MoreHorizontal, X } from 'lucide-react';
+import { cartaDeRuta } from '../lib/Navegacion';
 import { useCierreConEscape } from '../hooks/useCierreConEscape';
 
 /**
@@ -44,7 +45,7 @@ import { useCierreConEscape } from '../hooks/useCierreConEscape';
 /** Cuántas pestañas antes de «Más». Cuatro de 44 px + Más caben en 320. */
 const PESTANAS_VISIBLES = 4;
 
-export default function BarraPestanas({ items = [] }) {
+export default function BarraPestanas({ items = [], onAyuda }) {
   const location = useLocation();
   const [verMas, setVerMas] = useState(false);
 
@@ -100,6 +101,23 @@ export default function BarraPestanas({ items = [] }) {
               </button>
             </div>
             <div className="flex-1 min-h-0 overflow-y-auto px-3 pb-6">
+              {onAyuda && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVerMas(false);
+                    onAyuda();
+                  }}
+                  className="w-full flex items-center gap-3 px-3 min-h-12 mb-2 rounded-ui font-bold bg-ops-accent text-ops-accent-fg"
+                >
+                  <CircleHelp className="w-5 h-5 shrink-0" />
+                  Ayuda
+                  <span className="min-w-0 ml-auto truncate text-sm font-medium opacity-80">
+                    Cómo se usa{' '}
+                    {cartaDeRuta(location.pathname)?.nombre || 'esta pantalla'}
+                  </span>
+                </button>
+              )}
               {resto.map((it) => (
                 <NavLink
                   key={it.path}
@@ -169,6 +187,14 @@ export default function BarraPestanas({ items = [] }) {
           >
             <MoreHorizontal className="w-5 h-5 shrink-0" />
             <span className="text-xs font-bold leading-tight">Más</span>
+          </button>
+        )}
+        {/* Al mesero le caben todos sus destinos y no tiene «Más»: abrirle una
+            hoja con un solo renglón sería un toque de sobra. */}
+        {resto.length === 0 && onAyuda && (
+          <button type="button" onClick={onAyuda} className={claseTab(false)}>
+            <CircleHelp className="w-5 h-5 shrink-0" />
+            <span className="text-xs font-bold leading-tight">Ayuda</span>
           </button>
         )}
       </nav>

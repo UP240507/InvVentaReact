@@ -47,6 +47,7 @@ import AvisosDeRonda from '../features/operacion/AvisosDeRonda';
 import { BandejaRecados } from '../features/operacion/Recados';
 import CommandPalette from './CommandPalette';
 import AyudaAtajos from './AyudaAtajos';
+import PanelAyuda from './PanelAyuda';
 import { usePlan } from '../hooks/usePlan';
 import { useAtajos } from '../hooks/useAtajos';
 import { ConfirmModal } from './ui';
@@ -75,7 +76,10 @@ export default function SidebarLayout() {
   // Escape cierra el cuadro de encima. Se pinta con un `div` suelto, así que
   // no hereda el cierre de los componentes base.
   const [showCierreModal, setShowCierreModal] = useState(false);
-  const [verAyuda, setVerAyuda] = useState(false); // F1
+  const [verAtajos, setVerAtajos] = useState(false);
+  const ayudaAbierta = useShellStore((s) => s.ayudaAbierta);
+  const abrirAyuda = useShellStore((s) => s.abrirAyuda);
+  const alternarAyuda = useShellStore((s) => s.alternarAyuda);
 
   // Proyecto D · tanda 2: colapso del sidebar (persistido por dispositivo).
   const colapsado = useShellStore((s) => s.sidebarColapsado);
@@ -189,7 +193,7 @@ export default function SidebarLayout() {
   // Por eso aquí quedan solo cuatro atajos de chasis y se retiraron los
   // Ctrl+1..9: navegar ya se hace con Ctrl+K, que además busca. Un atajo que
   // el cajero no usa cinco veces al día no se memoriza y solo estorba en la
-  // ayuda de F1.
+  // lista de atajos.
   const atajosGlobales = {
     'ctrl+k': {
       descripcion: 'Buscar o ejecutar una acción',
@@ -205,8 +209,8 @@ export default function SidebarLayout() {
       accion: toggleTheme,
     },
     f1: {
-      descripcion: 'Ver los atajos de esta pantalla',
-      accion: () => setVerAyuda(true),
+      descripcion: 'Ver la ayuda de esta pantalla',
+      accion: alternarAyuda,
       permitirEnInput: true,
     },
   };
@@ -214,7 +218,9 @@ export default function SidebarLayout() {
   useAtajos('global', atajosGlobales, { titulo: 'Generales' });
 
   return (
-    <div className="flex h-screen font-sans overflow-hidden relative">
+    <div
+      className={`flex h-screen font-sans overflow-hidden relative ${acoplado ? '' : 'flex-col'}`}
+    >
       {/* POPUP GLOBAL */}
       {globalPopup && (
         <div className="fixed top-6 left-1/2 -translate-x-1/2 z-[100] animate-in slide-in-from-top-10 fade-in duration-media">
@@ -254,12 +260,15 @@ export default function SidebarLayout() {
       {/* Los recados entre meseros (0.3.8): encima de cualquier pantalla. */}
       <BandejaRecados />
 
+      {/* LA AYUDA: con ancho, en el lugar del menú; en el teléfono, abajo. */}
+      <PanelAyuda onVerAtajos={() => setVerAtajos(true)} />
+
       {/* SIDEBAR — 208px expandido ↔ 56px modo icono (Ctrl+B)
           Sólo con ancho. En un teléfono de 390 px el riel colapsado se lleva 56
           —el 14 % del ancho, permanentemente— para algo que se toca dos o tres
           veces por turno, y encima en la esquina más lejana del pulgar. Abajo
           hay una barra de pestañas que no roba ancho a nadie. */}
-      {!isFullScreenRoute && acoplado && (
+      {!isFullScreenRoute && acoplado && !ayudaAbierta && (
         <aside
           style={{
             width: colapsado ? ANCHO_SIDEBAR_MIN : ANCHO_SIDEBAR,
@@ -532,14 +541,21 @@ export default function SidebarLayout() {
             —estar sin red— ya se avisa aparte, y ese aviso no depende de esta
             barra. */}
         {!isFullScreenRoute &&
-          (acoplado ? <StatusBar /> : <BarraPestanas items={destinosPlanos} />)}
+          (acoplado ? (
+            <StatusBar />
+          ) : (
+            !ayudaAbierta && (
+              <BarraPestanas items={destinosPlanos} onAyuda={alternarAyuda} />
+            )
+          ))}
       </div>
 
       {/* ── TECLADO GLOBAL (Proyecto D · tanda 3) ── */}
       {/* Se montan SIEMPRE, también en POS/KDS: el teclado no depende del
           chrome. Las acciones que ofrecen siguen filtradas por capacidades. */}
       <CommandPalette
-        onVerAtajos={() => setVerAyuda(true)}
+        onVerAtajos={() => setVerAtajos(true)}
+        onVerAyuda={abrirAyuda}
         onAbrirTurno={() => navigate('/espera')}
         onCerrarTurno={
           puedeCerrarCaja && turnoActivo
@@ -548,7 +564,7 @@ export default function SidebarLayout() {
         }
         onCerrarSesion={() => setConfirmLogout(true)}
       />
-      <AyudaAtajos abierta={verAyuda} onCerrar={() => setVerAyuda(false)} />
+      <AyudaAtajos abierta={verAtajos} onCerrar={() => setVerAtajos(false)} />
 
       {/* 🌟 MODAL GLOBAL DE CIERRE DE TURNO */}
       {showCierreModal && (
