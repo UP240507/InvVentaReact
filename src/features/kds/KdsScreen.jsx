@@ -93,7 +93,7 @@ const TicketTimer = ({ horaEntrada }) => {
 
   return (
     <div
-      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-ui text-xs font-black uppercase tracking-widest ${colorClass} shadow-sm`}
+      className={`shrink-0 whitespace-nowrap flex items-center gap-1.5 px-3 py-1.5 rounded-ui text-xs font-black uppercase tracking-widest ${colorClass} shadow-sm`}
     >
       <Clock className="w-3.5 h-3.5" />
       {minutos} min
@@ -879,9 +879,9 @@ export default function KdsScreen() {
                   key={orden.id}
                   className="bg-ops-panel/95 backdrop-blur-md border-2 border-ops-border rounded-ui-lg overflow-hidden shadow-xl transition-all duration-media"
                 >
-                  <div className="p-5 flex justify-between items-start border-b-2 border-ops-border bg-ops-panel-2">
-                    <div>
-                      <h3 className="text-2xl font-black text-ops-ink font-syne leading-none flex items-center gap-2.5">
+                  <div className="p-5 flex justify-between items-start gap-3 border-b-2 border-ops-border bg-ops-panel-2">
+                    <div className="min-w-0">
+                      <h3 className="text-xl 2xl:text-2xl font-black text-ops-ink font-syne leading-tight flex items-center gap-2.5 break-words">
                         {tecla && (
                           <kbd
                             title={`Pulsa ${tecla} para marcar esta comanda lista`}

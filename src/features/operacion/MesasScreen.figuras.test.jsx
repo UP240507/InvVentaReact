@@ -273,17 +273,20 @@ describe('la tarjeta del mapa', () => {
     pintar();
     const nombre = screen.getByRole('heading', { name: /Mesa 2/ });
     const importe = screen.getByText('$1,240');
-    expect(nombre.className).toContain('text-3xl');
+    expect(nombre.className).toContain('text-xl');
     expect(importe.className).toContain('text-base');
   });
 
-  it('el nombre trunca en vez de ensanchar la tarjeta', () => {
-    // Con `auto-fill` la tarjeta puede quedarse en 160 px. Un nombre largo sin
-    // `truncate` empujaría la pista y descuadraría la rejilla entera.
+  it('el nombre se lee entero: dos renglones, y nunca ensancha la tarjeta', () => {
+    // Con `truncate` y a 30 px, en una tarjeta de 160 px TODAS las mesas decían
+    // «Me…»: el dato que manda era el único que no se leía. `break-words` cuida
+    // lo mismo que cuidaba `truncate`, que un nombre largo no empuje la pista.
     pintar();
-    expect(screen.getByRole('heading', { name: /Mesa 2/ }).className).toContain(
-      'truncate',
-    );
+    const nombre = screen.getByRole('heading', { name: /Mesa 2/ });
+    expect(nombre.className).not.toMatch(/\btruncate\b/);
+    expect(nombre.className).toContain('line-clamp-2');
+    expect(nombre.className).toContain('break-words');
+    expect(nombre.getAttribute('title')).toBe('Mesa 2');
   });
 
   it('la rejilla no lleva puntos de corte: los pone el navegador', () => {

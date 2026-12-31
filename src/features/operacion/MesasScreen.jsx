@@ -1313,7 +1313,10 @@ export default function MesasScreen() {
               // lee `gridTemplateColumns` ya resuelto por el navegador, que con
               // `auto-fill` devuelve la lista de pistas REALES en píxeles.
               style={{
-                gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))',
+                // 160 con el inspector acoplado: a 2560 px las pistas de 150
+                // partían «Terraza» a media palabra por 3 px. En el teléfono
+                // se queda en 150, que con 160 a 360 px saldría una columna.
+                gridTemplateColumns: `repeat(auto-fill, minmax(${acoplado ? 160 : 150}px, 1fr))`,
               }}
               className="grid gap-3 lg:gap-5"
             >
@@ -1396,7 +1399,13 @@ export default function MesasScreen() {
                         </span>
                       </div>
                       <div className="mt-auto min-w-0">
-                        <h3 className="text-3xl font-black font-syne text-ops-ink leading-tight truncate">
+                        {/* Dos renglones y no `truncate`: Syne es tan ancha que
+                            a 30 px la tarjeta sólo enseñaba «Me…», y todas las
+                            mesas se leían igual. */}
+                        <h3
+                          title={mesa.nombre}
+                          className="text-xl font-black font-syne text-ops-ink leading-tight line-clamp-2 break-words"
+                        >
                           {mesa.nombre}
                         </h3>
                         {mesa.estado !== 'libre' && (
