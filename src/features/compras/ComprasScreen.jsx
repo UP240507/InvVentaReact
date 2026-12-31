@@ -758,7 +758,7 @@ export default function ComprasScreen() {
                     <button
                       type="submit"
                       aria-label="Agregar a la orden"
-                      className={`${anchos.boton} w-full bg-adm-ink dark:bg-adm-danger text-adm-danger-fg p-4 rounded-ui font-black hover:bg-adm-ink dark:hover:bg-adm-warn transition-all active:scale-95 flex items-center justify-center shadow-lg`}
+                      className={`${anchos.boton} w-full bg-adm-accent hover:opacity-90 text-adm-accent-fg p-4 rounded-ui font-black transition-all active:scale-95 flex items-center justify-center shadow-lg`}
                     >
                       <PlusCircle className="w-6 h-6" />
                     </button>
@@ -892,7 +892,7 @@ export default function ComprasScreen() {
 
               {/* COLUMNA DERECHA (RESUMEN) */}
               <div className="lg:w-96 space-y-6">
-                <div className="bg-adm-ink dark:bg-adm-bg border dark:border-adm-border p-8 rounded-ui-lg shadow-xl text-adm-bg transition-colors">
+                <div className="bg-adm-bg border border-adm-border p-8 rounded-ui-lg shadow-xl text-adm-ink transition-colors">
                   <h3 className="font-black text-adm-muted uppercase tracking-widest text-xs mb-6 flex items-center gap-2">
                     <Calculator className="w-4 h-4" /> Resumen OC
                   </h3>
@@ -905,7 +905,7 @@ export default function ComprasScreen() {
                       value={referencia}
                       onChange={(e) => setReferencia(e.target.value)}
                       rows="2"
-                      className="w-full bg-adm-ink dark:bg-adm-panel border border-adm-field rounded-ui p-3 font-medium text-sm text-adm-bg outline-none focus:border-adm-ok dark:focus:border-adm-ok resize-none transition-colors"
+                      className="w-full bg-adm-panel border border-adm-field rounded-ui p-3 font-medium text-sm text-adm-ink outline-none focus:border-adm-ok dark:focus:border-adm-ok resize-none transition-colors"
                       placeholder="Opcional..."
                     />
                   </div>
@@ -928,7 +928,7 @@ export default function ComprasScreen() {
                   <button
                     onClick={generarOrden}
                     disabled={isSubmitting || carrito.length === 0}
-                    className="w-full bg-adm-ok dark:hover:bg-[#00c98c] disabled:bg-adm-ink disabled:text-adm-muted dark:disabled:bg-adm-border dark:disabled:text-adm-muted text-adm-ok-fg py-5 rounded-ui font-black shadow-lg shadow-adm-ok/20 active:scale-95 transition-all text-lg flex items-center justify-center gap-2"
+                    className="w-full bg-adm-ok dark:hover:bg-[#00c98c] disabled:bg-adm-chip disabled:text-adm-muted text-adm-ok-fg py-5 rounded-ui font-black shadow-lg shadow-adm-ok/20 active:scale-95 transition-all text-lg flex items-center justify-center gap-2"
                   >
                     <CheckCircle className="w-5 h-5" /> Emitir Orden
                   </button>
@@ -963,7 +963,7 @@ export default function ComprasScreen() {
               </button>
               <button
                 onClick={() => enviarPorCorreo(ordenExitosa, true)}
-                className="w-full bg-adm-ink dark:bg-adm-bg hover:bg-adm-ink dark:hover:bg-adm-border text-adm-bg py-4 rounded-ui font-black flex items-center justify-center gap-2 shadow-lg border border-transparent dark:border-adm-border transition-colors active:scale-95"
+                className="w-full bg-adm-bg hover:bg-adm-chip text-adm-ink py-4 rounded-ui font-black flex items-center justify-center gap-2 shadow-lg border border-adm-border transition-colors active:scale-95"
               >
                 <Mail className="w-5 h-5" /> Enviar por Correo
               </button>

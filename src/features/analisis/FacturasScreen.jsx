@@ -370,7 +370,7 @@ export default function FacturasScreen() {
             <div className="p-8">
               <div className="flex items-center justify-between mb-8">
                 <div>
-                  <h3 className="text-2xl font-black font-syne text-adm-ink">
+                  <h3 className="text-2xl font-bold font-fraunces text-adm-ink">
                     Nueva Factura CFDI
                   </h3>
                   <p className="text-xs font-bold text-adm-muted mt-0.5">

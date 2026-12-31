@@ -278,7 +278,7 @@ export default function PerfilScreen() {
           {(nombre[0] || '?').toUpperCase()}
         </div>
         <div className="min-w-0">
-          <h1 className="text-3xl font-black font-syne text-adm-ink tracking-tight truncate">
+          <h1 className="text-3xl font-bold font-fraunces text-adm-ink tracking-tight truncate">
             {nombre}
           </h1>
           <p className="text-adm-info font-black flex items-center gap-2 uppercase text-xs tracking-widest bg-adm-info/10 px-3 py-1.5 rounded-ui w-fit mt-2 border border-adm-info/30">
@@ -348,7 +348,7 @@ export default function PerfilScreen() {
         {/* ─── DATOS + ACCIONES ─── */}
         <div className="lg:col-span-2 space-y-6">
           <div className="bg-white dark:bg-adm-panel p-8 rounded-ui-lg border-2 border-adm-border shadow-sm transition-colors">
-            <h3 className="text-xl font-black font-syne text-adm-ink flex items-center gap-3 mb-6">
+            <h3 className="text-xl font-bold font-fraunces text-adm-ink flex items-center gap-3 mb-6">
               <User className="w-6 h-6 text-adm-info" /> Datos de contacto
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -394,7 +394,7 @@ export default function PerfilScreen() {
                         (telefono || '').trim() ===
                         (filaStaff.telefono || '').trim()
                       }
-                      className="px-4 rounded-ui bg-adm-ink dark:bg-adm-danger text-adm-danger-fg font-black disabled:opacity-30 active:scale-95 transition-all"
+                      className="px-4 rounded-ui bg-adm-accent hover:opacity-90 text-adm-accent-fg font-black disabled:opacity-30 active:scale-95 transition-all"
                       title="Guardar teléfono"
                     >
                       <Save className="w-4 h-4" />
@@ -410,7 +410,7 @@ export default function PerfilScreen() {
             <div className="bg-white dark:bg-adm-panel p-8 rounded-ui-lg border-2 border-adm-border shadow-sm transition-colors">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <h3 className="text-xl font-black font-syne text-adm-ink flex items-center gap-3">
+                  <h3 className="text-xl font-bold font-fraunces text-adm-ink flex items-center gap-3">
                     <Store className="w-6 h-6 text-adm-info" /> Código del
                     restaurante
                   </h3>
@@ -547,7 +547,7 @@ export default function PerfilScreen() {
         <div className="fixed inset-0 bg-adm-ink/60 dark:bg-adm-bg/80 backdrop-blur-md z-[150] flex items-center justify-center p-4 animate-in fade-in">
           <div className="bg-white dark:bg-adm-panel rounded-ui-lg p-8 max-w-sm w-full shadow-2xl border-2 border-adm-border animate-in zoom-in-95">
             <div className="flex justify-between items-center mb-5">
-              <h2 className="text-xl font-black font-syne text-adm-ink">
+              <h2 className="text-xl font-bold font-fraunces text-adm-ink">
                 Cambiar contraseña
               </h2>
               <button
@@ -595,7 +595,7 @@ export default function PerfilScreen() {
             <div className="w-16 h-16 bg-adm-info/15 rounded-full flex items-center justify-center mx-auto mb-5">
               <BookMarked className="w-8 h-8 text-adm-info" />
             </div>
-            <h2 className="text-2xl font-black font-syne text-adm-ink mb-2">
+            <h2 className="text-2xl font-bold font-fraunces text-adm-ink mb-2">
               Tu jornada sigue abierta
             </h2>
             <p className="text-adm-muted font-bold text-sm mb-8">
@@ -629,7 +629,7 @@ export default function PerfilScreen() {
             <div className="w-16 h-16 bg-adm-danger/15 rounded-full flex items-center justify-center mx-auto mb-5">
               <LogOut className="w-8 h-8 text-adm-danger" />
             </div>
-            <h2 className="text-2xl font-black font-syne text-adm-ink mb-2">
+            <h2 className="text-2xl font-bold font-fraunces text-adm-ink mb-2">
               ¿Cerrar sesión?
             </h2>
             <p className="text-adm-muted font-bold text-sm mb-8">

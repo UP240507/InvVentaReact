@@ -64,7 +64,7 @@ function KPI({ titulo, valor, icono: Icono, accentBg, accentText, subtitulo }) {
         <p className="text-[10px] font-black text-adm-muted uppercase tracking-widest mb-1">
           {titulo}
         </p>
-        <p className="text-2xl font-black text-adm-ink font-syne leading-none">
+        <p className="text-2xl font-bold text-adm-ink font-fraunces leading-none">
           {valor}
         </p>
         {subtitulo && (
@@ -980,7 +980,7 @@ export default function ReportesScreen() {
                           <p className="text-[10px] font-black text-adm-muted uppercase tracking-widest">
                             Corte Z
                           </p>
-                          <h2 className="text-2xl font-black font-syne text-adm-ink">
+                          <h2 className="text-2xl font-bold font-fraunces text-adm-ink">
                             Turno #{String(t.id).slice(-5)}
                           </h2>
                           <p className="text-xs font-bold text-adm-muted mt-1">
@@ -1004,7 +1004,7 @@ export default function ReportesScreen() {
                         <button
                           onClick={() => imprimirCorteZ(t, ventasTurno)}
                           disabled={imprimiendoCorte === String(t.id)}
-                          className="flex items-center gap-2 px-4 py-2.5 bg-adm-ink dark:bg-adm-info hover:bg-adm-ink dark:hover:bg-adm-info text-adm-info-fg rounded-ui font-black text-sm shadow-md transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100"
+                          className="flex items-center gap-2 px-4 py-2.5 bg-adm-accent hover:opacity-90 text-adm-accent-fg rounded-ui font-black text-sm shadow-md transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100"
                         >
                           <Printer className="w-4 h-4" />{' '}
                           {imprimiendoCorte === String(t.id)
@@ -1045,7 +1045,7 @@ export default function ReportesScreen() {
                               {label}
                             </p>
                             <p
-                              className={`text-lg font-black font-syne mt-1 ${color}`}
+                              className={`text-lg font-bold font-fraunces mt-1 ${color}`}
                             >
                               {valor}
                             </p>
@@ -1081,7 +1081,7 @@ export default function ReportesScreen() {
                           <span className="font-black text-adm-ink">
                             TOTAL EN CAJA
                           </span>
-                          <span className="text-2xl font-black font-syne text-adm-ok">
+                          <span className="text-2xl font-bold font-fraunces text-adm-ok">
                             {formatoDinero(totalCaja)}
                           </span>
                         </div>
@@ -1247,7 +1247,7 @@ export default function ReportesScreen() {
                   key={cls}
                   className={`${bg} border-2 ${border} rounded-ui-lg p-6 text-center`}
                 >
-                  <h3 className={`text-5xl font-black ${text} font-syne`}>
+                  <h3 className={`text-5xl font-bold ${text} font-fraunces`}>
                     {cls}
                   </h3>
                   <p
@@ -1370,7 +1370,7 @@ export default function ReportesScreen() {
                       <p className="text-[10px] font-black text-adm-warn uppercase tracking-widest">
                         Propinas
                       </p>
-                      <p className="font-black text-xl text-adm-warn font-syne">
+                      <p className="font-bold text-xl text-adm-warn font-fraunces">
                         {formatoDinero(m.propinas)}
                       </p>
                     </div>
@@ -1401,7 +1401,7 @@ export default function ReportesScreen() {
                 <p className="text-[10px] font-black uppercase tracking-widest mb-2 opacity-80">
                   Valorización de Inventario
                 </p>
-                <h3 className="text-4xl font-black font-syne">
+                <h3 className="text-4xl font-bold font-fraunces">
                   {formatoDinero(data.valorizacionTotal)}
                 </h3>
                 <p className="text-sm font-bold text-adm-info mt-2">
@@ -1412,7 +1412,7 @@ export default function ReportesScreen() {
                 <p className="text-[10px] font-black text-adm-danger uppercase tracking-widest mb-2 flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4" /> Pérdida por Mermas
                 </p>
-                <h3 className="text-4xl font-black font-syne text-adm-danger">
+                <h3 className="text-4xl font-bold font-fraunces text-adm-danger">
                   {formatoDinero(data.totalPerdidaMermas)}
                 </h3>
                 <p className="text-sm font-bold text-adm-muted mt-2">

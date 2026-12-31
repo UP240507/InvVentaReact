@@ -675,7 +675,7 @@ export default function PermisosScreen() {
                     >
                       <div className="flex items-center gap-4">
                         <div
-                          className={`p-2.5 rounded-ui transition-colors ${tieneAcceso ? 'bg-adm-warn text-adm-bg shadow-lg shadow-adm-warn/30' : 'bg-adm-chip dark:bg-adm-panel text-adm-muted'}`}
+                          className={`p-2.5 rounded-ui transition-colors ${tieneAcceso ? 'bg-adm-warn text-adm-warn-fg shadow-lg shadow-adm-warn/30' : 'bg-adm-chip dark:bg-adm-panel text-adm-muted'}`}
                         >
                           <Icono className="w-5 h-5" />
                         </div>
@@ -704,7 +704,7 @@ export default function PermisosScreen() {
             </section>
           </div>
 
-          <div className="p-6 bg-adm-ink dark:bg-adm-bg shadow-[0_-10px_30px_rgba(0,0,0,0.1)] flex justify-between items-center z-10 relative border-t dark:border-adm-border transition-colors">
+          <div className="p-6 bg-adm-bg flex justify-between items-center z-10 relative border-t border-adm-border transition-colors">
             <p className="text-adm-muted text-xs font-bold w-2/3">
               Los cambios se guardan y sincronizan automáticamente y toman
               efecto en el siguiente inicio de sesión. Renombrar un rol reasigna
@@ -761,7 +761,7 @@ export default function PermisosScreen() {
             </select>
             <button
               onClick={crearRol}
-              className="w-full bg-adm-warn hover:bg-adm-warn text-adm-bg py-4 rounded-ui font-black transition-colors"
+              className="w-full bg-adm-warn hover:opacity-90 text-adm-warn-fg py-4 rounded-ui font-black transition-colors"
             >
               Crear rol
             </button>
@@ -797,7 +797,7 @@ export default function PermisosScreen() {
             </p>
             <button
               onClick={renombrarRol}
-              className="w-full bg-adm-warn hover:bg-adm-warn text-adm-bg py-4 rounded-ui font-black transition-colors"
+              className="w-full bg-adm-warn hover:opacity-90 text-adm-warn-fg py-4 rounded-ui font-black transition-colors"
             >
               Renombrar
             </button>

@@ -465,7 +465,7 @@ export default function IngredientesScreen() {
                 <div className="bg-adm-info/10 p-2 rounded-ui">
                   <Package className="w-6 h-6 text-adm-info" />
                 </div>
-                <h2 className="text-xl font-black font-syne text-adm-ink">
+                <h2 className="text-xl font-bold font-fraunces text-adm-ink">
                   {itemEditando ? 'Editar Insumo' : 'Nuevo Insumo'}
                 </h2>
               </div>
@@ -712,7 +712,7 @@ export default function IngredientesScreen() {
             <div className="w-20 h-20 bg-adm-danger/15 text-adm-danger rounded-full flex items-center justify-center mx-auto mb-6">
               <Trash2 className="w-10 h-10" />
             </div>
-            <h2 className="text-2xl font-black font-syne text-adm-ink mb-2">
+            <h2 className="text-2xl font-bold font-fraunces text-adm-ink mb-2">
               ¿Ocultar Insumo?
             </h2>
             <p className="text-adm-muted font-bold text-sm mb-8">

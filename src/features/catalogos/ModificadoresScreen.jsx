@@ -809,7 +809,7 @@ export default function ModificadoresScreen() {
                     <button
                       type="button"
                       onClick={agregarOpcion}
-                      className="bg-adm-ink hover:bg-adm-ink dark:bg-adm-info dark:hover:bg-adm-info text-adm-info-fg px-4 py-2 rounded-ui transition-transform active:scale-95 text-xs font-bold shrink-0"
+                      className=" bg-adm-accent hover:opacity-90 text-adm-accent-fg px-4 py-2 rounded-ui transition-transform active:scale-95 text-xs font-bold shrink-0"
                     >
                       Agregar
                     </button>

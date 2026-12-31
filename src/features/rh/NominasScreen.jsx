@@ -424,17 +424,17 @@ export default function NominaScreen() {
           </div>
 
           {/* FOOTER TOTALES Y GUARDAR */}
-          <div className="bg-adm-ink dark:bg-adm-bg border dark:border-adm-border rounded-ui-lg p-6 shadow-2xl flex flex-col md:flex-row justify-between items-center gap-6 mt-auto transition-colors">
+          <div className="bg-adm-bg border border-adm-border rounded-ui-lg p-6 shadow-2xl flex flex-col md:flex-row justify-between items-center gap-6 mt-auto transition-colors">
             <div className="flex items-center gap-8 w-full md:w-auto overflow-x-auto custom-scrollbar pb-2 md:pb-0">
               <div>
                 <p className="text-[10px] text-adm-muted font-black uppercase tracking-[0.2em] mb-1">
                   Total Sueldos
                 </p>
-                <p className="text-xl font-black text-adm-bg dark:text-adm-ink leading-none">
+                <p className="text-xl font-black text-adm-ink leading-none">
                   {formatoDinero(resumenNomina.totalSueldos)}
                 </p>
               </div>
-              <div className="h-10 w-px bg-adm-ink dark:bg-adm-border shrink-0" />
+              <div className="h-10 w-px bg-adm-border shrink-0" />
               <div>
                 <p className="text-[10px] text-adm-muted font-black uppercase tracking-[0.2em] mb-1 flex items-center gap-1">
                   <Coins className="w-3 h-3 text-adm-ok" /> Total Propinas
@@ -443,7 +443,7 @@ export default function NominaScreen() {
                   {formatoDinero(resumenNomina.totalPropinas)}
                 </p>
               </div>
-              <div className="h-10 w-px bg-adm-ink dark:bg-adm-border shrink-0" />
+              <div className="h-10 w-px bg-adm-border shrink-0" />
               <div>
                 <p className="text-[10px] text-adm-info font-black uppercase tracking-[0.2em] mb-1">
                   Gran Total Nómina
@@ -457,7 +457,7 @@ export default function NominaScreen() {
             <button
               onClick={guardarNomina}
               disabled={empleadosActivos.length === 0}
-              className="w-full md:w-auto bg-adm-ok disabled:bg-adm-ink disabled:dark:bg-adm-border disabled:text-adm-muted disabled:dark:text-adm-muted disabled:cursor-not-allowed text-adm-bg font-black px-10 py-5 rounded-ui shadow-xl shadow-adm-ok/20 transition-all hover:scale-105 active:scale-95 flex items-center justify-center gap-3 whitespace-nowrap"
+              className="w-full md:w-auto bg-adm-ok disabled:bg-adm-chip disabled:text-adm-muted disabled:cursor-not-allowed text-adm-ok-fg font-black px-10 py-5 rounded-ui shadow-xl shadow-adm-ok/20 transition-all hover:scale-105 active:scale-95 flex items-center justify-center gap-3 whitespace-nowrap"
             >
               <CheckCircle2 className="w-5 h-5" /> Procesar y Guardar
             </button>

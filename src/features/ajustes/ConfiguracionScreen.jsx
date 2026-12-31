@@ -977,7 +977,7 @@ export default function ConfiguracionScreen() {
                       <p className="text-[10px] font-black text-adm-muted uppercase tracking-widest mb-1">
                         Plan activo
                       </p>
-                      <h4 className="text-2xl font-black font-syne text-adm-ink">
+                      <h4 className="text-2xl font-bold font-fraunces text-adm-ink">
                         {planInfo.planNombre ?? 'Sin plan'}
                       </h4>
                     </div>
@@ -1786,7 +1786,7 @@ export default function ConfiguracionScreen() {
                               (nuevaRecompensa.tipo !== 'cortesia' &&
                                 (Number(nuevaRecompensa.valor) || 0) <= 0)
                             }
-                            className="px-5 py-2.5 rounded-ui font-black text-xs uppercase tracking-widest bg-adm-ink dark:bg-adm-danger text-adm-danger-fg disabled:opacity-40 active:scale-95 transition-all"
+                            className="px-5 py-2.5 rounded-ui font-black text-xs uppercase tracking-widest bg-adm-accent hover:opacity-90 text-adm-accent-fg disabled:opacity-40 active:scale-95 transition-all"
                           >
                             Agregar
                           </button>
@@ -2017,9 +2017,9 @@ export default function ConfiguracionScreen() {
           <div className="mt-8 pt-6 border-t-2 border-adm-border flex justify-end shrink-0">
             <button
               type="submit"
-              className="bg-adm-ink dark:bg-adm-info hover:bg-black dark:hover:bg-adm-info text-adm-info-fg font-black px-8 py-4 rounded-ui shadow-lg transition-all active:scale-95 flex items-center gap-3"
+              className=" bg-adm-accent hover:opacity-90 text-adm-accent-fg font-black px-8 py-4 rounded-ui shadow-lg transition-all active:scale-95 flex items-center gap-3"
             >
-              <CheckCircle className="w-5 h-5 text-adm-ok" />
+              <CheckCircle className="w-5 h-5" />
               Guardar configuración
             </button>
           </div>

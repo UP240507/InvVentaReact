@@ -560,7 +560,7 @@ export default function MermasScreen() {
               <button
                 type="submit"
                 form="formAjuste"
-                className="flex-1 bg-adm-ink dark:bg-adm-danger hover:bg-adm-ink dark:hover:bg-adm-warn text-adm-danger-fg font-black py-4 rounded-ui shadow-lg shadow-adm-border/30 dark:shadow-adm-danger/30 transition-transform active:scale-95"
+                className="flex-1 bg-adm-accent hover:opacity-90 text-adm-accent-fg font-black py-4 rounded-ui shadow-lg transition-transform active:scale-95"
               >
                 Confirmar Ajuste
               </button>

@@ -397,7 +397,7 @@ export default function CrmScreen() {
                   <Heart className="w-6 h-6 text-adm-bg" />
                 </div>
                 <div>
-                  <h3 className="text-2xl font-black font-syne text-adm-ink leading-tight">
+                  <h3 className="text-2xl font-bold font-fraunces text-adm-ink leading-tight">
                     {editId ? 'Perfil de Cliente' : 'Nuevo Cliente'}
                   </h3>
                   <p className="text-sm font-bold text-adm-muted">
@@ -541,7 +541,7 @@ acking-widest px-2 flex justify-between"
               <button
                 type="submit"
                 form="formCrm"
-                className="flex-1 py-4 bg-adm-ink dark:bg-adm-danger text-adm-danger-fg font-black rounded-ui shadow-xl shadow-adm-border/20 dark:shadow-adm-danger/30 hover:scale-105 active:scale-95 transition-all"
+                className="flex-1 py-4 bg-adm-accent hover:opacity-90 text-adm-accent-fg font-black rounded-ui shadow-xl hover:scale-105 active:scale-95 transition-all"
               >
                 <Save className="w-5 h-5 inline mr-2" />{' '}
                 {editId ? 'Guardar Cambios' : 'Registrar Cliente'}
@@ -567,7 +567,7 @@ acking-widest px-2 flex justify-between"
                   {(clienteVivo.nombre || '?')[0].toUpperCase()}
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-2xl font-black font-syne text-adm-ink leading-tight truncate">
+                  <h3 className="text-2xl font-bold font-fraunces text-adm-ink leading-tight truncate">
                     {clienteVivo.nombre}
                   </h3>
                   <p className="text-sm font-bold text-adm-muted flex items-center gap-2 flex-wrap">
@@ -701,7 +701,7 @@ acking-widest px-2 flex justify-between"
                   setDetalleCliente(null);
                   abrirEditar(c);
                 }}
-                className="flex-1 py-4 bg-adm-ink dark:bg-adm-danger text-adm-danger-fg font-black rounded-ui shadow-xl transition-all active:scale-95 flex items-center justify-center gap-2"
+                className="flex-1 py-4 bg-adm-accent hover:opacity-90 text-adm-accent-fg font-black rounded-ui shadow-xl transition-all active:scale-95 flex items-center justify-center gap-2"
               >
                 <Edit3 className="w-5 h-5" /> Editar perfil
               </button>
@@ -717,7 +717,7 @@ acking-widest px-2 flex justify-between"
             <div className="w-20 h-20 bg-adm-danger/10 text-adm-danger rounded-ui-lg flex items-center justify-center mx-auto mb-8 shadow-inner border border-adm-danger/30">
               <Trash2 className="w-10 h-10" />
             </div>
-            <h2 className="text-2xl font-black font-syne text-adm-ink mb-3 tracking-tight">
+            <h2 className="text-2xl font-bold font-fraunces text-adm-ink mb-3 tracking-tight">
               ¿Eliminar Cliente?
             </h2>
             <p className="text-adm-muted font-bold mb-10 leading-relaxed text-sm">
