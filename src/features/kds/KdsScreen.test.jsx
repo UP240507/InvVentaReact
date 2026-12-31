@@ -442,7 +442,9 @@ describe('KdsScreen · cada estación lo suyo', () => {
     const { usuario, repintar } = montar('Chef', [r]);
     expect(screen.getByText('Cancelado: ya no lo prepares')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Marcar Cocina/ })).toBeNull();
-    await usuario.click(screen.getByRole('button', { name: /^Visto/ }));
+    await usuario.click(
+      screen.getByRole('button', { name: 'Visto, ya no se trabaja' }),
+    );
     expect(guardada()).toMatchObject({
       estado: 'cancelada',
       cancelacion_por_ver: false,

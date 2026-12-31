@@ -982,7 +982,7 @@ export default function KdsScreen() {
                         onClick={() => verCancelacion(orden)}
                         className="w-full py-4 rounded-ui font-black text-sm border-2 border-ops-danger text-ops-danger bg-ops-danger/10 active:scale-95 transition-all"
                       >
-                        Visto, ya no va
+                        Visto, ya no se trabaja
                       </button>
                     )}
                     {orden._conTrabajo && (
