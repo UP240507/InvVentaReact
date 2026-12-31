@@ -37,7 +37,11 @@ import { fileURLToPath } from 'node:url';
 // marca. `import.meta.url` es la forma que no depende de eso.
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-/** Censo verificado a mano el 04-sep-2026. Clave: ruta relativa a `src/`. */
+/**
+ * Censo verificado a mano el 30-dic-2026, cuando los cuadros de catorce
+ * pantallas pasaron a los componentes base y dejaron de ser overlays propios.
+ * Clave: ruta relativa a `src/`.
+ */
 const CENSO = {
   // ── No son cuadros de diálogo ─────────────────────────────────────────
   'App.jsx': [
@@ -70,33 +74,16 @@ const CENSO = {
   // ── Con el hook puesto a mano ─────────────────────────────────────────
   'components/AyudaAtajos.jsx': [1, 'hook'],
   'components/BarraPestanas.jsx': [1, 'hook'],
-  'components/SidebarLayout.jsx': [2, 'hook'],
-  'features/analisis/FacturasScreen.jsx': [1, 'hook'],
-  'features/auth/PerfilScreen.jsx': [3, 'hook'],
-  'features/catalogos/IngredientesScreen.jsx': [2, 'hook'],
-  'features/catalogos/ModificadoresScreen.jsx': [2, 'hook'],
-  'features/catalogos/RecetasScreen.jsx': [2, 'hook'],
-  'features/compras/ComprasScreen.jsx': [1, 'hook'],
-  'features/compras/RecepcionScreen.jsx': [1, 'hook'],
-  'features/crm/ClientesScreen.jsx': [3, 'hook'],
   'features/dashboard/AbrirTurnoModal.jsx': [1, 'hook'],
   'features/dashboard/CierreTurnoModal.jsx': [1, 'hook'],
-  'features/inventario/MermasScreen.jsx': [1, 'hook'],
-  'features/operacion/MesasScreen.jsx': [6, 'hook'],
   'features/operacion/Recados.jsx': [1, 'hook'],
   'features/operacion/components/ModalCobro.jsx': [
-    3,
-    'el cobro lo cierra el scope `pos-modal`; el pinpad y el diálogo del excedente llevan el hook',
+    1,
+    'el cobro lo cierra el scope `pos-modal`; el pinpad y el excedente son `OpsModal`',
   ],
   'features/pos/components/ConfirmacionStockModal.jsx': [
     1,
     'hook, a `onCancel`: nunca confirma',
-  ],
-  'features/rh/EmpleadosScreen.jsx': [1, 'hook, por `handleCloseModal`'],
-  'features/rh/PermisosScreen.jsx': [3, 'hook'],
-  'features/rh/RelojChecadorScreen.jsx': [
-    4,
-    'tres con el hook; el PIN de la plantilla tenía el suyo escrito a mano',
   ],
 };
 
