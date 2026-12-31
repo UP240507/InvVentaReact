@@ -16,7 +16,7 @@
 // escribir la mesa, y eso sólo lo ve una prueba que pulse el botón. La
 // aritmética de la cuenta está en `lib/Entregas.test.js`.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -25,6 +25,7 @@ const h = vi.hoisted(() => ({
   encolado: [],
   auditado: [],
   toasts: [],
+  bajas: [],
   empleadoActivo: null,
   faltaActivar: false,
 }));
@@ -38,8 +39,9 @@ vi.mock('../../store/useAppStore', () => {
 vi.mock('../../store/useSyncStore', () => {
   const enqueueAction = (tabla, op, fila) =>
     h.encolado.push({ tabla, op, fila });
+  const darDeBajaInsumo = (b) => h.bajas.push(b);
   const useSyncStore = () => ({ enqueueAction });
-  useSyncStore.getState = () => ({ enqueueAction });
+  useSyncStore.getState = () => ({ enqueueAction, darDeBajaInsumo });
   return { useSyncStore };
 });
 vi.mock('../../store/useSessionStore', () => {
@@ -110,6 +112,7 @@ beforeEach(() => {
   h.encolado = [];
   h.auditado = [];
   h.toasts = [];
+  h.bajas = [];
   h.empleadoActivo = { nombre: 'Barista Test', rol: 'Barista' };
   h.app = {
     comandas_activas: [
@@ -505,5 +508,128 @@ describe('KdsScreen · la cabecera en el teléfono', () => {
     const avisos = screen.getByRole('button', { name: /Activar avisos/i });
     expect(avisos.closest('header')).not.toBeNull();
     expect(botonPerfil().textContent).toContain('Mi perfil');
+  });
+});
+
+// ── «SE TERMINÓ» (C8, 0.3.22) ───────────────────────────────────────────────
+describe('KdsScreen · «Se terminó»', () => {
+  const insumo = (id, nombre, baja_en, extra) => ({
+    id,
+    nombre,
+    baja_en,
+    unidad: 'pz',
+    stock: 6,
+    ...extra,
+  });
+  const abre = (productos) => {
+    h.app.productos = productos;
+    return render(
+      <MemoryRouter>
+        <KdsScreen />
+      </MemoryRouter>,
+    );
+  };
+  const boton = () => screen.queryByRole('button', { name: 'Se terminó' });
+  afterEach(() => vi.useRealTimers());
+
+  it('sale sólo en la estación que tenga alguno, y lista sólo los suyos', async () => {
+    const user = userEvent.setup();
+    abre([
+      insumo(1, 'Salsa', 'Barra'),
+      insumo(2, 'Agua mineral', 'Barra'),
+      insumo(3, 'Vieja', 'Barra', { activo: false }),
+      insumo(4, 'Jitomate', null),
+    ]);
+    await user.click(boton());
+    expect(
+      screen
+        .getAllByText(/^Hay 6 pz$/)
+        .map((e) => e.previousSibling.textContent),
+    ).toEqual(['Agua mineral', 'Salsa']);
+    await user.click(screen.getByRole('button', { name: 'Volver' }));
+    await user.click(screen.getByRole('tab', { name: /Cocina/ }));
+    expect(boton()).toBeNull();
+  });
+
+  it('propone 1, no baja de 1, y se confirma a nombre de quien está ahí', async () => {
+    const user = userEvent.setup();
+    abre([insumo(2, 'Agua mineral', 'Barra')]);
+    await user.click(boton());
+    const dar = () => screen.getByRole('button', { name: 'Dar de baja' });
+    expect(dar().disabled).toBe(true);
+    await user.click(screen.getByRole('button', { name: /Agua mineral/ }));
+    expect(screen.getByRole('button', { name: 'Uno menos' }).disabled).toBe(
+      true,
+    );
+    await user.click(screen.getByRole('button', { name: 'Uno más' }));
+    await user.click(dar());
+    expect(h.bajas).toMatchObject([
+      {
+        productoId: 2,
+        cantidad: 2,
+        estacion: 'Barra',
+        usuario: 'Barista Test',
+      },
+    ]);
+    // Deshacer es la misma baja, con el mismo origen.
+    await user.click(screen.getByRole('button', { name: 'Deshacer' }));
+    expect(h.bajas[1]).toEqual({ ...h.bajas[0], deshacer: true });
+    expect(screen.queryByRole('button', { name: 'Deshacer' })).toBeNull();
+  });
+
+  it('«Deshacer» se quita solo a los segundos', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    abre([insumo(2, 'Agua mineral', 'Barra')]);
+    await user.click(boton());
+    await user.click(screen.getByRole('button', { name: /Agua mineral/ }));
+    await user.click(screen.getByRole('button', { name: 'Dar de baja' }));
+    expect(
+      screen.getByText('Se dio de baja 1 pz de Agua mineral.'),
+    ).toBeTruthy();
+    act(() => vi.advanceTimersByTime(8100));
+    expect(screen.queryByRole('button', { name: 'Deshacer' })).toBeNull();
+  });
+
+  it('quien sólo mira esa estación no da de baja: pide el PIN', async () => {
+    h.empleadoActivo = { nombre: 'Chef Test', rol: 'Chef' };
+    const user = userEvent.setup();
+    abre([insumo(2, 'Agua mineral', 'Barra')]);
+    await user.click(screen.getByRole('tab', { name: /Barra/ }));
+    await user.click(boton());
+    expect(screen.getByText('Habilitar el marcado')).toBeTruthy();
+    expect(screen.queryByText('Se terminó en Barra')).toBeNull();
+  });
+});
+
+describe('KdsScreen · lo que limpió la 0.3.22', () => {
+  const abre = () =>
+    render(
+      <MemoryRouter>
+        <KdsScreen />
+      </MemoryRouter>,
+    );
+
+  it('una ronda «del futuro» dice 0 min, no -1', () => {
+    h.app.comandas_activas = [
+      {
+        ...ronda('c1', '11', 'A-101'),
+        fecha_hora: new Date(Date.now() + 40_000).toISOString(),
+      },
+    ];
+    abre();
+    expect(screen.getByText('0 min')).toBeTruthy();
+  });
+
+  it('si quitan en Ajustes la estación que se veía, pasa a la primera', () => {
+    const vista = abre();
+    expect(vista.container.textContent).toMatch(/pendientes en Barra/);
+    h.app = { ...h.app, configuracion: { zonas_produccion: ['Cocina'] } };
+    vista.rerender(
+      <MemoryRouter>
+        <KdsScreen />
+      </MemoryRouter>,
+    );
+    expect(vista.container.textContent).toMatch(/pendientes? en Cocina/);
   });
 });

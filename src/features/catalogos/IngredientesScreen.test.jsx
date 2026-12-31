@@ -12,7 +12,12 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 
-const h = vi.hoisted(() => ({ enqueued: [], app: {}, avisos: [] }));
+const h = vi.hoisted(() => ({
+  enqueued: [],
+  app: {},
+  avisos: [],
+  auditado: [],
+}));
 
 vi.mock('../../store/useAppStore', () => ({
   useAppStore: Object.assign(() => h.app, {
@@ -27,6 +32,11 @@ vi.mock('../auth/useAuthStore', () => ({
   useAuthStore: Object.assign(() => ({ user: { nombre: 'Admin Test' } }), {
     getState: () => ({ restauranteId: 'rid-test-123' }),
   }),
+}));
+
+// Quien puso su PIN, que no es la cuenta del aparato (0.3.22).
+vi.mock('../../hooks/usePermisos', () => ({
+  usePermisos: () => ({ persona: { nombre: 'Laura', rol: 'Gerente' } }),
 }));
 
 import IngredientesScreen from './IngredientesScreen';
@@ -51,6 +61,7 @@ const montar = (configuracion, productos = INSUMOS) => {
     productos,
     configuracion,
     showToast: (m) => h.avisos.push(m),
+    registrarAuditoria: (f) => h.auditado.push(f),
   });
   return render(
     <MemoryRouter>
@@ -140,5 +151,51 @@ describe('IngredientesScreen · de dónde salen unidades y categorías', () => {
       'la elige quien captura, no el programa',
     ).toBe('');
     expect(screen.getByLabelText('Unidad de medida').value).toBe('');
+  });
+});
+
+describe('IngredientesScreen · lo de la 0.3.22', () => {
+  const abrir = async (conf, insumo = {}) => {
+    const user = userEvent.setup();
+    montar(conf, [{ ...INSUMOS[0], ...insumo }]);
+    await user.click(screen.getAllByRole('button', { name: 'Editar' })[0]);
+    return user;
+  };
+  const guardar = (user) =>
+    user.click(screen.getByRole('button', { name: /Guardar Cambios/i }));
+
+  it('se da de baja por pieza en una estación del local, o en ninguna', async () => {
+    const user = await abrir({ zonas_produccion: ['Cocina', 'Barra fría'] });
+    const campo = screen.getByLabelText('Se da de baja por pieza en');
+    expect(opcionesDe(campo)).toEqual(['Cocina', 'Barra fría']);
+    await user.selectOptions(campo, 'Barra fría');
+    await guardar(user);
+    expect(h.enqueued.at(-1)[2].baja_en).toBe('Barra fría');
+  });
+
+  it('una estación que ya no existe no se cambia sin avisar', async () => {
+    const user = await abrir(
+      { zonas_produccion: ['Cocina'] },
+      { baja_en: 'Barra' },
+    );
+    await guardar(user);
+    expect(h.enqueued.at(-1)[2].baja_en).toBe('Barra');
+  });
+
+  it('cambiar la existencia a mano deja quién y cuánto', async () => {
+    const user = await abrir({});
+    const campo = screen
+      .getAllByRole('spinbutton')
+      .find((c) => c.value === '5');
+    await user.clear(campo);
+    await user.type(campo, '8');
+    await guardar(user);
+    const mov = h.enqueued.find((e) => e[0] === 'movimientos')[2];
+    expect(mov.usuario).toBe('Laura');
+    expect(h.auditado.at(-1)).toMatchObject({
+      usuario: 'Laura',
+      accion: 'AJUSTE_INVENTARIO',
+      detalles: 'Edición manual de Nopal. Había 5 pza, quedan 8 pza.',
+    });
   });
 });

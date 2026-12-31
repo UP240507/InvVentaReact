@@ -16,7 +16,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-const h = vi.hoisted(() => ({ encolado: [], avisos: [], consumo: null }));
+const h = vi.hoisted(() => ({
+  encolado: [],
+  avisos: [],
+  auditado: [],
+  consumo: null,
+}));
 
 const NARANJA = {
   id: 10,
@@ -32,6 +37,7 @@ const app = {
   movimientos: [],
   configuracion: { nombre_empresa: 'AZUL' },
   showToast: (m, t) => h.avisos.push([m, t]),
+  registrarAuditoria: (f) => h.auditado.push(f),
 };
 
 vi.mock('../../store/useAppStore', () => ({
@@ -51,6 +57,11 @@ vi.mock('../auth/useAuthStore', () => ({
 vi.mock('../../api/consumoDelPersonal', () => ({
   CONSUMO_DEL_PERSONAL: 'Consumo del personal',
   consumoDelMes: async () => h.consumo,
+}));
+
+// Quien puso su PIN, que no es la cuenta del aparato (0.3.22).
+vi.mock('../../hooks/usePermisos', () => ({
+  usePermisos: () => ({ persona: { nombre: 'Laura', rol: 'Gerente' } }),
 }));
 
 import MermasScreen from './MermasScreen';
@@ -169,6 +180,13 @@ describe('MermasScreen · el stock ajustado es un número', () => {
     expect(producto.stock).toBe(49);
     expect(movimiento.tipo).toBe('Salida');
     expect(movimiento.referencia).toBe('[Uso en barra] Se terminó');
+    // Quien puso su PIN, no la cuenta de la caja (0.3.22).
+    expect(movimiento.usuario).toBe('Laura');
+    expect(h.auditado.at(-1)).toMatchObject({
+      usuario: 'Laura',
+      accion: 'SE_TERMINO_EN_BARRA',
+      detalles: 'Uso en barra: 1 kg de Naranja. Había 50, quedan 49.',
+    });
     expect(h.avisos.some(([, t]) => t === 'error')).toBe(false);
   });
 });
@@ -189,5 +207,29 @@ describe('el consumo del personal (0.3.21)', () => {
     const otra = render(<MermasScreen />);
     await Promise.resolve();
     expect(otra.queryByText(/Consumo del personal este mes/)).toBeNull();
+  });
+});
+
+describe('una baja de El Comal que se deshizo (0.3.22)', () => {
+  it('sale en el libro, y los regresos de La Caja no', () => {
+    const mov = (id, referencia) => ({
+      id,
+      tipo: 'Regreso',
+      producto_id: 10,
+      cantidad: 1,
+      referencia,
+      fecha: '2026-12-30T20:00:00Z',
+      usuario: id,
+      stock_anterior: 1,
+      stock_nuevo: 2,
+    });
+    app.movimientos = [
+      mov('Barista', '[Uso en barra] Se deshizo'),
+      mov('Cajero', 'Cancelado en La Caja'),
+    ];
+    const { container } = render(<MermasScreen />);
+    expect(container.textContent).toMatch(/Se deshizo/);
+    expect(container.textContent).not.toMatch(/Cancelado en La Caja/);
+    app.movimientos = [];
   });
 });

@@ -282,9 +282,20 @@ describe('las listas no se editan sin querer', () => {
     ).toBeNull();
   });
 
-  it('y las RPC, estas cuatro', () => {
+  it('dar de baja y deshacerlo son dos copias, no una', () => {
+    const baja = {
+      metodo: 'rpc',
+      rpc: 'dar_de_baja_insumo',
+      data: { p_origen: 'BAJA-1', p_deshacer: false },
+    };
+    const deshacer = { ...baja, data: { ...baja.data, p_deshacer: true } };
+    expect(anotacionesDe([baja, deshacer])).toHaveLength(2);
+  });
+
+  it('y las RPC, estas cinco', () => {
     expect(Object.keys(RPCS_RESPALDADAS).sort()).toEqual([
       'canjear_puntos',
+      'dar_de_baja_insumo',
       'decrementar_stock',
       'mover_insumos',
       'registrar_visita_cliente',

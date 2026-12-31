@@ -261,18 +261,15 @@ export const ACCIONES = {
     clase: 'administrativa',
     autoriza: 'ruta:mermas',
     motivo: true,
-    audita: false,
-    deuda: 'El movimiento queda, pero no dice quién (censo §3.6).',
+    audita: true,
   },
   RECEPCION_MERCANCIA: {
     clase: 'operativa',
-    audita: false,
-    deuda: 'Cambia costo e inventario sin decir quién recibió (censo §3.4).',
+    audita: true,
   },
   SE_TERMINO_EN_BARRA: {
     clase: 'operativa',
-    audita: false,
-    deuda: 'Da de baja una botella sin decir quién (censo §3.6).',
+    audita: true,
   },
   // ── H32 (0.3.10) ──────────────────────────────────────────────────────────
   // La cuenta del dueño no cae al cerrar el turno (D4): su entrada queda aquí.
@@ -300,6 +297,9 @@ export const ACCIONES = {
   // la contraseña del dueño, y motivo.
   // Ni `TURNO_PROTEGIDO` (0.3.19): la escribe el disparador que no deja que un
   // aparato atrasado reabra un turno cerrado (H65).
+  // Ni `RECEPCION_CORREGIDA`, `INSUMO_TERMINADO` ni `BAJA_DESHECHA` (0.3.22):
+  // las escribe la migración `lo_chico_fase_3`. Corregir una recepción pide PIN
+  // de gestión y motivo; "Se terminó" en El Comal no pide nada.
   // ── La reconexión (0.3.20) ────────────────────────────────────────────────
   // Volver a conectarse no abre ninguna puerta: no pide PIN.
   CORTE_DE_INTERNET: { clase: 'operativa', audita: true },

@@ -15,6 +15,8 @@ import {
 } from '../../components/ui';
 import { useSyncStore } from '../../store/useSyncStore';
 import { useAuthStore } from '../auth/useAuthStore';
+import { usePermisos } from '../../hooks/usePermisos';
+import CorregirRecepcion from './CorregirRecepcion';
 import { franjaAlEscribir } from '../../lib/Franjas';
 import { recepcionDeLinea } from '../../lib/Costos';
 import {
@@ -31,13 +33,22 @@ import { formatoDinero } from '../../lib/Dinero';
 import { horaBase, horaBaseMs, formatoLocal } from '../../lib/Reloj';
 
 export default function RecepcionScreen() {
-  const { ordenesCompra, productos, proveedores, configuracion, showToast } =
-    useAppStore();
+  const {
+    ordenesCompra,
+    productos,
+    proveedores,
+    configuracion,
+    showToast,
+    registrarAuditoria,
+  } = useAppStore();
   const { enqueueAction } = useSyncStore();
-  const { user } = useAuthStore();
+  // Quien puso su PIN; en la caja la cuenta del aparato es la del dueño.
+  const { persona } = usePermisos();
+  const quien = persona?.nombre || 'Administrador';
 
   const [activeTab, setActiveTab] = useState('pendientes');
   const [ordenAConfirmar, setOrdenAConfirmar] = useState(null);
+  const [ordenACorregir, setOrdenACorregir] = useState(null);
 
   // Escape cierra el cuadro de encima. Se pinta con un `div` suelto, así que
   // no hereda el cierre de los componentes base.
@@ -134,7 +145,7 @@ export default function RecepcionScreen() {
             recibidoEn,
             useAppStore.getState().turnos,
           ),
-          usuario: user?.nombre || 'Administrador',
+          usuario: quien,
           stock_anterior: stockAnterior,
           stock_nuevo: nuevoStock,
           restaurante_id: restauranteId,
@@ -157,13 +168,22 @@ export default function RecepcionScreen() {
       ),
     }));
 
+    registrarAuditoria?.({
+      usuario: quien,
+      accion: 'RECEPCION_MERCANCIA',
+      modulo: 'COMPRAS',
+      nivel: 'info',
+      detalles: `Se recibió ${orden.numero || orden.folio} de ${nombreDeProveedorDeLaOrden(orden, proveedores)}: ${(orden.items || []).length} insumos, ${formatoDinero(Number(orden.total || 0))}.`,
+    });
+
     showToast(`Mercancía ingresada y costos promediados con éxito.`, 'success');
     setOrdenAConfirmar(null);
   };
 
   // ── Historial: tabla de solo lectura ────────────────────────────────────
   // Sin onEditar ni onEliminar, igual que Mermas: una entrada de mercancía ya
-  // movió stock y costos; corregirla es otra operación, no un "editar fila".
+  // movió stock y costos. "Corregir" (C7) no edita la fila: deja la entrada
+  // original y agrega su corrección.
   const columnasHistorial = [
     {
       id: 'folio',
@@ -212,7 +232,26 @@ export default function RecepcionScreen() {
       titulo: 'Estado',
       alinear: 'centro',
       ancho: '1%',
-      celda: () => <Chip tono="ok">Ingresada</Chip>,
+      celda: (o) =>
+        o.correcciones?.length ? (
+          <Chip tono="alerta">Corregida</Chip>
+        ) : (
+          <Chip tono="ok">Ingresada</Chip>
+        ),
+    },
+    {
+      id: 'corregir',
+      titulo: '',
+      ancho: '1%',
+      celda: (o) => (
+        <Button
+          variante="secundario"
+          tamano="sm"
+          onClick={() => setOrdenACorregir(o)}
+        >
+          Corregir
+        </Button>
+      ),
     },
   ];
 
@@ -320,7 +359,7 @@ export default function RecepcionScreen() {
           titulo="Historial de recepciones"
           columnas={columnasHistorial}
           filas={recibidas}
-          activo={!ordenAConfirmar}
+          activo={!ordenAConfirmar && !ordenACorregir}
           vacio={
             <EmptyState
               icono={ArchiveRestore}
@@ -328,6 +367,13 @@ export default function RecepcionScreen() {
               descripcion="Aquí aparecerán las órdenes que ya diste de entrada."
             />
           }
+        />
+      )}
+
+      {ordenACorregir && (
+        <CorregirRecepcion
+          orden={ordenACorregir}
+          onCerrar={() => setOrdenACorregir(null)}
         />
       )}
 

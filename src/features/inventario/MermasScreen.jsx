@@ -12,6 +12,7 @@ import {
 } from '../../components/ui';
 import { useSyncStore } from '../../store/useSyncStore';
 import { useAuthStore } from '../auth/useAuthStore';
+import { usePermisos } from '../../hooks/usePermisos';
 import { franjaAlEscribir } from '../../lib/Franjas';
 import { formatoCantidad } from '../../lib/Inventario';
 import {
@@ -35,9 +36,17 @@ const USO_EN_BARRA = 'Uso en barra';
 const TIPO_USO_EN_BARRA = 'Salida';
 
 export default function MermasScreen() {
-  const { productos, movimientos, configuracion, showToast } = useAppStore();
+  const {
+    productos,
+    movimientos,
+    configuracion,
+    showToast,
+    registrarAuditoria,
+  } = useAppStore();
   const { enqueueAction } = useSyncStore();
-  const { user } = useAuthStore();
+  // Quien puso su PIN; en la caja la cuenta del aparato es la del dueño.
+  const { persona } = usePermisos();
+  const quien = persona?.nombre || 'Administrador';
 
   const [busqueda, setBusqueda] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -65,7 +74,11 @@ export default function MermasScreen() {
           m.tipo === 'Ajuste' ||
           m.tipo === 'Merma' ||
           m.tipo === CONSUMO_DEL_PERSONAL ||
-          m.tipo === TIPO_USO_EN_BARRA,
+          m.tipo === TIPO_USO_EN_BARRA ||
+          // Una baja de El Comal que se deshizo (0.3.22). Los demás regresos
+          // son de La Caja y no van en este libro.
+          (m.tipo === 'Regreso' &&
+            (m.referencia || '').startsWith(`[${USO_EN_BARRA}]`)),
       )
       .filter((m) => {
         if (!busqueda) return true;
@@ -173,7 +186,7 @@ export default function MermasScreen() {
         movidoEn,
         useAppStore.getState().turnos,
       ),
-      usuario: user?.nombre || 'Administrador',
+      usuario: quien,
       stock_anterior: stockActual,
       stock_nuevo: nuevoStock,
       restaurante_id: restauranteId,
@@ -194,6 +207,14 @@ export default function MermasScreen() {
       ),
       movimientos: [nuevoMovimiento, ...(prev.movimientos || [])],
     }));
+
+    registrarAuditoria?.({
+      usuario: quien,
+      accion: esUsoEnBarra ? 'SE_TERMINO_EN_BARRA' : 'AJUSTE_INVENTARIO',
+      modulo: 'INVENTARIO',
+      nivel: esUsoEnBarra ? 'info' : 'warning',
+      detalles: `${tipoAjuste}: ${formatoCantidad(cantidad, producto.unidad)} de ${producto.nombre}. Había ${formatoCantidad(stockActual)}, quedan ${formatoCantidad(nuevoStock)}.${motivoAjuste.trim() ? ` Motivo: ${motivoAjuste.trim()}` : ''}`,
+    });
 
     showToast(`Inventario actualizado exitosamente.`, 'success');
     cerrarModal();

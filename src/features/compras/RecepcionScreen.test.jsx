@@ -14,10 +14,17 @@
 // diría que no entró nada y el histórico dejaría de cuadrar con las
 // existencias, sin dar ningún error.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-const h = vi.hoisted(() => ({ encolado: [], avisos: [] }));
+const h = vi.hoisted(() => ({
+  encolado: [],
+  avisos: [],
+  auditado: [],
+  pedidos: [],
+  respuestas: [],
+  puesto: null,
+}));
 
 const NARANJA = {
   id: 10,
@@ -42,6 +49,8 @@ const app = {
   proveedores: [{ id: 1, nombre: 'Quesos' }],
   configuracion: { nombre_empresa: 'AZUL' },
   showToast: (m, t) => h.avisos.push([m, t]),
+  registrarAuditoria: (f) => h.auditado.push(f),
+  ponerRecepcion: (r) => (h.puesto = r),
 };
 
 vi.mock('../../store/useAppStore', () => ({
@@ -57,6 +66,15 @@ vi.mock('../auth/useAuthStore', () => ({
   useAuthStore: Object.assign(() => ({ user: { nombre: 'Admin' } }), {
     getState: () => ({ restauranteId: 'rid' }),
   }),
+}));
+
+// Quien puso su PIN, que no es la cuenta del aparato (0.3.22).
+vi.mock('../../hooks/usePermisos', () => ({
+  usePermisos: () => ({ persona: { nombre: 'Laura', rol: 'Gerente' } }),
+}));
+
+vi.mock('../../api/corregirRecepcion', () => ({
+  corregirRecepcion: async (d) => (h.pedidos.push(d), h.respuestas.shift()),
 }));
 
 import RecepcionScreen from './RecepcionScreen';
@@ -151,5 +169,121 @@ describe('RecepcionScreen · recibir mercancía', () => {
     expect(producto.stock).toBe(1000);
     expect(producto.precio).toBe(0.025);
     expect(movimiento.referencia).toMatch(/Costo Ingreso: \$0\.025/);
+  });
+});
+
+describe('quién recibió (0.3.22)', () => {
+  it('el movimiento y Auditoría llevan a quien puso su PIN', async () => {
+    app.ordenesCompra = [{ ...ORDEN, total: 600 }];
+    app.productos = [{ ...NARANJA }];
+    h.encolado.length = 0;
+    h.auditado.length = 0;
+    const { movimiento } = await recibir();
+    expect(movimiento.usuario).toBe('Laura');
+    expect(h.auditado).toMatchObject([
+      {
+        usuario: 'Laura',
+        accion: 'RECEPCION_MERCANCIA',
+        detalles: 'Se recibió OC-0001 de Quesos: 1 insumos, $600.00.',
+      },
+    ]);
+  });
+});
+
+describe('corregir una recepción (C7, 0.3.22)', () => {
+  const COMPLETA = {
+    ...ORDEN,
+    estado: 'completada',
+    subtotal: 600,
+    iva: 96,
+    total: 696,
+    items: [
+      { id_producto: 10, cantidad: 30, precio_unitario: 20, total: 600 },
+      { id_producto: 99, cantidad: 1, precio_unitario: 0, total: 0 },
+    ],
+  };
+  const abrir = async () => {
+    app.ordenesCompra = [COMPLETA];
+    app.productos = [{ ...NARANJA }];
+    Object.assign(h, { pedidos: [], respuestas: [], puesto: null });
+    h.encolado.length = 0;
+    const user = userEvent.setup();
+    render(<RecepcionScreen />);
+    await user.click(screen.getByText('Historial'));
+    await user.click(screen.getByRole('button', { name: 'Corregir' }));
+    const escribir = async (nombre, texto) => {
+      const c = screen.getByLabelText(nombre);
+      await user.clear(c);
+      await user.type(c, texto);
+    };
+    const boton = () =>
+      screen
+        .getAllByRole('button', { name: 'Corregir' })
+        .find((b) => b.type === 'submit');
+    return { user, escribir, boton };
+  };
+
+  it('manda sólo lo que cambió, y enseña el total de antes y el nuevo', async () => {
+    const { user, escribir, boton } = await abrir();
+    await escribir('Motivo', 'Llegó menos');
+    await escribir('PIN de un gerente', '1234');
+    expect(boton().disabled, 'sin cambios no hay nada que mandar').toBe(true);
+    await escribir('Cantidad de Naranja', '20');
+    expect(screen.getByText(/Total:/).textContent).toBe(
+      'Total: $696.00 → $464.00',
+    );
+    h.respuestas = [{ ok: true, por: 'Laura', orden: {}, productos: [] }];
+    await user.click(boton());
+    expect(h.pedidos).toMatchObject([
+      {
+        orden: 'oc-1',
+        renglones: [{ indice: 0, cantidad: 20, costo: 20 }],
+        motivo: 'Llegó menos',
+        pin: '1234',
+      },
+    ]);
+    expect(h.puesto.ok).toBe(true);
+    expect(screen.queryByLabelText('Motivo')).toBeNull();
+    // La existencia la mueve la base: este aparato no escribe nada.
+    expect(h.encolado).toEqual([]);
+  });
+
+  it('si falla, no se cierra; reintentar lo mismo va con el mismo id', async () => {
+    const { user, escribir, boton } = await abrir();
+    await escribir('Costo de Naranja', '18.5');
+    await escribir('Motivo', 'Precio mal');
+    h.respuestas = [
+      { ok: false, error: 'No hubo respuesta.' },
+      { ok: false, error: 'No hubo respuesta.' },
+      { ok: false, error: 'No hubo respuesta.' },
+    ];
+    const mandar = async () => {
+      await escribir('PIN de un gerente', '1234');
+      await user.click(boton());
+    };
+    await mandar();
+    expect(screen.getByRole('alert').textContent).toBe('No hubo respuesta.');
+    expect(screen.getByLabelText('PIN de un gerente').value).toBe('');
+    await mandar();
+    await escribir('Costo de Naranja', '19');
+    await mandar();
+    const ids = h.pedidos.map((x) => x.id);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
+    expect(h.puesto).toBeNull();
+  });
+
+  it('sin motivo, con costo en cero o vacío, no deja', async () => {
+    const { escribir, boton } = await abrir();
+    await escribir('PIN de un gerente', '1234');
+    await escribir('Cantidad de Naranja', '20');
+    expect(boton().disabled).toBe(true);
+    await escribir('Motivo', 'Llegó menos');
+    expect(boton().disabled).toBe(false);
+    await escribir('Costo de Naranja', '0');
+    expect(boton().disabled).toBe(true);
+    await escribir('Costo de Naranja', '20');
+    await userEvent.clear(screen.getByLabelText('Cantidad de Naranja'));
+    expect(boton().disabled).toBe(true);
   });
 });

@@ -37,6 +37,7 @@ import {
   X,
   UserCircle,
   Ban,
+  PackageMinus,
 } from 'lucide-react';
 import { cartaDeRuta } from '../../lib/Navegacion';
 import { useAcoplado } from '../../hooks/useAcoplado';
@@ -60,6 +61,8 @@ import {
   sacarDeRondas,
 } from '../../store/rondas';
 import { BotonesDestino } from '../operacion/Cancelaciones';
+import SeTermino from './SeTermino';
+import { insumosPorPieza } from '../../lib/Inventario';
 
 const CARTA_KDS = cartaDeRuta('/kds');
 
@@ -73,7 +76,8 @@ const TicketTimer = ({ horaEntrada }) => {
     const calcular = () => {
       const diffMs =
         horaBaseMs() - new Date(horaEntrada || horaBaseMs()).getTime();
-      setMinutos(Math.floor(diffMs / 60000));
+      // La ronda pudo salir de un aparato con el reloj unos segundos adelante.
+      setMinutos(Math.max(0, Math.floor(diffMs / 60000)));
     };
     calcular();
     const interval = setInterval(calcular, 10000);
@@ -115,7 +119,8 @@ const PURGA_VACIA = { ids: [], motivo: '', pin: '', destino: null };
 
 export default function KdsScreen() {
   const acoplado = useAcoplado();
-  const { comandas_activas, configuracion, showToast } = useAppStore();
+  const { comandas_activas, configuracion, productos, showToast } =
+    useAppStore();
   const { user } = useAuthStore();
   const navigate = useNavigate();
 
@@ -152,12 +157,24 @@ export default function KdsScreen() {
   );
 
   // Abre en la estación del puesto (0.3.21, G4). Las otras se ven igual.
-  const [estacionActiva, setEstacionActiva] = useState(
+  const [estacionElegida, setEstacionActiva] = useState(
     () =>
       estaciones.find((e) => capDeLaSesion?.estaciones?.includes(e)) ||
       estaciones[0] ||
       'Cocina',
   );
+  // Si en Ajustes quitan la estación que se estaba viendo, se pasa a la primera.
+  const estacionActiva = estaciones.includes(estacionElegida)
+    ? estacionElegida
+    : estaciones[0] || 'Cocina';
+
+  // "Se terminó" (C8): lo que esta estación da de baja por pieza.
+  const [verTerminados, setVerTerminados] = useState(false);
+  const porPieza = useMemo(
+    () => insumosPorPieza(productos, estacionActiva),
+    [productos, estacionActiva],
+  );
+
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   // La purga elige rondas (0.3.7): qué se va, por qué y con el PIN de quién.
   const [purga, setPurga] = useState(PURGA_VACIA);
@@ -173,11 +190,6 @@ export default function KdsScreen() {
   // desincronizados el sidebar, PerfilScreen y el nuevo Ctrl+Shift+L.
   const isDarkMode = useAppStore((s) => s.temaGlobal) === 'dark';
   const toggleTheme = useAppStore((s) => s.toggleTemaGlobal);
-
-  useEffect(() => {
-    if (!estaciones.includes(estacionActiva))
-      setEstacionActiva(estaciones[0] || 'Cocina');
-  }, [estaciones, estacionActiva]);
 
   // ── Comandas visibles en esta estación ───────────────────────────────────
   // Reglas:
@@ -632,7 +644,7 @@ export default function KdsScreen() {
 
   useAtajos('kds', atajosKds, {
     titulo: 'Monitor de cocina',
-    activo: !showConfirmModal && !pregunta && !pinAbierto,
+    activo: !showConfirmModal && !pregunta && !pinAbierto && !verTerminados,
   });
 
   const EstacionIcon = iconoEstacion(estacionActiva);
@@ -751,6 +763,19 @@ export default function KdsScreen() {
               >
                 {acoplado ? (salidaEsPerfil ? 'Mi perfil' : 'Salir') : null}
               </OpsButton>
+              {porPieza.length > 0 && (
+                <OpsButton
+                  icono={PackageMinus}
+                  onClick={() => {
+                    if (!detenerSiNoPuede(estacionActiva))
+                      setVerTerminados(true);
+                  }}
+                  aria-label="Se terminó"
+                  className={acoplado ? '' : 'px-3'}
+                >
+                  {acoplado ? 'Se terminó' : null}
+                </OpsButton>
+              )}
               {rondasVivas.length > 0 && (
                 <OpsButton
                   variante="peligro"
@@ -1065,6 +1090,14 @@ export default function KdsScreen() {
           </ul>
         </section>
       )}
+
+      <SeTermino
+        abierto={verTerminados}
+        onCerrar={() => setVerTerminados(false)}
+        estacion={estacionActiva}
+        insumos={porPieza}
+        usuario={empleadoActivo?.nombre || user?.nombre || 'Sistema'}
+      />
 
       {pregunta && (
         <OpsModal

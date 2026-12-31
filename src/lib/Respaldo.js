@@ -119,6 +119,7 @@ export const RPCS_RESPALDADAS = {
   canjear_puntos: 'p_canje_id',
   decrementar_stock: 'p_origen',
   mover_insumos: 'p_origen',
+  dar_de_baja_insumo: 'p_origen',
 };
 
 /**
@@ -138,7 +139,10 @@ export function claveDeRespaldo(item) {
     // clave —con la fecha, por ejemplo— sería peor: dos copias de la misma
     // llamada entrarían como distintas y se ejecutaría dos veces.
     if (id == null || id === '') return null;
-    return `${item.rpc}::${id}`;
+    // Deshacer una baja lleva el mismo origen que la baja (es como la base sabe
+    // cuál deshace), pero es otra llamada: sin distinguirla, la segunda copia
+    // guardaría sólo una de las dos.
+    return `${item.rpc}::${id}${item.data.p_deshacer ? ':deshacer' : ''}`;
   }
 
   if (!TABLAS_RESPALDADAS.includes(item.tabla)) return null;

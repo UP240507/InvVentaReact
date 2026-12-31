@@ -327,3 +327,10 @@ export function formatoCantidad(n, unidad = '') {
   const u = String(unidad || '').trim();
   return u ? `${cifra} ${u}` : cifra;
 }
+
+/** Lo que una estación da de baja por pieza en El Comal (C8, 0.3.22). */
+export function insumosPorPieza(productos = [], estacion) {
+  return (productos || [])
+    .filter((p) => p.activo !== false && p.baja_en === estacion)
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+}

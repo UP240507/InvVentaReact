@@ -14,6 +14,7 @@ import {
 } from '../../components/ui';
 import { useSyncStore } from '../../store/useSyncStore';
 import { useAuthStore } from '../auth/useAuthStore';
+import { usePermisos } from '../../hooks/usePermisos';
 import { franjaAlEscribir } from '../../lib/Franjas';
 import { unidadesDisponibles, categoriasDeInsumo } from '../../lib/Catalogo';
 import { decimalesDeCosto } from '../../lib/Costos';
@@ -50,8 +51,24 @@ export default function IngredientesScreen() {
     precio: 0,
     stock: 0,
     min: 0,
+    baja_en: '',
   });
   const [inputNuevaCat, setInputNuevaCat] = useState('');
+  // Quien puso su PIN, no la cuenta del aparato (0.3.22).
+  const { persona } = usePermisos();
+  const quien = persona?.nombre || 'Sistema';
+
+  // Las estaciones donde se puede dar de baja por pieza (C8). La que ya lleva
+  // escrita el insumo sale aunque el local la haya quitado, para que guardar no
+  // la cambie sin avisar.
+  const estaciones = [
+    ...new Set([
+      ...(configuracion?.zonas_produccion?.length
+        ? configuracion.zonas_produccion
+        : ['Cocina', 'Barra']),
+      ...(formData.baja_en ? [formData.baja_en] : []),
+    ]),
+  ];
 
   // ── DE DÓNDE SALEN LAS UNIDADES Y LAS CATEGORÍAS ────────────────────────
   //
@@ -109,6 +126,7 @@ export default function IngredientesScreen() {
         precio: item.precio || 0,
         stock: item.stock || 0,
         min: item.min ?? 0,
+        baja_en: item.baja_en || '',
       });
     } else {
       setItemEditando(null);
@@ -129,6 +147,7 @@ export default function IngredientesScreen() {
         precio: '',
         stock: '',
         min: '',
+        baja_en: '',
       });
     }
     setInputNuevaCat('');
@@ -185,6 +204,7 @@ export default function IngredientesScreen() {
       precio: Number(formData.precio),
       stock: Number(formData.stock),
       min: minNum,
+      baja_en: formData.baja_en || null,
       activo: true,
       restaurante_id: restauranteId,
     };
@@ -216,10 +236,17 @@ export default function IngredientesScreen() {
             ajustadoEn,
             useAppStore.getState().turnos,
           ),
-          usuario: useAuthStore.getState().user?.nombre || 'Sistema',
+          usuario: quien,
           stock_anterior: stockAnterior,
           stock_nuevo: stockNuevo,
           restaurante_id: restauranteId,
+        });
+        useAppStore.getState().registrarAuditoria?.({
+          usuario: quien,
+          accion: 'AJUSTE_INVENTARIO',
+          modulo: 'INVENTARIO',
+          nivel: 'warning',
+          detalles: `Edición manual de ${payload.nombre}. Había ${formatoCantidad(stockAnterior, payload.unidad)}, quedan ${formatoCantidad(stockNuevo, payload.unidad)}.`,
         });
       }
       showToast('Insumo actualizado.', 'success');
@@ -627,6 +654,32 @@ export default function IngredientesScreen() {
                         className="w-full bg-adm-ok/10 border-2 border-adm-ok/30 text-adm-ok font-black px-4 py-4 rounded-ui outline-none focus:border-adm-ok text-center"
                       />
                     </div>
+                  </div>
+                  {/* Para lo que no se descuenta por venta: salsas, agua
+                      mineral, el Clamato. Se cuenta por botella acabada. */}
+                  <div>
+                    <label className="block text-[10px] font-bold text-adm-muted uppercase tracking-widest mb-2">
+                      Se da de baja por pieza en
+                    </label>
+                    <select
+                      aria-label="Se da de baja por pieza en"
+                      value={formData.baja_en}
+                      onChange={(e) =>
+                        setFormData({ ...formData, baja_en: e.target.value })
+                      }
+                      className="w-full bg-white dark:bg-adm-panel border-2 border-adm-field text-adm-ink font-bold px-4 py-4 rounded-ui outline-none focus:border-adm-info"
+                    >
+                      <option value="">En ninguna estación</option>
+                      {estaciones.map((e) => (
+                        <option key={e} value={e}>
+                          {e}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="mt-2 text-xs text-adm-muted">
+                      Sale en El Comal, en el botón "Se terminó" de esa
+                      estación.
+                    </p>
                   </div>
                 </div>
               </form>

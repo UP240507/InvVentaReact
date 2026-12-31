@@ -601,6 +601,25 @@ export const useAppStore = create((set, get) => ({
     });
   },
 
+  /** Lo que contesta la base al corregir una recepción (C7, 0.3.22). */
+  ponerRecepcion: ({ orden, productos }) => {
+    const nuevos = new Map((productos || []).map((p) => [String(p.id), p]));
+    set((state) => ({
+      ordenesCompra: (state.ordenesCompra || []).map((o) =>
+        String(o.id) === String(orden.id) ? orden : o,
+      ),
+      productos: (state.productos || []).map(
+        (p) => nuevos.get(String(p.id)) || p,
+      ),
+    }));
+    void Promise.all([
+      localDB.ordenes_compra?.put?.(orden),
+      localDB.productos?.bulkPut?.([...nuevos.values()]),
+    ]).catch(() => {
+      // La copia local se repone en la siguiente carga.
+    });
+  },
+
   // ─── 2b. EL CATÁLOGO, AL DÍA (H57) ──────────────────────────────────────
   // Hasta la 0.3.15 las recetas sólo se leían al arrancar: tras una subida de
   // precios, los demás aparatos seguían cobrando el de antes hasta recargar.

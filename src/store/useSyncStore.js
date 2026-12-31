@@ -274,6 +274,34 @@ export const TABLAS_CON_HORA = new Set([
   'auditoria',
 ]);
 
+/**
+ * Adelanta en este aparato lo que la base hará con el stock, para no esperar a
+ * la siguiente lectura. Cantidad negativa resta.
+ */
+async function sumarStockLocal(items) {
+  try {
+    const { useAppStore } = await import('./useAppStore');
+    const mas = new Map(
+      items.map((i) => [String(i.productoId), Number(i.cantidad)]),
+    );
+    const sumar = (p) =>
+      mas.has(String(p.id))
+        ? { ...p, stock: (Number(p.stock) || 0) + mas.get(String(p.id)) }
+        : p;
+    useAppStore.setState((prev) => ({
+      productos: (prev.productos || []).map(sumar),
+    }));
+    await localDB.transaction('rw', localDB.productos, async () => {
+      for (const i of items) {
+        const prod = await localDB.productos.get(i.productoId);
+        if (prod) await localDB.productos.put(sumar(prod));
+      }
+    });
+  } catch (e) {
+    console.error('Error al mover el stock local:', e);
+  }
+}
+
 export const useSyncStore = create((set, get) => ({
   // Lo dice `lib/Conexion.js`; se pone al día al final de este archivo.
   isOffline: !hayInternet(),
@@ -570,29 +598,7 @@ export const useSyncStore = create((set, get) => ({
   moverInsumos: async ({ insumos, origen, destino, referencia, usuario }) => {
     const items = (insumos || []).filter((i) => Number(i.cantidad) > 0);
     if (items.length === 0) return;
-    if (!destino) {
-      try {
-        const { useAppStore } = await import('./useAppStore');
-        const mas = new Map(
-          items.map((i) => [String(i.productoId), Number(i.cantidad)]),
-        );
-        const sumar = (p) =>
-          mas.has(String(p.id))
-            ? { ...p, stock: (Number(p.stock) || 0) + mas.get(String(p.id)) }
-            : p;
-        useAppStore.setState((prev) => ({
-          productos: (prev.productos || []).map(sumar),
-        }));
-        await localDB.transaction('rw', localDB.productos, async () => {
-          for (const i of items) {
-            const prod = await localDB.productos.get(i.productoId);
-            if (prod) await localDB.productos.put(sumar(prod));
-          }
-        });
-      } catch (e) {
-        console.error('Error al regresar stock local:', e);
-      }
-    }
+    if (!destino) await sumarStockLocal(items);
     await get().enqueueRpc('mover_insumos', {
       p_items: items,
       p_restaurante_id: useAuthStore.getState().restauranteId,
@@ -600,6 +606,31 @@ export const useSyncStore = create((set, get) => ({
       p_destino: destino || null,
       p_referencia: referencia || null,
       p_usuario: usuario || null,
+    });
+  },
+
+  /**
+   * "Se terminó" en El Comal (C8, 0.3.22), o su "Deshacer" con el mismo
+   * `origen`. La base deja el movimiento y el renglón de Auditoría.
+   */
+  darDeBajaInsumo: async ({
+    productoId,
+    cantidad,
+    origen,
+    estacion,
+    usuario,
+    deshacer = false,
+  }) => {
+    await sumarStockLocal([
+      { productoId, cantidad: deshacer ? cantidad : -cantidad },
+    ]);
+    await get().enqueueRpc('dar_de_baja_insumo', {
+      p_producto: productoId,
+      p_cantidad: cantidad,
+      p_origen: String(origen),
+      p_estacion: estacion || null,
+      p_usuario: usuario || null,
+      p_deshacer: deshacer,
     });
   },
 
