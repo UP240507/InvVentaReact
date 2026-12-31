@@ -299,7 +299,6 @@ export default function ReportesScreen() {
       totalPerdidaMermas,
       kardex,
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     ventas,
     ordenesCompra,

@@ -57,6 +57,13 @@ const PILA = path.join(LOCAL, '.pila');
 // El local de prueba. Id fijo para que se pueda buscar a mano en Studio.
 const RID = '00000000-0000-4000-8000-000000000001';
 const CODIGO = 'PRUEBA-L1';
+const NUEVO = {
+  rid: '00000000-0000-4000-8000-000000000002',
+  codigo: 'NUEVO-L1',
+  email: 'dueno@nuevo.local',
+  password: 'Nuevo-Local-1',
+  nombre: 'Persona Dueña',
+};
 const DUENO = {
   email: 'dueno@prueba.local',
   password: 'Prueba-Local-1',
@@ -406,6 +413,39 @@ exigir(
   'No se ligaron las cuentas.',
 );
 
+// ── 6b · Un restaurante recién dado de alta ─────────────────────────────────
+// Sólo la plantilla y la cuenta del dueño, como nace uno de verdad: sin mesas,
+// sin platillos, sin empleados y sin PIN. No lleva nada de `datos_prueba.sql`
+// a propósito: lo que ese archivo parchaba era lo que un local nuevo no tenía
+// (H43). Lo recorre el flujo 27.
+paso(`Dando de alta el local ${NUEVO.codigo}, sin nada más que la plantilla`);
+exigir(
+  psql(
+    `insert into public.restaurantes (id, nombre, codigo) values ('${NUEVO.rid}', 'Fonda nueva', '${NUEVO.codigo}');
+     insert into public.suscripciones (restaurante_id, plan, estado, trial_hasta)
+     values ('${NUEVO.rid}', 'empresarial', 'trial', current_date + 90);`,
+  ),
+  'No se pudo crear el local nuevo.',
+);
+exigir(
+  psql(leer(SUPA, 'seed', 'plantilla_local.sql'), {
+    variables: { rid: `'${NUEVO.rid}'` },
+  }),
+  'La plantilla no entró en el local nuevo.',
+);
+const uidNuevo = await crearCuenta(NUEVO.email, NUEVO.password, {
+  nombre: NUEVO.nombre,
+  rol: 'Admin',
+  restaurante_id: NUEVO.rid,
+});
+exigir(
+  psql(
+    `insert into public.usuarios (username, nombre, rol, auth_id, restaurante_id)
+     values ('${NUEVO.email}', '${NUEVO.nombre}', 'Admin', '${uidNuevo}', '${NUEVO.rid}');`,
+  ),
+  'No se ligó la cuenta del local nuevo.',
+);
+
 // ── 7 · La segunda pasada ──────────────────────────────────────────────────
 // Cada migración otra vez, sobre la base ya completa, dentro de una
 // transacción que se deshace: mide la regla sin dejar rastro.
@@ -459,6 +499,9 @@ fs.writeFileSync(
     `E2E_PIN_GERENTE=${pin('Gerente')}`,
     `E2E_DUENO_EMAIL=${DUENO.email}`,
     `E2E_DUENO_PASSWORD=${DUENO.password}`,
+    // El dueño del local que nace vacío (flujo 27).
+    `E2E_NUEVO_EMAIL=${NUEVO.email}`,
+    `E2E_NUEVO_PASSWORD=${NUEVO.password}`,
     '',
   ].join('\n'),
 );

@@ -39,6 +39,8 @@ const VARIABLES = [
   'E2E_PIN_GERENTE',
   'E2E_DUENO_EMAIL',
   'E2E_DUENO_PASSWORD',
+  'E2E_NUEVO_EMAIL',
+  'E2E_NUEVO_PASSWORD',
 ];
 
 const texto = fs.existsSync(ARCHIVO) ? fs.readFileSync(ARCHIVO, 'utf8') : '';

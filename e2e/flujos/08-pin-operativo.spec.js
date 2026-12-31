@@ -10,9 +10,11 @@
 //
 // Abre su propia caja y la cierra al final, como el 07.
 import { test, expect } from '@playwright/test';
+import { createClient } from '@supabase/supabase-js';
 import { loginEmpleado } from '../helpers.js';
 import {
   PIN,
+  DUENO,
   soltar,
   abrirComo,
   hayCajaAbierta,
@@ -74,6 +76,28 @@ test('el dueño pone su PIN operativo y entra con él a tomar mesas', async ({
     );
     await expect(menu.getByRole('link', { name: /Staff/ })).toHaveCount(0);
 
+    // ── Y ese PIN firma el corte en el aparato del cajero (H93) ──
+    // Ahí la base no enseña la ficha del dueño: firma como «Dueño».
+    await telefonoCaja.page.goto('/');
+    await cerrarCaja(telefonoCaja.page, { pin: PIN_OPERATIVO });
+    const d = createClient(
+      globalThis.process.env.VITE_SUPABASE_URL,
+      globalThis.process.env.VITE_SUPABASE_KEY,
+      { auth: { persistSession: false, autoRefreshToken: false } },
+    );
+    expect((await d.auth.signInWithPassword(DUENO)).error).toBeNull();
+    await expect
+      .poll(async () => {
+        const { data } = await d
+          .from('turnos')
+          .select('arqueo_autorizado_por')
+          .eq('estado', 'cerrado')
+          .order('fecha_cierre', { ascending: false })
+          .limit(1);
+        return data?.[0]?.arqueo_autorizado_por;
+      })
+      .toBe('Dueño');
+
     // ── Se quita, para dejar la base como estaba ──
     await caja.page
       .getByRole('button', { name: 'Cambiar', exact: true })
@@ -84,9 +108,6 @@ test('el dueño pone su PIN operativo y entra con él a tomar mesas', async ({
     await expect(caja.page.getByText('No tienes uno.')).toBeVisible({
       timeout: 10_000,
     });
-
-    await telefonoCaja.page.goto('/');
-    await cerrarCaja(telefonoCaja.page);
   } finally {
     await soltar(telefono, caja, telefonoCaja);
   }

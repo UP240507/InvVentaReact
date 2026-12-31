@@ -38,8 +38,10 @@ export default function PinOperativo({ persona, activo, onGuardado }) {
         <div className="flex-1 min-w-0">
           <p className="font-black text-adm-ink">PIN operativo</p>
           <p className="text-xs font-bold text-adm-muted">
-            Para entrar a tomar mesas con tu PIN, sin la administración y con
-            los permisos de tu puesto.{' '}
+            {/* El del dueño además firma (H93); el de un empleado, no. */}
+            {persona?.esEmpleado
+              ? 'Para entrar a tomar mesas con tu PIN, sin la administración y con los permisos de tu puesto.'
+              : 'Con él firmas el corte, autorizas descuentos y entras a tomar mesas sin la administración.'}{' '}
             {activo ? 'Lo tienes activo.' : 'No tienes uno.'}
           </p>
         </div>

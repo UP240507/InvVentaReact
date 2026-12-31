@@ -188,8 +188,11 @@ export async function contarEfectivo(modal, monto) {
  * el PIN del gerente. Devuelve lo que el sistema esperaba, para que quien
  * llama compruebe la aritmética.
  */
-export async function cerrarCaja(page, { pin = PIN.gerente } = {}) {
-  await page.getByRole('button', { name: /cerrar turno/i }).click();
+export async function cerrarCaja(
+  page,
+  { pin = PIN.gerente, boton = /cerrar turno/i } = {},
+) {
+  await page.getByRole('button', { name: boton }).click();
   const modal = page
     .locator('div.fixed')
     .filter({ has: page.getByRole('heading', { name: 'Corte de Caja' }) });
@@ -211,7 +214,7 @@ export async function cerrarCaja(page, { pin = PIN.gerente } = {}) {
   // con su turno: cae en el reloj antes de salir. Cualquiera de las tres.
   await expect(
     page
-      .getByRole('button', { name: /abrir caja/i })
+      .getByRole('button', { name: /abrir (caja|turno)/i })
       .or(page.getByText(/se cerró el turno/i))
       .or(page.getByText(/ingresa tu pin personal/i))
       .first(),
@@ -432,12 +435,12 @@ export function capturarConsola(page) {
 // ── LA CAJA DEL DUEÑO ───────────────────────────────────────────────────────
 
 /** Un aparato con la sesión del dueño, como la caja del local. */
-export async function abrirCajaDelDueno(browser) {
+export async function abrirCajaDelDueno(browser, cuenta = DUENO) {
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
   await page.goto('/login');
-  await page.getByPlaceholder('admin@inventa.com').fill(DUENO.email);
-  await page.getByPlaceholder('••••••••').fill(DUENO.password);
+  await page.getByPlaceholder('admin@inventa.com').fill(cuenta.email);
+  await page.getByPlaceholder('••••••••').fill(cuenta.password);
   await page.getByRole('button', { name: /entrar al panel/i }).click();
   await page.waitForURL(/\/dashboard/, { timeout: 20_000 });
   return { ctx, page };

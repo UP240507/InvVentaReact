@@ -621,7 +621,7 @@ export default function RecetasScreen() {
           _captura: estadoDeCaptura(r),
         };
       }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
     [recetasFiltradas, productos, recetas],
   );
 
