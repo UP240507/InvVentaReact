@@ -98,6 +98,37 @@ describe('una ruta que guarda algo exige su capacidad (0.3.9, S5)', () => {
     }
   });
 
+  it('la plantilla de local nuevo trae todas las capacidades (H43)', async () => {
+    // `getCapacidades` reemplaza: la que falte en la fila llega `undefined` y
+    // el local nace sin ella. Así nadie podía firmar el primer corte.
+    const { readFileSync } = await import('node:fs');
+    const { CAPACIDADES_BASE } = await import('./Permisos');
+    const sql = readFileSync('supabase/seed/plantilla_local.sql', 'utf8');
+    const roles = [
+      ...sql.matchAll(/\(:rid, '([^']+)', '(\{[\s\S]*?\})'::jsonb\)/g),
+    ].map(([, rol, json]) => [rol, JSON.parse(json)]);
+    // `purga_kds` es de antes de `purga_estaciones`, que es la que manda.
+    const claves = Object.keys(CAPACIDADES_BASE.Admin).filter(
+      (k) => k !== 'purga_kds',
+    );
+    expect(roles.length).toBe(7);
+    for (const [rol, cap] of roles) {
+      for (const k of claves) {
+        expect(cap, `${rol} sin ${k}`).toHaveProperty(k);
+        if (CAPACIDADES_BASE[rol] && typeof cap[k] === 'boolean')
+          expect(cap[k], `${rol} · ${k}`).toBe(CAPACIDADES_BASE[rol][k]);
+      }
+    }
+    const con = (k) => roles.filter(([, c]) => c[k]).map(([r]) => r);
+    expect(con('autoriza_arqueo')).toEqual(['Admin', 'Gerente']);
+    expect(con('abre_cajon')).toEqual([
+      'Admin',
+      'Gerente',
+      'Capitán de Meseros',
+      'Cajero',
+    ]);
+  });
+
   it('ni la plantilla de local nuevo', async () => {
     const { readFileSync } = await import('node:fs');
     const { cumpleLaRuta } = await import('./Permisos');

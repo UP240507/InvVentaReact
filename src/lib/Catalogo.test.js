@@ -200,6 +200,18 @@ describe('las constantes y `plantilla_local.sql` dicen lo mismo', () => {
     expect(arrays[1]).toEqual(CATEGORIAS_MENU_BASE);
   });
 
+  it('cada categoría del menú sale a una estación de fábrica (H96)', () => {
+    // Sin reparto todo cae en Cocina, y la barra no se entera de los cafés.
+    const [, json] = sql.match(/'(\{"Desayunos"[^']*\})'::jsonb/) || [];
+    const enrutamiento = JSON.parse(json || '{}');
+    expect(Object.keys(enrutamiento).sort()).toEqual(
+      [...CATEGORIAS_MENU_BASE].sort(),
+    );
+    expect(enrutamiento.Bebidas).toBe('Barra');
+    for (const estacion of Object.values(enrutamiento))
+      expect(['Cocina', 'Barra']).toContain(estacion);
+  });
+
   it('categorías de almacén', () => {
     expect(arrays[2]).toEqual(CATEGORIAS_INSUMO_BASE);
   });

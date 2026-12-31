@@ -36,6 +36,11 @@ begin;
 -- La ultima linea de cada rol son los flags de la 0.3.8 (diseno 04-dic, §2),
 -- con los valores que reparte la migracion `roles_capacidades_0_3_8`.
 --
+-- `abre_cajon` y `autoriza_arqueo` faltaban hasta el 31-dic (H43): AZUL los
+-- recibio por relleno y un local nuevo no pasa por ellos, asi que ahi nadie
+-- podia firmar su primer corte. Una prueba compara estas filas con
+-- `CAPACIDADES_BASE` para que no vuelva a faltar una capacidad.
+--
 -- Desde la 0.3.9 una ruta que guarda algo exige la capacidad que la RLS pide
 -- para su tabla (Permisos: `admin_config`; Empleados, Nominas y Auditoria:
 -- `gestion`). Por eso el Gerente no trae Permisos y el Capitan no trae
@@ -47,6 +52,7 @@ insert into public.roles_permisos (restaurante_id, rol, capacidades) values
   "elevado": true, "gestion": true, "abre_caja": true, "es_sistema": true,
   "admin_config": true, "exento_turno": true, "exento_jornada": true,
   "autoriza_salidas": true, "autoriza_descuentos": true,
+  "abre_cajon": true, "autoriza_arqueo": true,
   "cobra": true, "limita_a_su_zona": false, "asigna_zonas": true,
   "recibe_recados_escalados": true, "purga_estaciones": ["Barra"], "checa": false,
   "pospone_cierre": true, "estaciones": [] }'::jsonb),
@@ -60,6 +66,7 @@ insert into public.roles_permisos (restaurante_id, rol, capacidades) values
   "elevado": true, "gestion": true, "abre_caja": true, "es_sistema": false,
   "admin_config": false, "exento_turno": true, "exento_jornada": false,
   "autoriza_salidas": false, "autoriza_descuentos": true,
+  "abre_cajon": true, "autoriza_arqueo": true,
   "cobra": true, "limita_a_su_zona": false, "asigna_zonas": true,
   "recibe_recados_escalados": true, "purga_estaciones": ["Barra"], "checa": true,
   "pospone_cierre": true, "estaciones": [] }'::jsonb),
@@ -71,6 +78,7 @@ insert into public.roles_permisos (restaurante_id, rol, capacidades) values
   "elevado": false, "gestion": false, "abre_caja": true, "es_sistema": false,
   "admin_config": false, "exento_turno": true, "exento_jornada": true,
   "autoriza_salidas": true, "autoriza_descuentos": true,
+  "abre_cajon": true, "autoriza_arqueo": false,
   "cobra": true, "limita_a_su_zona": false, "asigna_zonas": false,
   "recibe_recados_escalados": false, "purga_estaciones": [], "checa": true,
   "pospone_cierre": false, "estaciones": [] }'::jsonb),
@@ -80,6 +88,7 @@ insert into public.roles_permisos (restaurante_id, rol, capacidades) values
   "elevado": false, "gestion": false, "abre_caja": true, "es_sistema": false,
   "admin_config": false, "exento_turno": false, "exento_jornada": false,
   "autoriza_salidas": false, "autoriza_descuentos": false,
+  "abre_cajon": true, "autoriza_arqueo": false,
   "cobra": true, "limita_a_su_zona": false, "asigna_zonas": false,
   "recibe_recados_escalados": false, "purga_estaciones": [], "checa": true,
   "pospone_cierre": true, "estaciones": [] }'::jsonb),
@@ -89,6 +98,7 @@ insert into public.roles_permisos (restaurante_id, rol, capacidades) values
   "elevado": false, "gestion": false, "abre_caja": false, "es_sistema": false,
   "admin_config": false, "exento_turno": false, "exento_jornada": false,
   "autoriza_salidas": false, "autoriza_descuentos": false,
+  "abre_cajon": false, "autoriza_arqueo": false,
   "cobra": false, "limita_a_su_zona": true, "asigna_zonas": false,
   "recibe_recados_escalados": false, "purga_estaciones": [], "checa": true,
   "pospone_cierre": false, "estaciones": [] }'::jsonb),
@@ -99,6 +109,7 @@ insert into public.roles_permisos (restaurante_id, rol, capacidades) values
   "admin_config": false, "exento_turno": false, "exento_jornada": false,
   "autoriza_salidas": false, "autoriza_descuentos": false,
   "purga_kds": true,
+  "abre_cajon": false, "autoriza_arqueo": false,
   "cobra": false, "limita_a_su_zona": false, "asigna_zonas": false,
   "recibe_recados_escalados": false, "purga_estaciones": ["Cocina"], "checa": true,
   "pospone_cierre": false, "estaciones": ["Cocina"] }'::jsonb),
@@ -109,6 +120,7 @@ insert into public.roles_permisos (restaurante_id, rol, capacidades) values
   "admin_config": false, "exento_turno": false, "exento_jornada": false,
   "autoriza_salidas": false, "autoriza_descuentos": false,
   "purga_kds": true,
+  "abre_cajon": false, "autoriza_arqueo": false,
   "cobra": false, "limita_a_su_zona": false, "asigna_zonas": false,
   "recibe_recados_escalados": false, "purga_estaciones": ["Barra"], "checa": true,
   "pospone_cierre": false, "estaciones": ["Barra"] }'::jsonb);
@@ -155,7 +167,7 @@ insert into public.roles_permisos (restaurante_id, rol, capacidades) values
 
 insert into public.configuracion (
   restaurante_id, nombre_empresa, iva, mensaje_ticket,
-  unidades, categorias, categorias_insumo, denominaciones,
+  unidades, categorias, enrutamiento, categorias_insumo, denominaciones,
   flujo_cuenta,
   franjas_activas, franja_corte
 ) values (
@@ -166,6 +178,9 @@ insert into public.configuracion (
   '["g","ml","pz"]'::jsonb,
   -- Menu (POS y zonas de impresion): punto de partida, se edita en Ajustes.
   '["Desayunos","Platos fuertes","Bebidas","Postres"]'::jsonb,
+  -- A que estacion sale cada una. Sin esto todo cae en Cocina y la barra no se
+  -- entera de los cafes (H96). Las dos estaciones son las de fabrica.
+  '{"Desayunos":"Cocina","Platos fuertes":"Cocina","Postres":"Cocina","Bebidas":"Barra"}'::jsonb,
   -- Almacen (pantalla de insumos): valen para cualquier local.
   '["Abarrotes","Carnes","Lácteos","Frutas y verduras","Bebidas","Limpieza"]'::jsonb,
   -- Con que se cuenta el efectivo en apertura y cierre. Dos grupos porque asi

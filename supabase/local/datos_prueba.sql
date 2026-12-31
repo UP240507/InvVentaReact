@@ -34,13 +34,9 @@ on conflict (id) do nothing;
 insert into public.suscripciones (restaurante_id, plan, estado, fecha_vencimiento)
 values (:rid, 'pro', 'activo', current_date + 365);
 
--- ── 2 · El nombre del local y el enrutamiento ───────────────────────────────
---
--- Las dos zonas (Cocina y Barra) ya vienen por omision en la columna; aqui
--- solo se reparte el menu de la plantilla entre ellas.
+-- ── 2 · El nombre del local ─────────────────────────────────────────────────
 update public.configuracion
-   set nombre_empresa = 'Local de prueba',
-       enrutamiento = '{"Desayunos":"Cocina","Platos fuertes":"Cocina","Postres":"Cocina","Bebidas":"Barra"}'
+   set nombre_empresa = 'Local de prueba'
  where restaurante_id = :rid;
 
 -- ── 3 · Los empleados ───────────────────────────────────────────────────────
@@ -85,18 +81,6 @@ select public.guardar_pin_interno(s.restaurante_id, s.id, null, 'acceso', p.pin)
   from public.staff s
   join prueba.pines p on p.nombre = s.nombre
  where s.restaurante_id = :rid;
-
--- ── 3b · Los permisos del cajon y del arqueo ────────────────────────────────
---
--- La plantilla no trae `abre_cajon` ni `autoriza_arqueo` (H43, fase 5), y
--- `getCapacidades` reemplaza: sin esto nadie del local de prueba firma el
--- cierre y la prueba del corte no puede cerrar la caja. Se ponen como estan
--- en AZUL. Cuando H43 se arregle en la plantilla, esto sobra y se quita.
-update public.roles_permisos
-   set capacidades = capacidades || jsonb_build_object(
-         'abre_cajon', rol in ('Admin', 'Gerente', 'Cajero', 'Capitán de Meseros'),
-         'autoriza_arqueo', rol in ('Admin', 'Gerente'))
- where restaurante_id = :rid;
 
 -- ── 4 · Las mesas ───────────────────────────────────────────────────────────
 insert into public.mesas (restaurante_id, nombre, zona, capacidad) values

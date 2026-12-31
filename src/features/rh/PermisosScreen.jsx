@@ -14,6 +14,7 @@ import {
 import { useSyncStore } from '../../store/useSyncStore';
 import { useAuthStore } from '../auth/useAuthStore';
 import { CAPACIDADES_BASE, RUTA_EXIGE, cumpleLaRuta } from '../../lib/Permisos';
+import { estacionesQuePurga } from '../../lib/Estaciones';
 import {
   ShieldCheck,
   MonitorPlay,
@@ -146,6 +147,16 @@ const FLAGS_SISTEMA = [
     desc: 'Puede abrir el turno desde Espera y hacer el corte',
   },
   {
+    id: 'autoriza_arqueo',
+    nombre: 'Firma el corte',
+    desc: 'Su PIN firma el cierre del turno y revisa los que se cerraron solos',
+  },
+  {
+    id: 'abre_cajon',
+    nombre: 'Abre el cajón',
+    desc: 'Su sesión o su PIN abren el cajón sin cobrar una venta',
+  },
+  {
     id: 'pospone_cierre',
     nombre: 'Pospone el cierre automático',
     desc: 'Puede aplazar 30 minutos el cierre del turno, y reabrirlo si se cerró solo',
@@ -170,14 +181,50 @@ const FLAGS_SISTEMA = [
     nombre: 'Configuración sensible',
     desc: 'Edita jornada, lealtad y ajustes críticos',
   },
-  {
-    id: 'purga_kds',
-    nombre: 'Purga producción',
-    desc: 'Su PIN cancela rondas del KDS y las saca de la cuenta. Para los encargados de área',
-  },
 ];
 
 const uuid = () => nuevoUuid();
+
+/** Un renglón de casillas, una por estación del local. */
+function CasillasDeEstacion({
+  icono: Icono,
+  titulo,
+  ayuda,
+  estaciones,
+  elegidas,
+  onToggle,
+}) {
+  return (
+    <fieldset>
+      <legend className="text-sm font-black text-adm-ink mb-1 flex items-center gap-2">
+        <Icono className="w-4 h-4" /> {titulo}
+      </legend>
+      <p className="text-xs font-bold text-adm-muted mb-3">{ayuda}</p>
+      <div className="flex flex-wrap gap-2">
+        {estaciones.map((e) => {
+          const activa = !!elegidas?.includes(e);
+          return (
+            <label
+              key={e}
+              className={`flex items-center gap-2 px-4 py-3 rounded-ui border-2 cursor-pointer text-sm font-black ${
+                activa
+                  ? 'border-adm-warn bg-adm-warn/10 text-adm-ink'
+                  : 'border-adm-border text-adm-muted'
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={activa}
+                onChange={() => onToggle(e)}
+              />
+              {e}
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
 
 export default function PermisosScreen() {
   const { roles_permisos, staff, configuracion, showToast } = useAppStore();
@@ -287,6 +334,27 @@ export default function PermisosScreen() {
         estaciones: suyas.includes(estacion)
           ? suyas.filter((e) => e !== estacion)
           : [...suyas, estacion],
+      },
+    });
+  };
+
+  // La purga es por estación desde la 0.3.8, y aquí seguía el interruptor de
+  // antes, `purga_kds`, que ya no decide nada si el rol trae su lista (H81).
+  // También para el Admin, como «Trabaja en»: el dueño que cocina solo tiene
+  // que poder purgar su cocina.
+  const quePurga = estacionesQuePurga(cap);
+  const purgaEn = quePurga === 'todas' ? estaciones : quePurga;
+  const togglePurga = (estacion) => {
+    const nuevas = purgaEn.includes(estacion)
+      ? purgaEn.filter((e) => e !== estacion)
+      : [...purgaEn, estacion];
+    actualizarActivo({
+      capacidades: {
+        ...cap,
+        purga_estaciones: nuevas,
+        // Sin estaciones no purga: el dato viejo no puede seguir diciendo sí,
+        // porque a la sesión con PIN operativo todavía le abre El Comal.
+        purga_kds: cap.purga_kds === true && nuevas.length > 0,
       },
     });
   };
@@ -464,7 +532,7 @@ export default function PermisosScreen() {
             <div className="flex items-center gap-2">
               {esSistema ? (
                 <div className="bg-adm-danger/10 text-adm-danger px-4 py-2 rounded-ui text-xs font-black uppercase tracking-widest flex items-center gap-2 border border-adm-danger/30">
-                  <AlertTriangle className="w-4 h-4" /> Root Access
+                  <AlertTriangle className="w-4 h-4" /> Acceso total
                 </div>
               ) : (
                 fila && (
@@ -554,38 +622,23 @@ export default function PermisosScreen() {
               </div>
             </section>
 
-            {/* ESTACIONES (0.3.21) */}
-            <fieldset>
-              <legend className="text-sm font-black text-adm-ink mb-1 flex items-center gap-2">
-                <ChefHat className="w-4 h-4" /> Trabaja en
-              </legend>
-              <p className="text-xs font-bold text-adm-muted mb-3">
-                En El Comal abre su estación y marca sólo ésas. Sin ninguna,
-                entra a mirar.
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {estaciones.map((e) => {
-                  const activa = !!cap.estaciones?.includes(e);
-                  return (
-                    <label
-                      key={e}
-                      className={`flex items-center gap-2 px-4 py-3 rounded-ui border-2 cursor-pointer text-sm font-black ${
-                        activa
-                          ? 'border-adm-warn bg-adm-warn/10 text-adm-ink'
-                          : 'border-adm-border text-adm-muted'
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={activa}
-                        onChange={() => toggleEstacion(e)}
-                      />
-                      {e}
-                    </label>
-                  );
-                })}
-              </div>
-            </fieldset>
+            {/* ESTACIONES (0.3.21) Y PURGA (0.3.8) */}
+            <CasillasDeEstacion
+              icono={ChefHat}
+              titulo="Trabaja en"
+              ayuda="En El Comal abre su estación y marca sólo ésas. Sin ninguna, entra a mirar."
+              estaciones={estaciones}
+              elegidas={cap.estaciones}
+              onToggle={toggleEstacion}
+            />
+            <CasillasDeEstacion
+              icono={Trash2}
+              titulo="Purga en"
+              ayuda="Su PIN cancela rondas de esas estaciones y las saca de la cuenta."
+              estaciones={estaciones}
+              elegidas={purgaEn}
+              onToggle={togglePurga}
+            />
 
             {/* RUTAS */}
             <section>
