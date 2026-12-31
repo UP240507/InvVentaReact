@@ -12,6 +12,7 @@ import {
   ChevronsRight,
 } from 'lucide-react';
 import { useCierreConEscape } from '../hooks/useCierreConEscape';
+import { avisoPorCobrar, esMostrador } from '../lib/Mostrador';
 import { useAppStore } from '../store/useAppStore';
 import { useAuthStore } from '../features/auth/useAuthStore';
 import { useSessionStore } from '../store/useSessionStore';
@@ -134,29 +135,29 @@ export default function SidebarLayout() {
   const verCobros = esGestion || tieneFlag(capActual, 'abre_caja');
 
   const mesasCobrar = (mesas || []).filter((m) => m.estado === 'por_cobrar');
-  const prevMesasCobrar = useRef(mesasCobrar.length);
+  const pedidosCobrar = mesasCobrar.filter(esMostrador).length;
+  const prevCobrar = useRef({
+    todas: mesasCobrar.length,
+    pedidos: pedidosCobrar,
+  });
 
   useEffect(() => {
-    if (verCobros && mesasCobrar.length > prevMesasCobrar.current) {
-      // Al volver el internet pueden entrar varias de un golpe.
-      const nuevas = mesasCobrar.length - prevMesasCobrar.current;
+    // Al volver el internet pueden entrar varias de un golpe.
+    const texto = avisoPorCobrar({
+      nuevas: mesasCobrar.length - prevCobrar.current.todas,
+      pedidos: pedidosCobrar - prevCobrar.current.pedidos,
+    });
+    if (verCobros && texto) {
       setGlobalPopup({
-        title:
-          nuevas === 1
-            ? '¡Mesa pidiendo la cuenta!'
-            : `¡${nuevas} mesas pidiendo la cuenta!`,
-        msg:
-          nuevas === 1
-            ? 'Una mesa acaba de solicitar su cobro. Revisa el mapa de mesas.'
-            : 'Revisa el mapa de mesas.',
+        ...texto,
         icon: CreditCard,
         color: 'bg-adm-danger',
         link: '/mesas',
       });
       setTimeout(() => setGlobalPopup(null), 6000);
     }
-    prevMesasCobrar.current = mesasCobrar.length;
-  }, [mesasCobrar.length, verCobros]);
+    prevCobrar.current = { todas: mesasCobrar.length, pedidos: pedidosCobrar };
+  }, [mesasCobrar.length, pedidosCobrar, verCobros]);
 
   // Filtrado del menú por capacidades: MISMO criterio que puedeAcceder() en
   // useSessionStore (ambos usan lib/Permisos), para que el sidebar muestre solo

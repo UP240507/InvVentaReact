@@ -45,3 +45,22 @@ export function pedidoDeMostrador({ items, subtotal, total, usuario }) {
     },
   };
 }
+
+/** El aviso a la caja de lo que acaba de quedar por cobrar, o null. */
+export function avisoPorCobrar({ nuevas, pedidos }) {
+  if (nuevas <= 0) return null;
+  const msg = 'Revisa el mapa de mesas.';
+  if (nuevas > 1) {
+    const todos = pedidos >= nuevas;
+    return {
+      title: `¡${nuevas} ${todos ? 'pedidos de Mostrador' : 'cuentas'} por cobrar!`,
+      msg,
+    };
+  }
+  return pedidos > 0
+    ? { title: '¡Pedido de Mostrador por cobrar!', msg }
+    : {
+        title: '¡Mesa pidiendo la cuenta!',
+        msg: `Una mesa acaba de solicitar su cobro. ${msg}`,
+      };
+}

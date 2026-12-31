@@ -1055,10 +1055,10 @@ export default function MesasScreen() {
         descripcion: 'Liberar la mesa sin consumo',
         accion: () => sePuedeLiberar(sel) && liberarMesa(sel.id),
       },
-      s: {
-        descripcion: 'Separar las mesas juntas',
-        accion: () => sePuedeSeparar(sel) && separarMesas(sel),
-      },
+      // Sólo con un grupo a la vista: la lista de teclas ya es larga.
+      ...(sePuedeSeparar(sel) && {
+        s: { descripcion: 'Separar mesas', accion: () => separarMesas(sel) },
+      }),
       j: {
         descripcion: 'Juntar mesas',
         accion: () => {
