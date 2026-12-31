@@ -924,8 +924,8 @@ export default function GastosScreen() {
             </ul>
           )}
 
-          <form onSubmit={guardarPlantilla}>
-            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-adm-muted mb-3">
+          <form onSubmit={guardarPlantilla} className="space-y-4">
+            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-adm-muted">
               {editRecId ? 'Editar plantilla' : 'Nueva plantilla'}
             </p>
             <Field label="Concepto" requerido>
@@ -938,7 +938,7 @@ export default function GastosScreen() {
                 required
               />
             </Field>
-            <div className="grid grid-cols-3 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 [&>*:first-child]:col-span-2 sm:[&>*:first-child]:col-span-1">
               <Field label="Categoría" requerido>
                 <Select
                   value={formRec.categoria_id}

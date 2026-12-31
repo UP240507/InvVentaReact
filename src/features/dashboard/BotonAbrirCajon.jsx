@@ -89,7 +89,7 @@ export default function BotonAbrirCajon({ abrir = abrirCajon }) {
           ancho="max-w-sm"
           pie={
             <>
-              <Button type="button" variante="fantasma" onClick={cerrar}>
+              <Button type="button" variante="secundario" onClick={cerrar}>
                 Cancelar
               </Button>
               <Button type="submit" disabled={ocupado}>

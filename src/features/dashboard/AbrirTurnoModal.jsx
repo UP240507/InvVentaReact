@@ -98,14 +98,14 @@ export default function AbrirTurnoModal({ onClose }) {
   };
 
   return (
-    <div className="fixed inset-0 z-[200] bg-adm-ink/60 dark:bg-adm-bg/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
+    <div className="fixed inset-0 velo z-[200] flex items-center justify-center p-4 animate-in fade-in">
       <div className="bg-white dark:bg-adm-panel rounded-ui-lg border border-adm-border shadow-2xl w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden animate-in zoom-in-95 transition-colors">
-        <div className="px-8 py-6 border-b border-adm-border flex justify-between items-center bg-adm-bg">
+        <div className="px-5 py-4 border-b border-adm-border flex justify-between items-center bg-adm-bg">
           <div>
-            <h2 className="text-2xl font-black font-syne text-adm-ink">
+            <h2 className="text-lg md:text-xl font-bold font-fraunces text-adm-ink leading-tight">
               {pendiente ? 'Contar lo que hay' : 'Abrir Turno'}
             </h2>
-            <p className="text-sm font-bold text-adm-muted uppercase tracking-widest mt-1">
+            <p className="text-xs text-adm-muted mt-0.5">
               {pendiente
                 ? `Turno del ${nombreDelTurno(pendiente)}`
                 : 'Apertura de Caja'}
@@ -115,7 +115,7 @@ export default function AbrirTurnoModal({ onClose }) {
             onClick={onClose}
             className="p-2 text-adm-muted hover:bg-adm-chip dark:hover:bg-adm-border rounded-ui transition-colors"
           >
-            <X className="w-6 h-6" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
@@ -126,7 +126,7 @@ export default function AbrirTurnoModal({ onClose }) {
             RECORTABA: el PIN y el boton de confirmar dejaban de existir, no de
             verse. El cuerpo es lo que rueda; la cabecera, la firma y los
             botones se quedan donde se pueden alcanzar. */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-8 bg-white dark:bg-adm-panel space-y-6">
+        <div className="flex-1 min-h-0 overflow-y-auto p-5 bg-white dark:bg-adm-panel space-y-6">
           <div className="flex items-center gap-4 p-4 bg-adm-ok/10 rounded-ui border border-adm-ok/30">
             <div className="w-12 h-12 bg-adm-ok/15 rounded-full flex items-center justify-center shrink-0">
               <Wallet className="w-6 h-6 text-adm-ok" />
@@ -163,17 +163,17 @@ export default function AbrirTurnoModal({ onClose }) {
           </div>
         </div>
 
-        <div className="px-8 py-6 border-t border-adm-border bg-adm-bg flex gap-4">
+        <div className="px-5 py-4 border-t border-adm-border flex gap-3">
           <button
             onClick={onClose}
-            className="flex-1 py-4 rounded-ui font-bold text-adm-muted dark:text-adm-ink hover:bg-adm-chip dark:hover:bg-adm-border transition-colors"
+            className="flex-1 min-h-11 rounded-ui font-bold text-sm text-adm-ink border border-adm-border hover:bg-adm-bg transition-colors"
           >
             Cancelar
           </button>
           <button
             onClick={handleConfirmarApertura}
             disabled={!conto || ocupado}
-            className="flex-1 py-4 rounded-ui font-black text-adm-ok-fg bg-adm-ok dark:text-adm-bg shadow-lg shadow-adm-ok/30 transition-transform active:scale-95 flex items-center justify-center gap-2 disabled:opacity-50"
+            className="flex-1 min-h-11 rounded-ui font-bold text-sm text-adm-ok-fg bg-adm-ok transition-transform active:scale-[0.98] flex items-center justify-center gap-2 disabled:opacity-50"
           >
             <Play className="w-5 h-5 fill-current" />{' '}
             {pendiente ? 'Guardar conteo' : 'Iniciar Turno'}

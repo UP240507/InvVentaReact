@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useAppStore } from '../../store/useAppStore';
-import { useCierreConEscape } from '../../hooks/useCierreConEscape';
 import {
   Field,
   Input,
@@ -12,6 +11,7 @@ import {
   SearchField,
   IconButton,
   DataTable,
+  Modal,
 } from '../../components/ui';
 import { useAuthStore } from '../auth/useAuthStore';
 import {
@@ -21,7 +21,6 @@ import {
   CheckCircle2,
   Download,
   AlertTriangle,
-  X,
   Building2,
   Hash,
   Receipt,
@@ -98,7 +97,6 @@ export default function FacturasScreen() {
 
   // Escape cierra el cuadro de encima. Se pinta con un `div` suelto, así que
   // no hereda el cierre de los componentes base.
-  useCierreConEscape(() => setModalNueva(false), modalNueva);
   const [ventaRef, setVentaRef] = useState(null);
 
   const [form, setForm] = useState({
@@ -365,200 +363,179 @@ export default function FacturasScreen() {
 
       {/* MODAL NUEVA FACTURA */}
       {modalNueva && (
-        <div className="fixed inset-0 bg-adm-ink/60 dark:bg-adm-bg/80 backdrop-blur-sm flex items-center justify-center z-[200] p-4 animate-in fade-in">
-          <div className="bg-white dark:bg-adm-panel rounded-ui-lg border-2 border-adm-border shadow-2xl w-full max-w-2xl max-h-[90dvh] overflow-y-auto animate-in zoom-in-95">
-            <div className="p-8">
-              <div className="flex items-center justify-between mb-8">
-                <div>
-                  <h3 className="text-2xl font-bold font-fraunces text-adm-ink">
-                    Nueva Factura CFDI
-                  </h3>
-                  <p className="text-xs font-bold text-adm-muted mt-0.5">
-                    Modo simulación (CFDI 4.0)
-                  </p>
-                </div>
-                <button
-                  onClick={() => setModalNueva(false)}
-                  className="p-2 text-adm-muted hover:text-adm-muted dark:hover:text-adm-ink rounded-ui hover:bg-adm-chip dark:hover:bg-adm-border transition-all"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              {/* PASO 1: Selección de venta */}
-              <div className="mb-6">
-                <p className="text-[10px] font-black text-adm-muted uppercase tracking-widest mb-3 flex items-center gap-2">
-                  <Hash className="w-3.5 h-3.5" /> Paso 1: Selecciona la venta a
-                  facturar
+        <Modal
+          titulo="Nueva Factura CFDI"
+          subtitulo="Modo simulación (CFDI 4.0)"
+          ancho="max-w-2xl"
+          onClose={() => setModalNueva(false)}
+          pie={
+            <>
+              <Button
+                variante="secundario"
+                onClick={() => setModalNueva(false)}
+              >
+                Cancelar
+              </Button>
+              <Button icono={CheckCircle2} onClick={handleEmitir}>
+                Emitir factura (mock)
+              </Button>
+            </>
+          }
+        >
+          {/* PASO 1: Selección de venta */}
+          <div className="mb-6">
+            <p className="text-[10px] font-black text-adm-muted uppercase tracking-widest mb-3 flex items-center gap-2">
+              <Hash className="w-3.5 h-3.5" /> Paso 1: Selecciona la venta a
+              facturar
+            </p>
+            <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
+              {ventasFacturables.length === 0 ? (
+                <p className="text-center py-6 text-sm font-bold text-adm-muted">
+                  No hay ventas pendientes de facturar.
                 </p>
-                <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
-                  {ventasFacturables.length === 0 ? (
-                    <p className="text-center py-6 text-sm font-bold text-adm-muted">
-                      No hay ventas pendientes de facturar.
-                    </p>
-                  ) : (
-                    ventasFacturables.map((v) => (
-                      <button
-                        key={v.id}
-                        onClick={() => {
-                          setVentaRef(v);
-                          precargarReceptorDesdeCRM(v, setForm);
-                        }}
-                        className={`w-full text-left p-4 rounded-ui border-2 transition-all flex justify-between items-center ${
-                          ventaRef?.id === v.id
-                            ? 'border-adm-info bg-adm-info/10'
-                            : 'border-adm-border hover:border-adm-border dark:hover:border-adm-muted/40 bg-adm-bg'
-                        }`}
-                      >
-                        <div>
-                          <p className="font-black text-sm text-adm-ink">
-                            {v.folio}
-                          </p>
-                          <p className="text-xs font-bold text-adm-muted">
-                            {formatoLocal(
-                              new Date(v.fecha || v.created_at),
-                              undefined,
-                              { tipo: 'fecha' },
-                            )}{' '}
-                            · {v.metodo_pago}
-                          </p>
-                        </div>
-                        <span className="font-black text-adm-ok">
-                          {formatoDinero(Number(v.total))}
-                        </span>
-                      </button>
-                    ))
-                  )}
-                </div>
-              </div>
-
-              {/* PASO 2: Datos del receptor */}
-              <div className="space-y-4">
-                <p className="text-[10px] font-black text-adm-muted uppercase tracking-widest flex items-center gap-2">
-                  <Building2 className="w-3.5 h-3.5" /> Paso 2: Datos del
-                  receptor
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <Field label="RFC" requerido>
-                    <Input
-                      type="text"
-                      value={form.rfc}
-                      onChange={(e) =>
-                        setForm({ ...form, rfc: e.target.value })
-                      }
-                      placeholder="XAXX010101000"
-                    />
-                  </Field>
-                  <Field label="Código Postal" requerido>
-                    <Input
-                      type="text"
-                      value={form.cp_receptor}
-                      onChange={(e) =>
-                        setForm({ ...form, cp_receptor: e.target.value })
-                      }
-                      placeholder="64000"
-                    />
-                  </Field>
-                  <div className="sm:col-span-2">
-                    <Field label="Nombre o Razón Social" requerido>
-                      <Input
-                        type="text"
-                        value={form.nombre}
-                        onChange={(e) =>
-                          setForm({ ...form, nombre: e.target.value })
-                        }
-                        placeholder="Mi Empresa SA de CV"
-                      />
-                    </Field>
-                  </div>
-                  <div className="sm:col-span-2">
-                    <Field label="Email (para envío)">
-                      <Input
-                        type="email"
-                        value={form.email}
-                        onChange={(e) =>
-                          setForm({ ...form, email: e.target.value })
-                        }
-                        placeholder="facturacion@empresa.com"
-                      />
-                    </Field>
-                  </div>
-                  <Field label="Uso de CFDI">
-                    <Select
-                      value={form.uso_cfdi}
-                      onChange={(e) =>
-                        setForm({ ...form, uso_cfdi: e.target.value })
-                      }
-                    >
-                      {USOS_CFDI.map((o) => (
-                        <option key={o.clave} value={o.clave}>
-                          {o.clave} — {o.desc}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                  <Field label="Régimen Fiscal">
-                    <Select
-                      value={form.regimen}
-                      onChange={(e) =>
-                        setForm({ ...form, regimen: e.target.value })
-                      }
-                    >
-                      {REGIMENES.map((o) => (
-                        <option key={o.clave} value={o.clave}>
-                          {o.clave} — {o.desc}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                  <Field label="Método de Pago">
-                    <Select
-                      value={form.metodo_pago}
-                      onChange={(e) =>
-                        setForm({ ...form, metodo_pago: e.target.value })
-                      }
-                    >
-                      {METODOS_PAGO_CFDI.map((o) => (
-                        <option key={o.clave} value={o.clave}>
-                          {o.clave} — {o.desc}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                  <Field label="Forma de Pago">
-                    <Select
-                      value={form.forma_pago}
-                      onChange={(e) =>
-                        setForm({ ...form, forma_pago: e.target.value })
-                      }
-                    >
-                      {FORMAS_PAGO.map((o) => (
-                        <option key={o.clave} value={o.clave}>
-                          {o.clave} — {o.desc}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                </div>
-              </div>
-
-              <div className="flex gap-3 mt-8">
-                <button
-                  onClick={() => setModalNueva(false)}
-                  className="flex-1 py-4 rounded-ui border-2 border-adm-border font-bold text-adm-muted hover:bg-adm-bg dark:hover:bg-adm-border transition-all"
-                >
-                  Cancelar
-                </button>
-                <button
-                  onClick={handleEmitir}
-                  className="flex-[2] py-4 rounded-ui bg-adm-info hover:bg-adm-info font-black text-adm-info-fg shadow-lg shadow-adm-info/20 transition-all active:scale-95 flex items-center justify-center gap-2"
-                >
-                  <CheckCircle2 className="w-5 h-5" /> Emitir factura (mock)
-                </button>
-              </div>
+              ) : (
+                ventasFacturables.map((v) => (
+                  <button
+                    key={v.id}
+                    onClick={() => {
+                      setVentaRef(v);
+                      precargarReceptorDesdeCRM(v, setForm);
+                    }}
+                    className={`w-full text-left p-4 rounded-ui border-2 transition-all flex justify-between items-center ${
+                      ventaRef?.id === v.id
+                        ? 'border-adm-info bg-adm-info/10'
+                        : 'border-adm-border hover:border-adm-border dark:hover:border-adm-muted/40 bg-adm-bg'
+                    }`}
+                  >
+                    <div>
+                      <p className="font-black text-sm text-adm-ink">
+                        {v.folio}
+                      </p>
+                      <p className="text-xs font-bold text-adm-muted">
+                        {formatoLocal(
+                          new Date(v.fecha || v.created_at),
+                          undefined,
+                          { tipo: 'fecha' },
+                        )}{' '}
+                        · {v.metodo_pago}
+                      </p>
+                    </div>
+                    <span className="font-black text-adm-ok">
+                      {formatoDinero(Number(v.total))}
+                    </span>
+                  </button>
+                ))
+              )}
             </div>
           </div>
-        </div>
+
+          {/* PASO 2: Datos del receptor */}
+          <div className="space-y-4">
+            <p className="text-[10px] font-black text-adm-muted uppercase tracking-widest flex items-center gap-2">
+              <Building2 className="w-3.5 h-3.5" /> Paso 2: Datos del receptor
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Field label="RFC" requerido>
+                <Input
+                  type="text"
+                  value={form.rfc}
+                  onChange={(e) => setForm({ ...form, rfc: e.target.value })}
+                  placeholder="XAXX010101000"
+                />
+              </Field>
+              <Field label="Código Postal" requerido>
+                <Input
+                  type="text"
+                  value={form.cp_receptor}
+                  onChange={(e) =>
+                    setForm({ ...form, cp_receptor: e.target.value })
+                  }
+                  placeholder="64000"
+                />
+              </Field>
+              <div className="sm:col-span-2">
+                <Field label="Nombre o Razón Social" requerido>
+                  <Input
+                    type="text"
+                    value={form.nombre}
+                    onChange={(e) =>
+                      setForm({ ...form, nombre: e.target.value })
+                    }
+                    placeholder="Mi Empresa SA de CV"
+                  />
+                </Field>
+              </div>
+              <div className="sm:col-span-2">
+                <Field label="Email (para envío)">
+                  <Input
+                    type="email"
+                    value={form.email}
+                    onChange={(e) =>
+                      setForm({ ...form, email: e.target.value })
+                    }
+                    placeholder="facturacion@empresa.com"
+                  />
+                </Field>
+              </div>
+              <Field label="Uso de CFDI">
+                <Select
+                  value={form.uso_cfdi}
+                  onChange={(e) =>
+                    setForm({ ...form, uso_cfdi: e.target.value })
+                  }
+                >
+                  {USOS_CFDI.map((o) => (
+                    <option key={o.clave} value={o.clave}>
+                      {o.clave} — {o.desc}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Régimen Fiscal">
+                <Select
+                  value={form.regimen}
+                  onChange={(e) =>
+                    setForm({ ...form, regimen: e.target.value })
+                  }
+                >
+                  {REGIMENES.map((o) => (
+                    <option key={o.clave} value={o.clave}>
+                      {o.clave} — {o.desc}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Método de Pago">
+                <Select
+                  value={form.metodo_pago}
+                  onChange={(e) =>
+                    setForm({ ...form, metodo_pago: e.target.value })
+                  }
+                >
+                  {METODOS_PAGO_CFDI.map((o) => (
+                    <option key={o.clave} value={o.clave}>
+                      {o.clave} — {o.desc}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Forma de Pago">
+                <Select
+                  value={form.forma_pago}
+                  onChange={(e) =>
+                    setForm({ ...form, forma_pago: e.target.value })
+                  }
+                >
+                  {FORMAS_PAGO.map((o) => (
+                    <option key={o.clave} value={o.clave}>
+                      {o.clave} — {o.desc}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+          </div>
+        </Modal>
       )}
     </PageShell>
   );

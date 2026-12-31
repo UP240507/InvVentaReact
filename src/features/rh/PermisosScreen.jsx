@@ -1,9 +1,17 @@
 import { nuevoUuid } from '../../lib/Uuid';
 import { useState, useMemo } from 'react';
 import { useAppStore } from '../../store/useAppStore';
-import { PageShell, PageHeader, Button } from '../../components/ui';
+import {
+  PageShell,
+  PageHeader,
+  Button,
+  Modal,
+  ConfirmModal,
+  Field,
+  Input,
+  Select,
+} from '../../components/ui';
 import { useSyncStore } from '../../store/useSyncStore';
-import { useCierreConEscape } from '../../hooks/useCierreConEscape';
 import { useAuthStore } from '../auth/useAuthStore';
 import { CAPACIDADES_BASE, RUTA_EXIGE, cumpleLaRuta } from '../../lib/Permisos';
 import {
@@ -23,7 +31,6 @@ import {
   Trash2,
   Pencil,
   Copy,
-  X,
   Compass,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -225,9 +232,6 @@ export default function PermisosScreen() {
   // Estos cuadros se pintan con un `div` suelto y no con los componentes base,
   // así que no heredan el cierre con Escape: se les pone a mano. Cada uno
   // cierra igual que su propio botón de cancelar.
-  useCierreConEscape(() => setModalNuevo(null), !!modalNuevo);
-  useCierreConEscape(() => setModalRenombrar(null), !!modalRenombrar);
-  useCierreConEscape(() => setModalEliminar(false), modalEliminar);
 
   const nombreDuplicado = (nombre, exceptoId = null) =>
     (roles_permisos || []).some(
@@ -719,124 +723,90 @@ export default function PermisosScreen() {
 
       {/* MODAL: NUEVO / DUPLICAR ROL */}
       {modalNuevo && (
-        <div className="fixed inset-0 bg-black/60 z-[90] flex items-center justify-center p-6">
-          <div className="bg-white dark:bg-adm-panel rounded-ui-lg p-8 w-full max-w-md shadow-2xl border dark:border-adm-border">
-            <div className="flex justify-between items-center mb-6">
-              <h3 className="text-xl font-black text-adm-ink">Nuevo rol</h3>
-              <button
-                onClick={() => setModalNuevo(null)}
-                className="p-2 rounded-ui text-adm-muted hover:text-adm-danger transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <label className="text-[10px] font-black text-adm-muted uppercase tracking-widest px-1">
-              Nombre del rol *
-            </label>
-            <input
+        <Modal
+          titulo="Nuevo rol"
+          ancho="max-w-md"
+          onClose={() => setModalNuevo(null)}
+          pie={
+            <>
+              <Button variante="secundario" onClick={() => setModalNuevo(null)}>
+                Cancelar
+              </Button>
+              <Button onClick={crearRol}>Crear rol</Button>
+            </>
+          }
+        >
+          <Field label="Nombre del rol" requerido>
+            <Input
               autoFocus
+              aria-label="Nombre del rol"
               value={modalNuevo.nombre}
               onChange={(e) =>
                 setModalNuevo({ ...modalNuevo, nombre: e.target.value })
               }
               onKeyDown={(e) => e.key === 'Enter' && crearRol()}
               placeholder="Ej. Capitán de Meseros"
-              className="w-full mt-1 mb-4 px-4 py-3.5 bg-adm-bg border-2 border-adm-field rounded-ui font-bold text-adm-ink outline-none focus:border-adm-warn transition-colors"
             />
-            <label className="text-[10px] font-black text-adm-muted uppercase tracking-widest px-1">
-              Copiar capacidades de
-            </label>
-            <select
+          </Field>
+          <Field label="Copiar capacidades de">
+            <Select
               value={modalNuevo.copiarDeId || ''}
               onChange={(e) =>
                 setModalNuevo({ ...modalNuevo, copiarDeId: e.target.value })
               }
-              className="w-full mt-1 mb-6 px-4 py-3.5 bg-adm-bg border-2 border-adm-field rounded-ui font-bold text-adm-ink outline-none cursor-pointer"
             >
               {roles.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.rol}
                 </option>
               ))}
-            </select>
-            <button
-              onClick={crearRol}
-              className="w-full bg-adm-warn hover:opacity-90 text-adm-warn-fg py-4 rounded-ui font-black transition-colors"
-            >
-              Crear rol
-            </button>
-          </div>
-        </div>
+            </Select>
+          </Field>
+        </Modal>
       )}
 
       {/* MODAL: RENOMBRAR */}
       {modalRenombrar && (
-        <div className="fixed inset-0 bg-black/60 z-[90] flex items-center justify-center p-6">
-          <div className="bg-white dark:bg-adm-panel rounded-ui-lg p-8 w-full max-w-md shadow-2xl border dark:border-adm-border">
-            <div className="flex justify-between items-center mb-6">
-              <h3 className="text-xl font-black text-adm-ink">
-                Renombrar "{rolActivo}"
-              </h3>
-              <button
+        <Modal
+          titulo={`Renombrar "${rolActivo}"`}
+          ancho="max-w-md"
+          onClose={() => setModalRenombrar(null)}
+          pie={
+            <>
+              <Button
+                variante="secundario"
                 onClick={() => setModalRenombrar(null)}
-                className="p-2 rounded-ui text-adm-muted hover:text-adm-danger transition-colors"
               >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <input
-              autoFocus
-              value={modalRenombrar.nombre}
-              onChange={(e) => setModalRenombrar({ nombre: e.target.value })}
-              onKeyDown={(e) => e.key === 'Enter' && renombrarRol()}
-              className="w-full mb-3 px-4 py-3.5 bg-adm-bg border-2 border-adm-field rounded-ui font-bold text-adm-ink outline-none focus:border-adm-warn transition-colors"
-            />
-            <p className="text-xs font-bold text-adm-muted mb-6">
-              Los {empleadosConRol} empleado{empleadosConRol === 1 ? '' : 's'}{' '}
-              con este rol se reasignan automáticamente al nuevo nombre.
-            </p>
-            <button
-              onClick={renombrarRol}
-              className="w-full bg-adm-warn hover:opacity-90 text-adm-warn-fg py-4 rounded-ui font-black transition-colors"
-            >
-              Renombrar
-            </button>
-          </div>
-        </div>
+                Cancelar
+              </Button>
+              <Button onClick={renombrarRol}>Renombrar</Button>
+            </>
+          }
+        >
+          <Input
+            autoFocus
+            aria-label="Nombre del rol"
+            value={modalRenombrar.nombre}
+            onChange={(e) => setModalRenombrar({ nombre: e.target.value })}
+            onKeyDown={(e) => e.key === 'Enter' && renombrarRol()}
+          />
+          <p className="text-xs text-adm-muted">
+            Los {empleadosConRol} empleado{empleadosConRol === 1 ? '' : 's'} con
+            este rol se reasignan automáticamente al nuevo nombre.
+          </p>
+        </Modal>
       )}
 
       {/* MODAL: ELIMINAR */}
       {modalEliminar && (
-        <div className="fixed inset-0 bg-black/60 z-[90] flex items-center justify-center p-6">
-          <div className="bg-white dark:bg-adm-panel rounded-ui-lg p-8 w-full max-w-md shadow-2xl border dark:border-adm-border">
-            <div className="flex items-center gap-4 mb-4">
-              <div className="bg-adm-danger/15 p-3 rounded-ui text-adm-danger">
-                <AlertTriangle className="w-6 h-6" />
-              </div>
-              <h3 className="text-xl font-black text-adm-ink">
-                ¿Eliminar "{rolActivo}"?
-              </h3>
-            </div>
-            <p className="text-sm font-bold text-adm-muted mb-6">
-              Esta acción no se puede deshacer. Nadie tiene este rol asignado,
-              así que es seguro eliminarlo.
-            </p>
-            <div className="flex gap-3">
-              <button
-                onClick={() => setModalEliminar(false)}
-                className="flex-1 bg-adm-chip dark:bg-adm-bg text-adm-muted dark:text-adm-ink py-4 rounded-ui font-black transition-colors"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={eliminarRol}
-                className="flex-1 bg-adm-danger text-adm-danger-fg py-4 rounded-ui font-black transition-colors"
-              >
-                Eliminar
-              </button>
-            </div>
-          </div>
-        </div>
+        <ConfirmModal
+          icono={AlertTriangle}
+          titulo={`¿Eliminar "${rolActivo}"?`}
+          mensaje="Esta acción no se puede deshacer. Nadie tiene este rol asignado, así que es seguro eliminarlo."
+          textoConfirmar="Eliminar"
+          onCancelar={() => setModalEliminar(false)}
+          onConfirmar={eliminarRol}
+        />
       )}
     </PageShell>
   );

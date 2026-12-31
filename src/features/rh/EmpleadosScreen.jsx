@@ -1,6 +1,5 @@
 import { useState, useMemo } from 'react';
 import { useAppStore } from '../../store/useAppStore';
-import { useCierreConEscape } from '../../hooks/useCierreConEscape';
 import {
   PageShell,
   PageHeader,
@@ -10,6 +9,7 @@ import {
   SearchField,
   IconButton,
   DataTable,
+  Modal,
 } from '../../components/ui';
 import { useSyncStore } from '../../store/useSyncStore';
 import { getCapacidades, tieneFlag } from '../../lib/Permisos';
@@ -26,7 +26,6 @@ import {
   Key,
   Lock,
   DollarSign,
-  X,
   CheckCircle,
   Loader2,
 } from 'lucide-react';
@@ -119,7 +118,6 @@ export default function EmpleadosScreen() {
   // a propósito: ese `if (saving) return` es lo que impide cerrarlo a media
   // creación de cuenta, y Escape es justo la tecla que alguien pulsa cuando
   // cree que se colgó.
-  useCierreConEscape(handleCloseModal, showModal);
 
   // ─── LÓGICA DE GUARDADO (CON SYNC, AUTH Y AUDITORÍA) ─────────────────────
   const handleSubmit = async (e) => {
@@ -584,260 +582,238 @@ export default function EmpleadosScreen() {
 
       {/* ─── MODAL ALTA/EDICIÓN ─── */}
       {showModal && (
-        <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-adm-ink/60 dark:bg-adm-bg/80 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-white dark:bg-adm-panel w-full max-w-2xl rounded-ui-lg shadow-2xl overflow-hidden flex flex-col max-h-[90dvh] transition-colors">
-            <div className="p-6 border-b border-adm-border flex justify-between items-center bg-adm-bg transition-colors">
-              <h2 className="text-xl font-black text-adm-ink flex items-center gap-2">
-                {isEditing ? (
-                  <Edit2 className="w-5 h-5 text-adm-info" />
-                ) : (
-                  <Plus className="w-5 h-5 text-adm-info" />
-                )}
-                {isEditing ? 'Editar Empleado' : 'Nuevo Empleado'}
-              </h2>
-              <button
+        <Modal
+          as="form"
+          onSubmit={handleSubmit}
+          titulo={isEditing ? 'Editar Empleado' : 'Nuevo Empleado'}
+          icono={isEditing ? Edit2 : Plus}
+          ancho="max-w-2xl"
+          onClose={handleCloseModal}
+          pie={
+            <>
+              <Button
+                variante="secundario"
                 onClick={handleCloseModal}
                 disabled={saving}
-                className="p-2 bg-white dark:bg-adm-panel rounded-full hover:bg-adm-danger/10 dark:hover:bg-adm-border text-adm-muted transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <X className="w-5 h-5" />
-              </button>
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={saving}>
+                {saving ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    {isEditing ? 'Guardando...' : 'Creando cuenta...'}
+                  </>
+                ) : (
+                  'Guardar Empleado'
+                )}
+              </Button>
+            </>
+          }
+        >
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-[10px] font-bold text-adm-muted uppercase tracking-[0.16em] mb-1.5">
+                Nombre Completo *
+              </label>
+              <input
+                type="text"
+                required
+                value={formData.nombre}
+                onChange={(e) =>
+                  setFormData({ ...formData, nombre: e.target.value })
+                }
+                className="w-full px-3 py-2.5 bg-adm-bg border border-adm-field rounded-ui font-medium text-adm-ink outline-none transition-colors focus:border-adm-accent text-sm"
+                placeholder="Ej. Carlos Muñoz"
+              />
             </div>
 
-            <form
-              onSubmit={handleSubmit}
-              className="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-6"
-            >
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="space-y-2">
-                  <label className="text-[10px] font-black text-adm-muted uppercase tracking-widest px-2">
-                    Nombre Completo *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.nombre}
-                    onChange={(e) =>
-                      setFormData({ ...formData, nombre: e.target.value })
-                    }
-                    className="w-full px-4 py-3.5 bg-adm-bg border-2 border-adm-field rounded-ui font-bold text-adm-ink outline-none focus:border-adm-info transition-colors"
-                    placeholder="Ej. Carlos Muñoz"
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-[10px] font-black text-adm-muted uppercase tracking-widest px-2">
-                    Rol Operativo *
-                  </label>
-                  <select
-                    value={formData.rol}
-                    onChange={(e) =>
-                      setFormData({ ...formData, rol: e.target.value })
-                    }
-                    className="w-full px-4 py-3.5 bg-adm-bg border-2 border-adm-field rounded-ui font-bold text-adm-ink outline-none focus:border-adm-info transition-colors cursor-pointer"
-                  >
-                    {(roles_permisos?.length
-                      ? [...roles_permisos].sort((a, b) =>
-                          String(a.rol).localeCompare(String(b.rol)),
-                        )
-                      : [
-                          { id: 'Admin', rol: 'Admin' },
-                          { id: 'Gerente', rol: 'Gerente' },
-                          { id: 'Cajero', rol: 'Cajero' },
-                          { id: 'Chef', rol: 'Chef' },
-                          { id: 'Barista', rol: 'Barista' },
-                          { id: 'Mesero', rol: 'Mesero' },
-                        ]
-                    ).map((r) => (
-                      <option key={r.id} value={r.rol}>
-                        {r.rol}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-[10px] font-black text-adm-muted uppercase tracking-widest px-2 flex justify-between">
-                    <span>PIN Acceso (Caja/Reloj){isEditing ? '' : ' *'}</span>
-                    <span className="text-adm-info">
-                      {isEditing ? 'vacío = no se cambia' : '6 dígitos'}
-                    </span>
-                  </label>
-                  <div className="relative">
-                    <Key className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-adm-muted" />
-                    <input
-                      type="password"
-                      required={!isEditing}
-                      maxLength={6}
-                      value={formData.pin}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          pin: e.target.value.replace(/\D/g, ''),
-                        })
-                      }
-                      className="w-full pl-12 pr-4 py-3.5 bg-adm-info/50 border-2 border-adm-info/30 rounded-ui font-black text-adm-info outline-none focus:border-adm-info transition-colors tracking-widest"
-                      placeholder={
-                        isEditing ? 'PIN nuevo (opcional)' : 'Ej. 123456'
-                      }
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-[10px] font-black text-adm-muted uppercase tracking-widest px-2">
-                    Sueldo Base * (
-                    {formData.tipo_sueldo === 'hora'
-                      ? 'por hora'
-                      : formData.tipo_sueldo === 'turno'
-                        ? 'por turno'
-                        : 'por día'}
+            <div>
+              <label className="block text-[10px] font-bold text-adm-muted uppercase tracking-[0.16em] mb-1.5">
+                Rol Operativo *
+              </label>
+              <select
+                value={formData.rol}
+                onChange={(e) =>
+                  setFormData({ ...formData, rol: e.target.value })
+                }
+                className="w-full px-3 py-2.5 bg-adm-bg border border-adm-field rounded-ui font-medium text-adm-ink outline-none transition-colors cursor-pointer focus:border-adm-accent text-sm"
+              >
+                {(roles_permisos?.length
+                  ? [...roles_permisos].sort((a, b) =>
+                      String(a.rol).localeCompare(String(b.rol)),
                     )
-                  </label>
-                  <div className="relative">
-                    <DollarSign className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-adm-muted" />
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={formData.salario_base}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          salario_base: e.target.value,
-                        })
-                      }
-                      className="w-full pl-12 pr-4 py-3.5 bg-adm-bg border-2 border-adm-field rounded-ui font-bold text-adm-ink outline-none focus:border-adm-info transition-colors"
-                      placeholder="0.00"
-                    />
-                  </div>
-                  <div className="flex gap-2 pt-1">
-                    {[
-                      ['hora', 'Por hora'],
-                      ['dia', 'Por día'],
-                      ['turno', 'Por turno'],
-                    ].map(([val, label]) => (
-                      <button
-                        key={val}
-                        type="button"
-                        onClick={() =>
-                          setFormData({ ...formData, tipo_sueldo: val })
-                        }
-                        className={`flex-1 py-2 rounded-ui text-xs font-black border-2 transition-all ${
-                          formData.tipo_sueldo === val
-                            ? 'border-adm-info bg-adm-info/10 text-adm-info'
-                            : 'border-adm-border bg-adm-bg text-adm-muted'
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                  : [
+                      { id: 'Admin', rol: 'Admin' },
+                      { id: 'Gerente', rol: 'Gerente' },
+                      { id: 'Cajero', rol: 'Cajero' },
+                      { id: 'Chef', rol: 'Chef' },
+                      { id: 'Barista', rol: 'Barista' },
+                      { id: 'Mesero', rol: 'Mesero' },
+                    ]
+                ).map((r) => (
+                  <option key={r.id} value={r.rol}>
+                    {r.rol}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-                <div className="space-y-2">
-                  <label className="text-[10px] font-black text-adm-muted uppercase tracking-widest px-2">
-                    Teléfono
-                  </label>
-                  <input
-                    type="tel"
-                    value={formData.telefono}
-                    onChange={(e) =>
-                      setFormData({ ...formData, telefono: e.target.value })
+            <div>
+              <label className="flex justify-between gap-2 text-[10px] font-bold text-adm-muted uppercase tracking-[0.16em] mb-1.5">
+                <span>PIN Acceso (Caja/Reloj){isEditing ? '' : ' *'}</span>
+                <span className="text-adm-info">
+                  {isEditing ? 'vacío = no se cambia' : '6 dígitos'}
+                </span>
+              </label>
+              <div className="relative">
+                <Key className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-adm-muted" />
+                <input
+                  type="password"
+                  required={!isEditing}
+                  maxLength={6}
+                  value={formData.pin}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      pin: e.target.value.replace(/\D/g, ''),
+                    })
+                  }
+                  className="w-full pl-12 pr-4 py-2.5 bg-adm-bg border border-adm-field rounded-ui font-medium text-adm-ink outline-none transition-colors tracking-widest focus:border-adm-accent text-sm"
+                  placeholder={
+                    isEditing ? 'PIN nuevo (opcional)' : 'Ej. 123456'
+                  }
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-bold text-adm-muted uppercase tracking-[0.16em] mb-1.5">
+                Sueldo Base * (
+                {formData.tipo_sueldo === 'hora'
+                  ? 'por hora'
+                  : formData.tipo_sueldo === 'turno'
+                    ? 'por turno'
+                    : 'por día'}
+                )
+              </label>
+              <div className="relative">
+                <DollarSign className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-adm-muted" />
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={formData.salario_base}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      salario_base: e.target.value,
+                    })
+                  }
+                  className="w-full pl-12 pr-4 py-2.5 bg-adm-bg border border-adm-field rounded-ui font-medium text-adm-ink outline-none transition-colors focus:border-adm-accent text-sm"
+                  placeholder="0.00"
+                />
+              </div>
+              <div className="flex gap-2 pt-1">
+                {[
+                  ['hora', 'Por hora'],
+                  ['dia', 'Por día'],
+                  ['turno', 'Por turno'],
+                ].map(([val, label]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() =>
+                      setFormData({ ...formData, tipo_sueldo: val })
                     }
-                    className="w-full px-4 py-3.5 bg-adm-bg border-2 border-adm-field rounded-ui font-bold text-adm-ink outline-none focus:border-adm-info transition-colors"
-                    placeholder="10 dígitos"
+                    className={`flex-1 py-2 rounded-ui text-xs font-black border-2 transition-all ${
+                      formData.tipo_sueldo === val
+                        ? 'border-adm-info bg-adm-info/10 text-adm-info'
+                        : 'border-adm-border bg-adm-bg text-adm-muted'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-bold text-adm-muted uppercase tracking-[0.16em] mb-1.5">
+                Teléfono
+              </label>
+              <input
+                type="tel"
+                value={formData.telefono}
+                onChange={(e) =>
+                  setFormData({ ...formData, telefono: e.target.value })
+                }
+                className="w-full px-3 py-2.5 bg-adm-bg border border-adm-field rounded-ui font-medium text-adm-ink outline-none transition-colors focus:border-adm-accent text-sm"
+                placeholder="10 dígitos"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-bold text-adm-muted uppercase tracking-[0.16em] mb-1.5">
+                {esElevado
+                  ? 'Correo * (con él inicia sesión)'
+                  : 'Correo (Opcional)'}
+              </label>
+              <input
+                type="email"
+                value={formData.email}
+                onChange={(e) =>
+                  setFormData({ ...formData, email: e.target.value })
+                }
+                className="w-full px-3 py-2.5 bg-adm-bg border border-adm-field rounded-ui font-medium text-adm-ink outline-none transition-colors focus:border-adm-accent text-sm"
+                placeholder="correo@ejemplo.com"
+              />
+            </div>
+
+            {/* ─── CONTRASEÑA DE ACCESO (Admin/Gerente) ─── */}
+            {/* Operativos no la ven: su password se deriva del PIN server-side. */}
+            {/* Alta: obligatoria. Edición: opcional (vacío = no cambiar); si se */}
+            {/* llena, se re-sincroniza la cuenta de Auth vía EF. */}
+            {esElevado && (
+              <div className="md:col-span-2">
+                <label className="flex justify-between gap-2 text-[10px] font-bold text-adm-muted uppercase tracking-[0.16em] mb-1.5">
+                  <span>
+                    {isEditing
+                      ? 'Nueva Contraseña (Admin/Gerente)'
+                      : 'Contraseña de Acceso (Admin/Gerente) *'}
+                  </span>
+                  <span className="text-adm-info">
+                    {isEditing ? 'vacío = no cambiar' : 'mín. 8 caracteres'}
+                  </span>
+                </label>
+                <div className="relative">
+                  <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-adm-muted" />
+                  <input
+                    type="password"
+                    required={!isEditing}
+                    minLength={8}
+                    autoComplete="new-password"
+                    value={formData.password}
+                    onChange={(e) =>
+                      setFormData({ ...formData, password: e.target.value })
+                    }
+                    className="w-full pl-12 pr-4 py-2.5 bg-adm-bg border border-adm-field rounded-ui font-medium text-adm-ink outline-none transition-colors focus:border-adm-accent text-sm"
+                    placeholder={
+                      isEditing
+                        ? 'Deja vacío para conservar la actual'
+                        : 'Contraseña para iniciar sesión'
+                    }
                   />
                 </div>
-
-                <div className="space-y-2">
-                  <label className="text-[10px] font-black text-adm-muted uppercase tracking-widest px-2">
-                    {esElevado
-                      ? 'Correo * (con él inicia sesión)'
-                      : 'Correo (Opcional)'}
-                  </label>
-                  <input
-                    type="email"
-                    value={formData.email}
-                    onChange={(e) =>
-                      setFormData({ ...formData, email: e.target.value })
-                    }
-                    className="w-full px-4 py-3.5 bg-adm-bg border-2 border-adm-field rounded-ui font-bold text-adm-ink outline-none focus:border-adm-info transition-colors"
-                    placeholder="correo@ejemplo.com"
-                  />
-                </div>
-
-                {/* ─── CONTRASEÑA DE ACCESO (Admin/Gerente) ─── */}
-                {/* Operativos no la ven: su password se deriva del PIN server-side. */}
-                {/* Alta: obligatoria. Edición: opcional (vacío = no cambiar); si se */}
-                {/* llena, se re-sincroniza la cuenta de Auth vía EF. */}
-                {esElevado && (
-                  <div className="space-y-2 md:col-span-2">
-                    <label className="text-[10px] font-black text-adm-muted uppercase tracking-widest px-2 flex justify-between">
-                      <span>
-                        {isEditing
-                          ? 'Nueva Contraseña (Admin/Gerente)'
-                          : 'Contraseña de Acceso (Admin/Gerente) *'}
-                      </span>
-                      <span className="text-adm-info">
-                        {isEditing ? 'vacío = no cambiar' : 'mín. 8 caracteres'}
-                      </span>
-                    </label>
-                    <div className="relative">
-                      <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-adm-muted" />
-                      <input
-                        type="password"
-                        required={!isEditing}
-                        minLength={8}
-                        autoComplete="new-password"
-                        value={formData.password}
-                        onChange={(e) =>
-                          setFormData({ ...formData, password: e.target.value })
-                        }
-                        className="w-full pl-12 pr-4 py-3.5 bg-adm-bg border-2 border-adm-field rounded-ui font-bold text-adm-ink outline-none focus:border-adm-info transition-colors"
-                        placeholder={
-                          isEditing
-                            ? 'Deja vacío para conservar la actual'
-                            : 'Contraseña para iniciar sesión'
-                        }
-                      />
-                    </div>
-                    <p className="text-[11px] font-bold text-adm-muted px-2 leading-relaxed">
-                      Admin y Gerente inician sesión con esta contraseña (no por
-                      PIN). El PIN lo usan para operar dentro de la sesión ya
-                      iniciada.
-                    </p>
-                  </div>
-                )}
+                <p className="text-[11px] font-bold text-adm-muted px-2 leading-relaxed">
+                  Admin y Gerente inician sesión con esta contraseña (no por
+                  PIN). El PIN lo usan para operar dentro de la sesión ya
+                  iniciada.
+                </p>
               </div>
-
-              <div className="pt-6 border-t border-adm-border flex gap-3 transition-colors">
-                <button
-                  type="button"
-                  onClick={handleCloseModal}
-                  disabled={saving}
-                  className="flex-1 bg-adm-chip dark:bg-adm-bg hover:bg-adm-chip dark:hover:bg-adm-border text-adm-ink font-black py-4 rounded-ui transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="flex-1 bg-adm-info hover:bg-adm-info disabled:opacity-60 disabled:cursor-not-allowed text-adm-info-fg font-black py-4 rounded-ui active:scale-95 transition-all shadow-lg shadow-adm-info/30 flex items-center justify-center gap-2"
-                >
-                  {saving ? (
-                    <>
-                      <Loader2 className="w-5 h-5 animate-spin" />
-                      {isEditing ? 'Guardando...' : 'Creando cuenta...'}
-                    </>
-                  ) : (
-                    'Guardar Empleado'
-                  )}
-                </button>
-              </div>
-            </form>
+            )}
           </div>
-        </div>
+        </Modal>
       )}
     </PageShell>
   );

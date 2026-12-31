@@ -6,11 +6,18 @@
 import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppStore } from '../../store/useAppStore';
-import { PageShell, Interruptor } from '../../components/ui';
+import {
+  PageShell,
+  Interruptor,
+  Modal,
+  ConfirmModal,
+  Button,
+  Field,
+  Input,
+} from '../../components/ui';
 import { useAuthStore } from './useAuthStore';
 import { useSessionStore } from '../../store/useSessionStore';
 import { useSyncStore } from '../../store/useSyncStore';
-import { useCierreConEscape } from '../../hooks/useCierreConEscape';
 import { supabase } from '../../api/supabase';
 import {
   getCapacidades,
@@ -34,7 +41,6 @@ import {
   Sun,
   Coins,
   Clock,
-  X,
   BookMarked,
   Store,
   Copy,
@@ -227,9 +233,6 @@ export default function PerfilScreen() {
   // Estos cuadros se pintan con un `div` suelto y no con los componentes base,
   // así que no heredan el cierre con Escape: se les pone a mano. Cada uno
   // cierra igual que su propio botón de cancelar.
-  useCierreConEscape(() => setModalPass(false), modalPass);
-  useCierreConEscape(() => setModalJornada(false), modalJornada);
-  useCierreConEscape(() => setConfirmLogout(false), confirmLogout);
 
   const intentarLogout = () => {
     if (cambiaDePersona) {
@@ -544,113 +547,75 @@ export default function PerfilScreen() {
 
       {/* MODAL: cambiar contraseña */}
       {modalPass && (
-        <div className="fixed inset-0 bg-adm-ink/60 dark:bg-adm-bg/80 backdrop-blur-md z-[150] flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-white dark:bg-adm-panel rounded-ui-lg p-8 max-w-sm w-full shadow-2xl border-2 border-adm-border animate-in zoom-in-95">
-            <div className="flex justify-between items-center mb-5">
-              <h2 className="text-xl font-bold font-fraunces text-adm-ink">
-                Cambiar contraseña
-              </h2>
-              <button
-                onClick={() => setModalPass(false)}
-                className="p-2 text-adm-muted hover:text-adm-danger"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="space-y-3">
-              <input
-                type="password"
-                autoFocus
-                placeholder="Nueva contraseña (mín. 8)"
-                value={pass1}
-                onChange={(e) => setPass1(e.target.value)}
-                className="w-full px-5 py-3.5 bg-adm-bg border-2 border-adm-field rounded-ui font-bold text-adm-ink outline-none focus:border-adm-info dark:focus:border-adm-info transition-all"
-              />
-              <input
-                type="password"
-                placeholder="Confirmar contraseña"
-                value={pass2}
-                onChange={(e) => setPass2(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') cambiarPassword();
-                }}
-                className="w-full px-5 py-3.5 bg-adm-bg border-2 border-adm-field rounded-ui font-bold text-adm-ink outline-none focus:border-adm-info dark:focus:border-adm-info transition-all"
-              />
-              <button
+        <Modal
+          titulo="Cambiar contraseña"
+          ancho="max-w-sm"
+          onClose={() => setModalPass(false)}
+          pie={
+            <>
+              <Button variante="secundario" onClick={() => setModalPass(false)}>
+                Cancelar
+              </Button>
+              <Button
                 onClick={cambiarPassword}
                 disabled={guardandoPass || pass1.length < 8 || pass1 !== pass2}
-                className="w-full py-4 rounded-ui font-black uppercase tracking-widest bg-adm-info text-adm-info-fg disabled:opacity-40 active:scale-95 transition-all"
               >
                 {guardandoPass ? 'Guardando...' : 'Actualizar'}
-              </button>
-            </div>
-          </div>
-        </div>
+              </Button>
+            </>
+          }
+        >
+          <Field label="Nueva contraseña">
+            <Input
+              type="password"
+              autoFocus
+              placeholder="Mínimo 8 caracteres"
+              aria-label="Nueva contraseña (mín. 8)"
+              value={pass1}
+              onChange={(e) => setPass1(e.target.value)}
+            />
+          </Field>
+          <Field label="Confirmar contraseña">
+            <Input
+              type="password"
+              aria-label="Confirmar contraseña"
+              value={pass2}
+              onChange={(e) => setPass2(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') cambiarPassword();
+              }}
+            />
+          </Field>
+        </Modal>
       )}
 
       {/* MODAL: jornada abierta (candado) */}
       {modalJornada && (
-        <div className="fixed inset-0 bg-adm-ink/60 dark:bg-adm-bg/80 backdrop-blur-md z-[150] flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-white dark:bg-adm-panel rounded-ui-lg p-8 max-w-sm w-full shadow-2xl text-center border-2 border-adm-border animate-in zoom-in-95">
-            <div className="w-16 h-16 bg-adm-info/15 rounded-full flex items-center justify-center mx-auto mb-5">
-              <BookMarked className="w-8 h-8 text-adm-info" />
-            </div>
-            <h2 className="text-2xl font-bold font-fraunces text-adm-ink mb-2">
-              Tu jornada sigue abierta
-            </h2>
-            <p className="text-adm-muted font-bold text-sm mb-8">
-              Registra tu salida en el checador antes de cerrar sesión.
-            </p>
-            <div className="flex flex-col gap-3">
-              <button
-                onClick={() => {
-                  setModalJornada(false);
-                  navigate('/checador');
-                }}
-                className="w-full bg-adm-info hover:bg-adm-info text-adm-info-fg py-4 rounded-ui font-black uppercase tracking-widest shadow-lg active:scale-95 transition-transform"
-              >
-                Ir al checador
-              </button>
-              <button
-                onClick={() => setModalJornada(false)}
-                className="w-full bg-adm-chip dark:bg-adm-bg text-adm-muted dark:text-adm-ink py-4 rounded-ui font-bold transition-colors"
-              >
-                Seguir trabajando
-              </button>
-            </div>
-          </div>
-        </div>
+        <ConfirmModal
+          tono="aviso"
+          icono={BookMarked}
+          titulo="Tu jornada sigue abierta"
+          mensaje="Registra tu salida en el checador antes de cerrar sesión."
+          textoCancelar="Seguir trabajando"
+          textoConfirmar="Ir al checador"
+          onCancelar={() => setModalJornada(false)}
+          onConfirmar={() => {
+            setModalJornada(false);
+            navigate('/checador');
+          }}
+        />
       )}
 
       {/* MODAL: confirmar logout */}
       {confirmLogout && (
-        <div className="fixed inset-0 bg-adm-ink/60 dark:bg-adm-bg/80 backdrop-blur-md z-[150] flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-white dark:bg-adm-panel rounded-ui-lg p-8 max-w-sm w-full shadow-2xl text-center border-2 border-adm-border animate-in zoom-in-95">
-            <div className="w-16 h-16 bg-adm-danger/15 rounded-full flex items-center justify-center mx-auto mb-5">
-              <LogOut className="w-8 h-8 text-adm-danger" />
-            </div>
-            <h2 className="text-2xl font-bold font-fraunces text-adm-ink mb-2">
-              ¿Cerrar sesión?
-            </h2>
-            <p className="text-adm-muted font-bold text-sm mb-8">
-              Se cerrará tu sesión en esta terminal.
-            </p>
-            <div className="flex gap-3">
-              <button
-                onClick={() => setConfirmLogout(false)}
-                className="flex-1 bg-adm-chip dark:bg-adm-bg text-adm-muted dark:text-adm-ink py-4 rounded-ui font-bold transition-colors"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={ejecutarLogout}
-                className="flex-1 bg-adm-danger text-adm-danger-fg py-4 rounded-ui font-black uppercase tracking-widest shadow-lg active:scale-95 transition-transform"
-              >
-                Salir
-              </button>
-            </div>
-          </div>
-        </div>
+        <ConfirmModal
+          icono={LogOut}
+          titulo="¿Cerrar sesión?"
+          mensaje="Se cerrará tu sesión en esta terminal."
+          textoConfirmar="Salir"
+          onCancelar={() => setConfirmLogout(false)}
+          onConfirmar={ejecutarLogout}
+        />
       )}
     </PageShell>
   );

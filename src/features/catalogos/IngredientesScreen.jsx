@@ -1,6 +1,5 @@
 import { useState, useMemo } from 'react';
 import { useAppStore } from '../../store/useAppStore';
-import { useCierreConEscape } from '../../hooks/useCierreConEscape';
 import {
   PageShell,
   PageHeader,
@@ -11,6 +10,8 @@ import {
   Select,
   IconButton,
   DataTable,
+  Modal,
+  ConfirmModal,
 } from '../../components/ui';
 import { useSyncStore } from '../../store/useSyncStore';
 import { useAuthStore } from '../auth/useAuthStore';
@@ -26,7 +27,6 @@ import {
   Edit,
   Trash2,
   ArrowDownToLine,
-  X,
   ArchiveRestore,
 } from 'lucide-react';
 import { horaBase, horaBaseMs } from '../../lib/Reloj';
@@ -165,9 +165,6 @@ export default function IngredientesScreen() {
     setIsModalOpen(false);
     setItemEditando(null);
   };
-
-  useCierreConEscape(cerrarModal, isModalOpen);
-  useCierreConEscape(() => setConfirmDelete(null), !!confirmDelete);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -458,283 +455,241 @@ export default function IngredientesScreen() {
 
       {/* ─── MODAL FORMULARIO DE INSUMO ─── */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-adm-ink/60 dark:bg-adm-bg/80 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-adm-panel rounded-ui-lg border-2 border-adm-border w-full max-w-3xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-media">
-            <div className="p-6 border-b border-adm-border flex justify-between items-center bg-adm-bg">
-              <div className="flex items-center gap-3">
-                <div className="bg-adm-info/10 p-2 rounded-ui">
-                  <Package className="w-6 h-6 text-adm-info" />
-                </div>
-                <h2 className="text-xl font-bold font-fraunces text-adm-ink">
-                  {itemEditando ? 'Editar Insumo' : 'Nuevo Insumo'}
-                </h2>
+        <Modal
+          titulo={itemEditando ? 'Editar Insumo' : 'Nuevo Insumo'}
+          icono={Package}
+          ancho="max-w-3xl"
+          onClose={cerrarModal}
+          pie={
+            <>
+              <Button variante="secundario" onClick={cerrarModal}>
+                Cancelar
+              </Button>
+              <Button type="submit" form="formInsumo">
+                {itemEditando ? 'Guardar Cambios' : 'Registrar Insumo'}
+              </Button>
+            </>
+          }
+        >
+          <form id="formInsumo" onSubmit={handleSubmit} className="space-y-6">
+            {/* BLOQUE A: IDENTIFICACIÓN */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="sm:col-span-2">
+                <label className="block text-[10px] font-bold text-adm-muted uppercase tracking-[0.16em] mb-1.5">
+                  Nombre del Insumo *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={formData.nombre}
+                  onChange={(e) =>
+                    setFormData({ ...formData, nombre: e.target.value })
+                  }
+                  className="w-full bg-adm-bg border border-adm-field text-adm-ink font-medium px-3 py-2.5 rounded-ui outline-none focus:border-adm-accent text-sm"
+                  placeholder="Ej: Tomate Saladet"
+                />
               </div>
-              <button
-                onClick={cerrarModal}
-                className="text-adm-muted hover:text-adm-danger p-2 transition-colors"
-              >
-                <X className="w-6 h-6" />
-              </button>
-            </div>
-
-            <div className="p-8 max-h-[70dvh] overflow-y-auto custom-scrollbar">
-              <form
-                id="formInsumo"
-                onSubmit={handleSubmit}
-                className="space-y-6"
-              >
-                {/* BLOQUE A: IDENTIFICACIÓN */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-bold text-adm-muted mb-2">
-                      Nombre del Insumo *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={formData.nombre}
-                      onChange={(e) =>
-                        setFormData({ ...formData, nombre: e.target.value })
-                      }
-                      className="w-full bg-adm-bg border-2 border-adm-field text-adm-ink font-bold px-4 py-4 rounded-ui outline-none focus:border-adm-info"
-                      placeholder="Ej: Tomate Saladet"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-adm-muted mb-2">
-                      Código POS (Opcional)
-                    </label>
-                    <input
-                      type="text"
-                      value={formData.codigo}
-                      onChange={(e) =>
-                        setFormData({ ...formData, codigo: e.target.value })
-                      }
-                      className="w-full bg-adm-bg border-2 border-adm-field text-adm-ink font-mono font-bold px-4 py-4 rounded-ui outline-none focus:border-adm-info uppercase"
-                      placeholder="TOM-01"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-adm-muted mb-2">
-                      Categoría
-                    </label>
-                    <select
-                      required
-                      aria-label="Categoría del insumo"
-                      value={formData.categoria}
-                      onChange={(e) =>
-                        setFormData({ ...formData, categoria: e.target.value })
-                      }
-                      className="w-full bg-adm-bg border-2 border-adm-field text-adm-ink font-bold px-4 py-4 rounded-ui outline-none focus:border-adm-info"
-                    >
-                      {/* Sin opción elegida de salida: la elige quien captura,
+              <div>
+                <label className="block text-[10px] font-bold text-adm-muted uppercase tracking-[0.16em] mb-1.5">
+                  Código POS (Opcional)
+                </label>
+                <input
+                  type="text"
+                  value={formData.codigo}
+                  onChange={(e) =>
+                    setFormData({ ...formData, codigo: e.target.value })
+                  }
+                  className="w-full bg-adm-bg border border-adm-field text-adm-ink font-mono font-medium px-3 py-2.5 rounded-ui outline-none uppercase focus:border-adm-accent text-sm"
+                  placeholder="TOM-01"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-adm-muted uppercase tracking-[0.16em] mb-1.5">
+                  Categoría
+                </label>
+                <select
+                  required
+                  aria-label="Categoría del insumo"
+                  value={formData.categoria}
+                  onChange={(e) =>
+                    setFormData({ ...formData, categoria: e.target.value })
+                  }
+                  className="w-full bg-adm-bg border border-adm-field text-adm-ink font-medium px-3 py-2.5 rounded-ui outline-none focus:border-adm-accent text-sm"
+                >
+                  {/* Sin opción elegida de salida: la elige quien captura,
                           no el programa. */}
-                      <option value="">(Elige una)</option>
-                      {categoriasCatalogo.map((cat) => (
+                  <option value="">(Elige una)</option>
+                  {categoriasCatalogo.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                  {categoriasSueltas.length > 0 && (
+                    // Las que ya usan insumos y NO están en la lista del
+                    // local. Se enseñan aparte para que se vean y se
+                    // arreglen, en vez de desaparecer y cambiar el dato.
+                    <optgroup label="Ya en uso, fuera de la lista">
+                      {categoriasSueltas.map((cat) => (
                         <option key={cat} value={cat}>
                           {cat}
                         </option>
                       ))}
-                      {categoriasSueltas.length > 0 && (
-                        // Las que ya usan insumos y NO están en la lista del
-                        // local. Se enseñan aparte para que se vean y se
-                        // arreglen, en vez de desaparecer y cambiar el dato.
-                        <optgroup label="Ya en uso, fuera de la lista">
-                          {categoriasSueltas.map((cat) => (
-                            <option key={cat} value={cat}>
-                              {cat}
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
-                      <option value="__nueva__">✏️ Nueva categoría...</option>
-                    </select>
-                    {formData.categoria === '__nueva__' && (
-                      <input
-                        type="text"
-                        required
-                        value={inputNuevaCat}
-                        onChange={(e) => setInputNuevaCat(e.target.value)}
-                        placeholder="Escribe la categoría"
-                        className="w-full mt-3 border-2 border-adm-info bg-white dark:bg-adm-bg p-4 rounded-ui outline-none font-bold text-adm-ink transition-colors"
-                        autoFocus
-                      />
-                    )}
-                  </div>
-                </div>
+                    </optgroup>
+                  )}
+                  <option value="__nueva__">✏️ Nueva categoría...</option>
+                </select>
+                {formData.categoria === '__nueva__' && (
+                  <input
+                    type="text"
+                    required
+                    value={inputNuevaCat}
+                    onChange={(e) => setInputNuevaCat(e.target.value)}
+                    placeholder="Escribe la categoría"
+                    className="w-full mt-3 border-2 border-adm-info bg-white dark:bg-adm-bg p-4 rounded-ui outline-none font-bold text-adm-ink transition-colors"
+                    autoFocus
+                  />
+                )}
+              </div>
+            </div>
 
-                {/* BLOQUE B: INVENTARIO Y COSTOS */}
-                <div className="bg-adm-bg p-6 rounded-ui-lg border border-adm-border space-y-6">
-                  <h3 className="text-[10px] font-black uppercase tracking-widest text-adm-muted flex items-center gap-2">
-                    <ArrowDownToLine className="w-4 h-4" /> Control Financiero y
-                    Stock
-                  </h3>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                    <div>
-                      <label className="block text-[10px] font-bold text-adm-muted uppercase tracking-widest mb-2">
-                        Unidad M. *
-                      </label>
-                      <select
-                        required
-                        aria-label="Unidad de medida"
-                        value={formData.unidad}
-                        onChange={(e) =>
-                          setFormData({ ...formData, unidad: e.target.value })
-                        }
-                        className="w-full bg-white dark:bg-adm-panel border-2 border-adm-field text-adm-ink font-black px-4 py-4 rounded-ui outline-none focus:border-adm-info"
-                      >
-                        <option value="">(Elige)</option>
-                        {unidades.map((u) => (
+            {/* BLOQUE B: INVENTARIO Y COSTOS */}
+            <div className="bg-adm-bg p-4 rounded-ui border border-adm-border space-y-4">
+              <h3 className="text-[10px] font-black uppercase tracking-widest text-adm-muted flex items-center gap-2">
+                <ArrowDownToLine className="w-4 h-4" /> Control Financiero y
+                Stock
+              </h3>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div>
+                  <label className="block text-[10px] font-bold text-adm-muted uppercase tracking-[0.16em] mb-1.5">
+                    Unidad M. *
+                  </label>
+                  <select
+                    required
+                    aria-label="Unidad de medida"
+                    value={formData.unidad}
+                    onChange={(e) =>
+                      setFormData({ ...formData, unidad: e.target.value })
+                    }
+                    className="w-full bg-white dark:bg-adm-panel border border-adm-field text-adm-ink font-medium px-3 py-2.5 rounded-ui outline-none focus:border-adm-accent text-sm"
+                  >
+                    <option value="">(Elige)</option>
+                    {unidades.map((u) => (
+                      <option key={u} value={u}>
+                        {u}
+                      </option>
+                    ))}
+                    {unidadesSueltas.length > 0 && (
+                      <optgroup label="Ya en uso, fuera de la lista">
+                        {unidadesSueltas.map((u) => (
                           <option key={u} value={u}>
                             {u}
                           </option>
                         ))}
-                        {unidadesSueltas.length > 0 && (
-                          <optgroup label="Ya en uso, fuera de la lista">
-                            {unidadesSueltas.map((u) => (
-                              <option key={u} value={u}>
-                                {u}
-                              </option>
-                            ))}
-                          </optgroup>
-                        )}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-bold text-adm-muted uppercase tracking-widest mb-2">
-                        Costo Base *
-                      </label>
-                      <div className="relative">
-                        <span className="absolute left-4 top-1/2 -translate-y-1/2 text-adm-muted font-black">
-                          $
-                        </span>
-                        <input
-                          type="number"
-                          // `any` y no 0.01: en ml y g el costo por unidad
-                          // baja de un centavo (leche a $25/L = 0.025 por
-                          // ml) y el navegador rechazaba guardarlo.
-                          step="any"
-                          min="0"
-                          required
-                          value={formData.precio}
-                          onChange={(e) =>
-                            setFormData({ ...formData, precio: e.target.value })
-                          }
-                          className="w-full bg-white dark:bg-adm-panel border-2 border-adm-field text-adm-ink font-black pl-8 pr-3 py-4 rounded-ui outline-none focus:border-adm-info"
-                        />
-                      </div>
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-bold text-adm-muted uppercase tracking-widest mb-2">
-                        Stock Mín. *
-                      </label>
-                      <input
-                        type="number"
-                        step="0.001"
-                        min="0"
-                        required
-                        value={formData.min}
-                        onChange={(e) =>
-                          setFormData({ ...formData, min: e.target.value })
-                        }
-                        className="w-full bg-adm-warn/10 border-2 border-adm-warn/30 text-adm-warn font-black px-4 py-4 rounded-ui outline-none focus:border-adm-warn text-center"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-bold text-adm-muted uppercase tracking-widest mb-2">
-                        Físico Actual
-                      </label>
-                      <input
-                        type="number"
-                        step="0.001"
-                        value={formData.stock}
-                        onChange={(e) =>
-                          setFormData({ ...formData, stock: e.target.value })
-                        }
-                        className="w-full bg-adm-ok/10 border-2 border-adm-ok/30 text-adm-ok font-black px-4 py-4 rounded-ui outline-none focus:border-adm-ok text-center"
-                      />
-                    </div>
-                  </div>
-                  {/* Para lo que no se descuenta por venta: salsas, agua
-                      mineral, el Clamato. Se cuenta por botella acabada. */}
-                  <div>
-                    <label className="block text-[10px] font-bold text-adm-muted uppercase tracking-widest mb-2">
-                      Se da de baja por pieza en
-                    </label>
-                    <select
-                      aria-label="Se da de baja por pieza en"
-                      value={formData.baja_en}
+                      </optgroup>
+                    )}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-adm-muted uppercase tracking-[0.16em] mb-1.5">
+                    Costo Base *
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-adm-muted font-black">
+                      $
+                    </span>
+                    <input
+                      type="number"
+                      // `any` y no 0.01: en ml y g el costo por unidad
+                      // baja de un centavo (leche a $25/L = 0.025 por
+                      // ml) y el navegador rechazaba guardarlo.
+                      step="any"
+                      min="0"
+                      required
+                      value={formData.precio}
                       onChange={(e) =>
-                        setFormData({ ...formData, baja_en: e.target.value })
+                        setFormData({ ...formData, precio: e.target.value })
                       }
-                      className="w-full bg-white dark:bg-adm-panel border-2 border-adm-field text-adm-ink font-bold px-4 py-4 rounded-ui outline-none focus:border-adm-info"
-                    >
-                      <option value="">En ninguna estación</option>
-                      {estaciones.map((e) => (
-                        <option key={e} value={e}>
-                          {e}
-                        </option>
-                      ))}
-                    </select>
-                    <p className="mt-2 text-xs text-adm-muted">
-                      Sale en El Comal, en el botón "Se terminó" de esa
-                      estación.
-                    </p>
+                      className="w-full bg-white dark:bg-adm-panel border border-adm-field text-adm-ink font-medium pl-8 pr-3 py-2.5 rounded-ui outline-none focus:border-adm-accent text-sm"
+                    />
                   </div>
                 </div>
-              </form>
+                <div>
+                  <label className="block text-[10px] font-bold text-adm-muted uppercase tracking-[0.16em] mb-1.5">
+                    Stock Mín. *
+                  </label>
+                  <input
+                    type="number"
+                    step="0.001"
+                    min="0"
+                    required
+                    value={formData.min}
+                    onChange={(e) =>
+                      setFormData({ ...formData, min: e.target.value })
+                    }
+                    className="w-full bg-adm-panel border border-adm-field text-adm-ink font-medium text-sm px-3 py-2.5 rounded-ui outline-none focus:border-adm-accent"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-adm-muted uppercase tracking-[0.16em] mb-1.5">
+                    Físico Actual
+                  </label>
+                  <input
+                    type="number"
+                    step="0.001"
+                    value={formData.stock}
+                    onChange={(e) =>
+                      setFormData({ ...formData, stock: e.target.value })
+                    }
+                    className="w-full bg-adm-panel border border-adm-field text-adm-ink font-medium text-sm px-3 py-2.5 rounded-ui outline-none focus:border-adm-accent"
+                  />
+                </div>
+              </div>
+              {/* Para lo que no se descuenta por venta: salsas, agua
+                      mineral, el Clamato. Se cuenta por botella acabada. */}
+              <div>
+                <label className="block text-[10px] font-bold text-adm-muted uppercase tracking-[0.16em] mb-1.5">
+                  Se da de baja por pieza en
+                </label>
+                <select
+                  aria-label="Se da de baja por pieza en"
+                  value={formData.baja_en}
+                  onChange={(e) =>
+                    setFormData({ ...formData, baja_en: e.target.value })
+                  }
+                  className="w-full bg-white dark:bg-adm-panel border border-adm-field text-adm-ink font-medium px-3 py-2.5 rounded-ui outline-none focus:border-adm-accent text-sm"
+                >
+                  <option value="">En ninguna estación</option>
+                  {estaciones.map((e) => (
+                    <option key={e} value={e}>
+                      {e}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-2 text-xs text-adm-muted">
+                  Sale en El Comal, en el botón "Se terminó" de esa estación.
+                </p>
+              </div>
             </div>
-
-            <div className="p-6 border-t border-adm-border bg-adm-bg flex gap-4 shrink-0">
-              <button
-                type="button"
-                onClick={cerrarModal}
-                className="flex-1 py-4 rounded-ui border-2 border-adm-border text-adm-muted dark:text-adm-ink font-black hover:bg-adm-chip dark:hover:bg-adm-border transition-colors"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                form="formInsumo"
-                className="flex-1 bg-adm-info hover:bg-adm-info text-adm-info-fg font-black py-4 rounded-ui shadow-lg shadow-adm-info/30 transition-transform active:scale-95 flex items-center justify-center gap-2"
-              >
-                {itemEditando ? 'Guardar Cambios' : 'Registrar Insumo'}
-              </button>
-            </div>
-          </div>
-        </div>
+          </form>
+        </Modal>
       )}
 
       {/* ─── MODAL ELIMINAR (SOFT DELETE) ─── */}
       {confirmDelete && (
-        <div className="fixed inset-0 bg-adm-ink/80 dark:bg-adm-bg/80 backdrop-blur-md z-[100] flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-white dark:bg-adm-panel rounded-ui-lg border-2 border-adm-border w-full max-w-sm shadow-2xl p-8 text-center animate-in zoom-in-95">
-            <div className="w-20 h-20 bg-adm-danger/15 text-adm-danger rounded-full flex items-center justify-center mx-auto mb-6">
-              <Trash2 className="w-10 h-10" />
-            </div>
-            <h2 className="text-2xl font-bold font-fraunces text-adm-ink mb-2">
-              ¿Ocultar Insumo?
-            </h2>
-            <p className="text-adm-muted font-bold text-sm mb-8">
-              El insumo {confirmDelete.nombre} se ocultará de las listas para no
-              afectar recetas antiguas.
-            </p>
-            <div className="flex flex-col gap-3">
-              <button
-                onClick={handleEliminar}
-                className="w-full py-4 bg-adm-danger dark:hover:bg-adm-warn text-adm-danger-fg font-black rounded-ui shadow-lg transition-transform active:scale-95"
-              >
-                Sí, Ocultar
-              </button>
-              <button
-                onClick={() => setConfirmDelete(null)}
-                className="w-full py-4 bg-adm-chip dark:bg-adm-bg hover:bg-adm-chip dark:hover:bg-adm-border text-adm-ink font-bold rounded-ui transition-colors border border-adm-border"
-              >
-                Cancelar
-              </button>
-            </div>
-          </div>
-        </div>
+        <ConfirmModal
+          icono={Trash2}
+          titulo="¿Ocultar Insumo?"
+          mensaje={
+            <>
+              El insumo{' '}
+              <strong className="text-adm-ink">{confirmDelete.nombre}</strong>{' '}
+              se ocultará de las listas para no afectar recetas antiguas.
+            </>
+          }
+          textoConfirmar="Sí, Ocultar"
+          onCancelar={() => setConfirmDelete(null)}
+          onConfirmar={handleEliminar}
+        />
       )}
     </PageShell>
   );

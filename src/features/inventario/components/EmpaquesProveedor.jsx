@@ -104,7 +104,7 @@ export default function EmpaquesProveedor({ proveedor, onCerrar }) {
       onClose={onCerrar}
       ancho="max-w-2xl"
       pie={
-        <Button type="button" variante="fantasma" onClick={onCerrar}>
+        <Button type="button" variante="secundario" onClick={onCerrar}>
           Cerrar
         </Button>
       }

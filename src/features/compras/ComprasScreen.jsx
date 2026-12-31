@@ -10,6 +10,8 @@ import {
   IconButton,
   DataTable,
   ConfirmModal,
+  Modal,
+  Button,
 } from '../../components/ui';
 import { useSyncStore } from '../../store/useSyncStore';
 import {
@@ -39,7 +41,6 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { useCierreConEscape } from '../../hooks/useCierreConEscape';
 import { abrirFuera, motivoLegible } from '../../lib/Abrir';
 import { formatoDinero, formatoImporte } from '../../lib/Dinero';
 import {
@@ -462,7 +463,6 @@ export default function ComprasScreen() {
 
   // El cuadro de «orden emitida» cierra con `finalizarFlujoOrden`, igual que su
   // botón: vaciar el carrito es parte de cerrarlo, no un efecto aparte.
-  useCierreConEscape(finalizarFlujoOrden, !!ordenExitosa);
 
   // ── Columnas del historial de órdenes ───────────────────────────────────
   // Sin onEditar: una orden emitida no se corrige, se cancela y se emite otra
@@ -941,41 +941,42 @@ export default function ComprasScreen() {
 
       {/* ─── MODAL ÉXITO ─── */}
       {ordenExitosa && (
-        <div className="fixed inset-0 bg-adm-ink/90 dark:bg-adm-bg/90 backdrop-blur-md z-[150] flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-white dark:bg-adm-panel rounded-ui-lg w-full max-w-md p-10 text-center shadow-2xl border-2 border-adm-border transition-colors animate-in zoom-in-95 duration-media">
-            <CheckCircle className="w-20 h-20 text-adm-ok mx-auto mb-6" />
-            <h2 className="text-3xl font-black text-adm-ink mb-2 tracking-tight">
-              ¡Emitida!
-            </h2>
-            <p className="text-adm-muted font-bold mb-8">
-              Folio:{' '}
-              <span className="text-adm-info">{ordenExitosa.numero}</span>
-            </p>
-
-            <div className="space-y-3">
-              <button
-                onClick={() => enviarPorWhatsApp(ordenExitosa, true)}
-                // #25D366 es el verde de MARCA de WhatsApp, no del tenant:
-                // este botón debe reconocerse como "WhatsApp" en cualquier tema.
-                className="w-full bg-[#25D366] hover:bg-[#1ebd59] text-white py-4 rounded-ui font-black flex items-center justify-center gap-2 shadow-lg transition-colors active:scale-95"
-              >
-                <MessageCircle className="w-5 h-5" /> WhatsApp
-              </button>
-              <button
-                onClick={() => enviarPorCorreo(ordenExitosa, true)}
-                className="w-full bg-adm-bg hover:bg-adm-chip text-adm-ink py-4 rounded-ui font-black flex items-center justify-center gap-2 shadow-lg border border-adm-border transition-colors active:scale-95"
-              >
-                <Mail className="w-5 h-5" /> Enviar por Correo
-              </button>
-              <button
-                onClick={finalizarFlujoOrden}
-                className="w-full text-adm-muted font-bold py-3 hover:text-adm-muted dark:hover:text-adm-ink transition-colors"
-              >
-                Cerrar
-              </button>
+        <Modal
+          titulo="¡Emitida!"
+          ancho="max-w-sm"
+          onClose={finalizarFlujoOrden}
+          pie={
+            <Button variante="secundario" onClick={finalizarFlujoOrden}>
+              Cerrar
+            </Button>
+          }
+        >
+          <div className="text-center">
+            <div className="w-14 h-14 rounded-ui bg-adm-ok/10 text-adm-ok flex items-center justify-center mx-auto mb-4">
+              <CheckCircle className="w-7 h-7" />
             </div>
+            <p className="text-sm text-adm-muted">
+              Folio:{' '}
+              <strong className="text-adm-ink">{ordenExitosa.numero}</strong>
+            </p>
           </div>
-        </div>
+          <div className="space-y-3">
+            <button
+              onClick={() => enviarPorWhatsApp(ordenExitosa, true)}
+              // #25D366 es el verde de MARCA de WhatsApp, no del tenant:
+              // este botón debe reconocerse como "WhatsApp" en cualquier tema.
+              className="w-full bg-[#25D366] hover:bg-[#1ebd59] text-white py-3 rounded-ui font-black flex items-center justify-center gap-2 transition-colors active:scale-95"
+            >
+              <MessageCircle className="w-5 h-5" /> WhatsApp
+            </button>
+            <button
+              onClick={() => enviarPorCorreo(ordenExitosa, true)}
+              className="w-full bg-adm-bg hover:bg-adm-chip text-adm-ink py-3 rounded-ui font-black flex items-center justify-center gap-2 border border-adm-border transition-colors active:scale-95"
+            >
+              <Mail className="w-5 h-5" /> Enviar por Correo
+            </button>
+          </div>
+        </Modal>
       )}
 
       {/* Cancelar una orden es destructivo: se pregunta con el modal del

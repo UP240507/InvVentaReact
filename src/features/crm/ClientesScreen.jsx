@@ -10,9 +10,10 @@ import {
   SegmentedControl,
   IconButton,
   DataTable,
+  Modal,
+  ConfirmModal,
 } from '../../components/ui';
 import { useSyncStore } from '../../store/useSyncStore';
-import { useCierreConEscape } from '../../hooks/useCierreConEscape';
 import { localDB } from '../../store/localDB';
 import {
   Users,
@@ -20,7 +21,6 @@ import {
   Search,
   Edit3,
   Trash2,
-  X,
   Phone,
   Mail,
   Cake,
@@ -93,9 +93,6 @@ export default function CrmScreen() {
   // cierra igual que su propio botón de cancelar.
   // El panel de detalle se cierra por `detalleCliente`, que es su estado; se
   // activa por `clienteVivo`, que es lo que de verdad se está pintando.
-  useCierreConEscape(() => setShowModal(false), showModal);
-  useCierreConEscape(() => setDetalleCliente(null), !!clienteVivo);
-  useCierreConEscape(() => setItemAEliminar(null), !!itemAEliminar);
 
   // 🌟 FIX: FUNCIÓN DESTRUCTORA DE DUPLICADOS (Asegura unicidad por ID)
   const upsertClienteLocal = (payload) => {
@@ -389,357 +386,283 @@ export default function CrmScreen() {
 
       {/* MODAL FORMULARIO */}
       {showModal && (
-        <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-adm-ink/60 dark:bg-adm-bg/80 backdrop-blur-md animate-in fade-in">
-          <div className="bg-white dark:bg-adm-panel rounded-ui-lg w-full max-w-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90dvh] border-2 border-adm-border animate-in zoom-in-95 duration-media transition-colors">
-            <div className="p-8 border-b border-adm-border flex justify-between items-center bg-adm-bg transition-colors">
-              <div className="flex items-center gap-4">
-                <div className="bg-adm-danger p-3 rounded-ui shadow-lg shadow-adm-danger/30">
-                  <Heart className="w-6 h-6 text-adm-bg" />
-                </div>
-                <div>
-                  <h3 className="text-2xl font-bold font-fraunces text-adm-ink leading-tight">
-                    {editId ? 'Perfil de Cliente' : 'Nuevo Cliente'}
-                  </h3>
-                  <p className="text-sm font-bold text-adm-muted">
-                    Datos y preferencias de servicio
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowModal(false)}
-                className="text-adm-muted hover:text-adm-danger p-2 transition-colors"
-              >
-                <X className="w-6 h-6" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-8 custom-scrollbar">
-              <form id="formCrm" onSubmit={guardar} className="space-y-6">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div className="space-y-2 md:col-span-2">
-                    <label className="text-xs font-black text-adm-muted uppercase tracking-widest px-2">
-                      Nombre Completo *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={form.nombre}
-                      onChange={(e) =>
-                        setForm({ ...form, nombre: e.target.value })
-                      }
-                      placeholder="Ej. Mariana Ríos"
-                      className="w-full px-6 py-4 bg-adm-bg border-2 border-adm-field rounded-ui-lg font-black text-adm-ink focus:border-adm-danger dark:focus:border-adm-info outline-none transition-all"
-                    />
-                  </div>
-
-                  <div className="space-y-2">
-                    <label className="text-xs font-black text-adm-muted uppercase tracking-widest px-2">
-                      Teléfono (WhatsApp)
-                    </label>
-                    <input
-                      type="tel"
-                      value={form.telefono}
-                      onChange={(e) =>
-                        setForm({ ...form, telefono: e.target.value })
-                      }
-                      placeholder="000 000 0000"
-                      className="w-full px-6 py-4 bg-adm-bg border-2 border-adm-field rounded-ui-lg font-bold text-adm-ink outline-none focus:border-adm-danger dark:focus:border-adm-info transition-all"
-                    />
-                  </div>
-
-                  <div className="space-y-2">
-                    <label className="text-xs font-black text-adm-muted uppercase tracking-widest px-2">
-                      Cumpleaños
-                    </label>
-                    <input
-                      type="date"
-                      value={form.cumpleanos}
-                      onChange={(e) =>
-                        setForm({ ...form, cumpleanos: e.target.value })
-                      }
-                      className="w-full px-6 py-4 bg-adm-bg border-2 border-adm-field rounded-ui-lg font-bold text-adm-muted outline-none focus:border-adm-danger dark:focus:border-adm-info transition-all"
-                    />
-                  </div>
-
-                  <div className="space-y-2 md:col-span-2">
-                    <label className="text-xs font-black text-adm-muted uppercase tracking-widest px-2">
-                      Correo Electrónico
-                    </label>
-                    <input
-                      type="email"
-                      value={form.email}
-                      onChange={(e) =>
-                        setForm({ ...form, email: e.target.value })
-                      }
-                      placeholder="cliente@correo.com"
-                      className="w-full px-6 py-4 bg-adm-bg border-2 border-adm-field rounded-ui-lg font-bold text-adm-ink outline-none focus:border-adm-danger dark:focus:border-adm-info transition-all"
-                    />
-                  </div>
-
-                  <div className="space-y-2">
-                    <label className="text-xs font-black text-adm-muted uppercase tracking-widest px-2">
-                      RFC (facturación)
-                    </label>
-                    <input
-                      type="text"
-                      value={form.rfc}
-                      onChange={(e) =>
-                        setForm({ ...form, rfc: e.target.value.toUpperCase() })
-                      }
-                      placeholder="XAXX010101000"
-                      maxLength={13}
-                      className="w-full px-6 py-4 bg-adm-bg border-2 border-adm-field rounded-ui-lg font-bold text-adm-ink outline-none focus:border-adm-danger dark:focus:border-adm-info transition-all uppercase"
-                    />
-                  </div>
-
-                  <div className="space-y-2">
-                    <label className="text-xs font-black text-adm-muted uppercase tracking-widest px-2">
-                      Razón Social
-                    </label>
-                    <input
-                      type="text"
-                      value={form.razon_social}
-                      onChange={(e) =>
-                        setForm({ ...form, razon_social: e.target.value })
-                      }
-                      placeholder="Como aparece en su CSF"
-                      className="w-full px-6 py-4 bg-adm-bg border-2 border-adm-field rounded-ui-lg font-bold text-adm-ink outline-none focus:border-adm-danger dark:focus:border-adm-info transition-all"
-                    />
-                  </div>
-
-                  <div className="space-y-2 md:col-span-2">
-                    <label
-                      className="text-xs font-black text-adm-muted dark:text-adm-muted uppercase t
-acking-widest px-2 flex justify-between"
-                    >
-                      <span>Preferencias y Notas</span>
-                      <span className="text-adm-danger">
-                        Alergias, mesa favorita, etc.
-                      </span>
-                    </label>
-                    <textarea
-                      rows="3"
-                      value={form.preferencias}
-                      onChange={(e) =>
-                        setForm({ ...form, preferencias: e.target.value })
-                      }
-                      placeholder="Ej. Alérgico a los mariscos. Siempre pide hielo extra."
-                      className="w-full px-6 py-4 bg-adm-bg border-2 border-adm-field rounded-ui-lg font-bold text-adm-ink outline-none focus:border-adm-danger dark:focus:border-adm-info transition-all resize-none"
-                    />
-                  </div>
-                </div>
-              </form>
-            </div>
-
-            <div className="p-6 border-t border-adm-border bg-adm-bg flex gap-4 transition-colors">
-              <button
-                onClick={() => setShowModal(false)}
-                className="flex-1 py-4 bg-white dark:bg-adm-panel border-2 border-adm-border text-adm-muted dark:text-adm-ink font-black rounded-ui transition-all active:scale-95"
-              >
+        <Modal
+          titulo={editId ? 'Perfil de Cliente' : 'Nuevo Cliente'}
+          subtitulo="Datos y preferencias de servicio"
+          icono={Heart}
+          ancho="max-w-2xl"
+          onClose={() => setShowModal(false)}
+          pie={
+            <>
+              <Button variante="secundario" onClick={() => setShowModal(false)}>
                 Cancelar
-              </button>
-              <button
-                type="submit"
-                form="formCrm"
-                className="flex-1 py-4 bg-adm-accent hover:opacity-90 text-adm-accent-fg font-black rounded-ui shadow-xl hover:scale-105 active:scale-95 transition-all"
-              >
-                <Save className="w-5 h-5 inline mr-2" />{' '}
+              </Button>
+              <Button type="submit" form="formCrm" icono={Save}>
                 {editId ? 'Guardar Cambios' : 'Registrar Cliente'}
-              </button>
+              </Button>
+            </>
+          }
+        >
+          <form id="formCrm" onSubmit={guardar} className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="md:col-span-2">
+                <label className="block text-[10px] font-bold text-adm-muted uppercase tracking-[0.16em] mb-1.5">
+                  Nombre Completo *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={form.nombre}
+                  onChange={(e) => setForm({ ...form, nombre: e.target.value })}
+                  placeholder="Ej. Mariana Ríos"
+                  className="w-full px-3 py-2.5 bg-adm-bg border border-adm-field rounded-ui font-medium text-adm-ink outline-none transition-all focus:border-adm-accent text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold text-adm-muted uppercase tracking-[0.16em] mb-1.5">
+                  Teléfono (WhatsApp)
+                </label>
+                <input
+                  type="tel"
+                  value={form.telefono}
+                  onChange={(e) =>
+                    setForm({ ...form, telefono: e.target.value })
+                  }
+                  placeholder="000 000 0000"
+                  className="w-full px-3 py-2.5 bg-adm-bg border border-adm-field rounded-ui font-medium text-adm-ink outline-none transition-all focus:border-adm-accent text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold text-adm-muted uppercase tracking-[0.16em] mb-1.5">
+                  Cumpleaños
+                </label>
+                <input
+                  type="date"
+                  value={form.cumpleanos}
+                  onChange={(e) =>
+                    setForm({ ...form, cumpleanos: e.target.value })
+                  }
+                  className="w-full px-3 py-2.5 bg-adm-bg border border-adm-field rounded-ui font-medium text-adm-muted outline-none transition-all focus:border-adm-accent text-sm"
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="block text-[10px] font-bold text-adm-muted uppercase tracking-[0.16em] mb-1.5">
+                  Correo Electrónico
+                </label>
+                <input
+                  type="email"
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  placeholder="cliente@correo.com"
+                  className="w-full px-3 py-2.5 bg-adm-bg border border-adm-field rounded-ui font-medium text-adm-ink outline-none transition-all focus:border-adm-accent text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold text-adm-muted uppercase tracking-[0.16em] mb-1.5">
+                  RFC (facturación)
+                </label>
+                <input
+                  type="text"
+                  value={form.rfc}
+                  onChange={(e) =>
+                    setForm({ ...form, rfc: e.target.value.toUpperCase() })
+                  }
+                  placeholder="XAXX010101000"
+                  maxLength={13}
+                  className="w-full px-3 py-2.5 bg-adm-bg border border-adm-field rounded-ui font-medium text-adm-ink outline-none transition-all uppercase focus:border-adm-accent text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold text-adm-muted uppercase tracking-[0.16em] mb-1.5">
+                  Razón Social
+                </label>
+                <input
+                  type="text"
+                  value={form.razon_social}
+                  onChange={(e) =>
+                    setForm({ ...form, razon_social: e.target.value })
+                  }
+                  placeholder="Como aparece en su CSF"
+                  className="w-full px-3 py-2.5 bg-adm-bg border border-adm-field rounded-ui font-medium text-adm-ink outline-none transition-all focus:border-adm-accent text-sm"
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="flex justify-between gap-2 text-[10px] font-bold text-adm-muted uppercase tracking-[0.16em] mb-1.5">
+                  <span>Preferencias y Notas</span>
+                  <span className="hidden sm:inline text-adm-danger">
+                    Alergias, mesa favorita, etc.
+                  </span>
+                </label>
+                <textarea
+                  rows="3"
+                  value={form.preferencias}
+                  onChange={(e) =>
+                    setForm({ ...form, preferencias: e.target.value })
+                  }
+                  placeholder="Ej. Alérgico a los mariscos. Siempre pide hielo extra."
+                  className="w-full px-3 py-2.5 bg-adm-bg border border-adm-field rounded-ui font-medium text-adm-ink outline-none transition-all resize-none focus:border-adm-accent text-sm"
+                />
+              </div>
             </div>
-          </div>
-        </div>
+          </form>
+        </Modal>
       )}
 
       {/* PANEL DE DETALLE: stats en vivo + historial de consumo */}
       {clienteVivo && (
-        <div
-          className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-adm-ink/60 dark:bg-adm-bg/80 backdrop-blur-md animate-in fade-in"
-          onClick={() => setDetalleCliente(null)}
-        >
-          <div
-            className="bg-white dark:bg-adm-panel rounded-ui-lg w-full max-w-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90dvh] border-2 border-adm-border animate-in zoom-in-95 duration-media transition-colors"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="p-8 border-b border-adm-border flex justify-between items-center bg-adm-bg transition-colors">
-              <div className="flex items-center gap-4 min-w-0">
-                <div className="w-14 h-14 rounded-ui flex items-center justify-center font-black text-xl shrink-0 bg-adm-danger/10 text-adm-danger shadow-inner">
-                  {(clienteVivo.nombre || '?')[0].toUpperCase()}
-                </div>
-                <div className="min-w-0">
-                  <h3 className="text-2xl font-bold font-fraunces text-adm-ink leading-tight truncate">
-                    {clienteVivo.nombre}
-                  </h3>
-                  <p className="text-sm font-bold text-adm-muted flex items-center gap-2 flex-wrap">
-                    {clienteVivo.telefono && (
-                      <span className="flex items-center gap-1">
-                        <Phone className="w-3.5 h-3.5" /> {clienteVivo.telefono}
-                      </span>
-                    )}
-                    {clienteVivo.email && (
-                      <span className="flex items-center gap-1">
-                        <Mail className="w-3.5 h-3.5" /> {clienteVivo.email}
-                      </span>
-                    )}
-                    {cumpleEsteMes(clienteVivo.cumpleanos) && (
-                      <span className="flex items-center gap-1 text-adm-danger">
-                        <Cake className="w-3.5 h-3.5" /> ¡Cumple este mes!
-                      </span>
-                    )}
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setDetalleCliente(null)}
-                className="text-adm-muted hover:text-adm-danger p-2 transition-colors shrink-0"
-              >
-                <X className="w-6 h-6" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-8 custom-scrollbar space-y-6">
-              {/* Stats reales (alimentadas por la RPC, eco realtime en vivo) */}
-              <div className="grid grid-cols-3 gap-4">
-                <div className="bg-adm-bg p-4 rounded-ui border border-adm-border text-center">
-                  <p className="text-[9px] font-black text-adm-muted uppercase tracking-wider mb-1">
-                    Visitas
-                  </p>
-                  <p className="text-2xl font-black text-adm-ink">
-                    {Number(clienteVivo.visitas) || 0}
-                  </p>
-                </div>
-                <div className="bg-adm-bg p-4 rounded-ui border border-adm-border text-center">
-                  <p className="text-[9px] font-black text-adm-muted uppercase tracking-wider mb-1">
-                    Total Gastado
-                  </p>
-                  <p className="text-2xl font-black text-adm-ink">
-                    {formatoDinero(Number(clienteVivo.total_gastado || 0))}
-                  </p>
-                </div>
-                <div className="bg-adm-warn/10 p-4 rounded-ui border border-adm-warn/30 text-center">
-                  <p className="text-[9px] font-black text-adm-warn uppercase tracking-wider mb-1 flex items-center justify-center gap-1">
-                    <Star className="w-3 h-3" /> Puntos
-                  </p>
-                  <p className="text-2xl font-black text-adm-warn">
-                    {Number(clienteVivo.puntos_lealtad) || 0}
-                  </p>
-                </div>
-              </div>
-
-              {(clienteVivo.rfc || clienteVivo.razon_social) && (
-                <div className="bg-adm-bg p-4 rounded-ui border border-adm-border">
-                  <p className="text-[9px] font-black text-adm-muted uppercase tracking-wider mb-1 flex items-center gap-1.5">
-                    <Receipt className="w-3.5 h-3.5" /> Datos de facturación
-                  </p>
-                  <p className="font-black text-adm-ink text-sm">
-                    {clienteVivo.razon_social || '—'}
-                  </p>
-                  <p className="font-bold text-adm-muted text-xs uppercase">
-                    {clienteVivo.rfc || 'Sin RFC'}
-                  </p>
-                </div>
+        <Modal
+          titulo={clienteVivo.nombre}
+          subtitulo={
+            <span className="flex items-center gap-x-3 gap-y-1 flex-wrap">
+              {clienteVivo.telefono && (
+                <span className="flex items-center gap-1">
+                  <Phone className="w-3.5 h-3.5" /> {clienteVivo.telefono}
+                </span>
               )}
-
-              {clienteVivo.preferencias && (
-                <div className="flex items-start gap-3 text-xs font-bold text-adm-danger bg-adm-danger/50 border border-adm-danger/30 px-4 py-3 rounded-ui">
-                  <MessageSquare className="w-4 h-4 text-adm-danger shrink-0 mt-0.5" />
-                  <span>{clienteVivo.preferencias}</span>
-                </div>
+              {clienteVivo.email && (
+                <span className="flex items-center gap-1">
+                  <Mail className="w-3.5 h-3.5" /> {clienteVivo.email}
+                </span>
               )}
-
-              {/* Historial de consumo (ventas locales con cliente_id) */}
-              <div>
-                <p className="text-xs font-black text-adm-muted uppercase tracking-widest mb-3 flex items-center gap-2">
-                  <History className="w-4 h-4" /> Historial de consumo
-                </p>
-                {historialDetalle.length === 0 ? (
-                  <p className="text-sm font-bold text-adm-muted bg-adm-bg rounded-ui border border-dashed border-adm-border p-6 text-center">
-                    Sin ventas asociadas en este dispositivo todavía. Asocia al
-                    cliente desde el cobro en el POS.
-                  </p>
-                ) : (
-                  <div className="space-y-2">
-                    {historialDetalle.map((v) => (
-                      <div
-                        key={v.id}
-                        className="flex justify-between items-center bg-adm-bg rounded-ui border border-adm-border px-4 py-3"
-                      >
-                        <div>
-                          <p className="font-black text-adm-ink text-sm">
-                            {v.folio}
-                          </p>
-                          <p className="text-[10px] font-bold text-adm-muted">
-                            {v.fecha
-                              ? formatoLocal(new Date(v.fecha), {
-                                  dateStyle: 'medium',
-                                  timeStyle: 'short',
-                                })
-                              : ''}
-                            {v.metodo_pago ? ` · ${v.metodo_pago}` : ''}
-                          </p>
-                        </div>
-                        <p className="font-black text-adm-ink">
-                          {formatoDinero(Number(v.total || 0))}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="p-6 border-t border-adm-border bg-adm-bg flex gap-4 transition-colors">
-              <button
+              {cumpleEsteMes(clienteVivo.cumpleanos) && (
+                <span className="flex items-center gap-1 text-adm-danger">
+                  <Cake className="w-3.5 h-3.5" /> ¡Cumple este mes!
+                </span>
+              )}
+            </span>
+          }
+          inicial={(clienteVivo.nombre || '?')[0].toUpperCase()}
+          ancho="max-w-2xl"
+          onClose={() => setDetalleCliente(null)}
+          cerrarAlTocarFuera
+          pie={
+            <>
+              <Button
+                variante="secundario"
                 onClick={() => setDetalleCliente(null)}
-                className="flex-1 py-4 bg-white dark:bg-adm-panel border-2 border-adm-border text-adm-muted dark:text-adm-ink font-black rounded-ui transition-all active:scale-95"
               >
                 Cerrar
-              </button>
-              <button
+              </Button>
+              <Button
+                icono={Edit3}
                 onClick={() => {
                   const c = clienteVivo;
                   setDetalleCliente(null);
                   abrirEditar(c);
                 }}
-                className="flex-1 py-4 bg-adm-accent hover:opacity-90 text-adm-accent-fg font-black rounded-ui shadow-xl transition-all active:scale-95 flex items-center justify-center gap-2"
               >
-                <Edit3 className="w-5 h-5" /> Editar perfil
-              </button>
+                Editar perfil
+              </Button>
+            </>
+          }
+        >
+          {/* Stats reales (alimentadas por la RPC, eco realtime en vivo) */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div className="bg-adm-bg p-4 rounded-ui border border-adm-border text-center">
+              <p className="text-[9px] font-black text-adm-muted uppercase tracking-wider mb-1">
+                Visitas
+              </p>
+              <p className="text-xl font-black tabular-nums text-adm-ink">
+                {Number(clienteVivo.visitas) || 0}
+              </p>
+            </div>
+            <div className="bg-adm-bg p-4 rounded-ui border border-adm-border text-center col-span-2 sm:col-span-1 order-last sm:order-none">
+              <p className="text-[9px] font-black text-adm-muted uppercase tracking-wider mb-1">
+                Total Gastado
+              </p>
+              <p className="text-xl font-black tabular-nums text-adm-ink">
+                {formatoDinero(Number(clienteVivo.total_gastado || 0))}
+              </p>
+            </div>
+            <div className="bg-adm-warn/10 p-4 rounded-ui border border-adm-warn/30 text-center">
+              <p className="text-[9px] font-black text-adm-warn uppercase tracking-wider mb-1 flex items-center justify-center gap-1">
+                <Star className="w-3 h-3" /> Puntos
+              </p>
+              <p className="text-xl font-black tabular-nums text-adm-warn">
+                {Number(clienteVivo.puntos_lealtad) || 0}
+              </p>
             </div>
           </div>
-        </div>
+
+          {(clienteVivo.rfc || clienteVivo.razon_social) && (
+            <div className="bg-adm-bg p-4 rounded-ui border border-adm-border">
+              <p className="text-[9px] font-black text-adm-muted uppercase tracking-wider mb-1 flex items-center gap-1.5">
+                <Receipt className="w-3.5 h-3.5" /> Datos de facturación
+              </p>
+              <p className="font-black text-adm-ink text-sm">
+                {clienteVivo.razon_social || '—'}
+              </p>
+              <p className="font-bold text-adm-muted text-xs uppercase">
+                {clienteVivo.rfc || 'Sin RFC'}
+              </p>
+            </div>
+          )}
+
+          {clienteVivo.preferencias && (
+            <div className="flex items-start gap-3 text-xs font-bold text-adm-danger bg-adm-danger/10 border border-adm-danger/30 px-4 py-3 rounded-ui">
+              <MessageSquare className="w-4 h-4 text-adm-danger shrink-0 mt-0.5" />
+              <span>{clienteVivo.preferencias}</span>
+            </div>
+          )}
+
+          {/* Historial de consumo (ventas locales con cliente_id) */}
+          <div>
+            <p className="text-xs font-black text-adm-muted uppercase tracking-widest mb-3 flex items-center gap-2">
+              <History className="w-4 h-4" /> Historial de consumo
+            </p>
+            {historialDetalle.length === 0 ? (
+              <p className="text-sm font-bold text-adm-muted bg-adm-bg rounded-ui border border-dashed border-adm-border p-6 text-center">
+                Sin ventas asociadas en este dispositivo todavía. Asocia al
+                cliente desde el cobro en el POS.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {historialDetalle.map((v) => (
+                  <div
+                    key={v.id}
+                    className="flex justify-between items-center bg-adm-bg rounded-ui border border-adm-border px-4 py-3"
+                  >
+                    <div>
+                      <p className="font-black text-adm-ink text-sm">
+                        {v.folio}
+                      </p>
+                      <p className="text-[10px] font-bold text-adm-muted">
+                        {v.fecha
+                          ? formatoLocal(new Date(v.fecha), {
+                              dateStyle: 'medium',
+                              timeStyle: 'short',
+                            })
+                          : ''}
+                        {v.metodo_pago ? ` · ${v.metodo_pago}` : ''}
+                      </p>
+                    </div>
+                    <p className="font-black text-adm-ink">
+                      {formatoDinero(Number(v.total || 0))}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </Modal>
       )}
 
       {/* MODAL ELIMINAR */}
       {itemAEliminar && (
-        <div className="fixed inset-0 bg-adm-ink/80 dark:bg-adm-bg/90 backdrop-blur-md z-[160] flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-white dark:bg-adm-panel rounded-ui-lg w-full max-w-sm p-10 text-center shadow-2xl border-2 border-adm-border animate-in zoom-in-95 transition-colors">
-            <div className="w-20 h-20 bg-adm-danger/10 text-adm-danger rounded-ui-lg flex items-center justify-center mx-auto mb-8 shadow-inner border border-adm-danger/30">
-              <Trash2 className="w-10 h-10" />
-            </div>
-            <h2 className="text-2xl font-bold font-fraunces text-adm-ink mb-3 tracking-tight">
-              ¿Eliminar Cliente?
-            </h2>
-            <p className="text-adm-muted font-bold mb-10 leading-relaxed text-sm">
-              Se perderán sus puntos y su historial de vida. Se recomienda solo
-              Bloquearlo.
-            </p>
-            <div className="flex gap-4">
-              <button
-                onClick={() => setItemAEliminar(null)}
-                className="flex-1 py-4 bg-adm-chip dark:bg-adm-bg text-adm-muted dark:text-adm-ink border border-transparent dark:border-adm-border font-black rounded-ui transition-all"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={eliminarDefinitivo}
-                className="flex-1 py-4 bg-adm-danger dark:hover:bg-adm-warn text-adm-danger-fg font-black rounded-ui shadow-xl transition-all"
-              >
-                Eliminar
-              </button>
-            </div>
-          </div>
-        </div>
+        <ConfirmModal
+          icono={Trash2}
+          titulo="¿Eliminar Cliente?"
+          mensaje="Se perderán sus puntos y su historial de vida. Se recomienda solo Bloquearlo."
+          textoConfirmar="Eliminar"
+          onCancelar={() => setItemAEliminar(null)}
+          onConfirmar={eliminarDefinitivo}
+        />
       )}
     </PageShell>
   );

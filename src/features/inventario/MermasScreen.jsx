@@ -1,6 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
 import { useAppStore } from '../../store/useAppStore';
-import { useCierreConEscape } from '../../hooks/useCierreConEscape';
 import {
   PageShell,
   PageHeader,
@@ -9,6 +8,7 @@ import {
   EmptyState,
   SearchField,
   DataTable,
+  Modal,
 } from '../../components/ui';
 import { useSyncStore } from '../../store/useSyncStore';
 import { useAuthStore } from '../auth/useAuthStore';
@@ -21,7 +21,6 @@ import {
   Search,
   AlertTriangle,
   PackageMinus,
-  X,
   ArchiveRestore,
 } from 'lucide-react';
 import { horaBase, horaBaseMs, formatoLocal } from '../../lib/Reloj';
@@ -231,7 +230,6 @@ export default function MermasScreen() {
   // Escape cierra este cuadro. Se pinta con un `div` suelto, así que no hereda
   // el cierre de los componentes base.
   // `cerrarModal` además limpia el borrador del ajuste.
-  useCierreConEscape(cerrarModal, isModalOpen);
 
   const formatNum = (num) =>
     Number(num).toLocaleString('es-MX', { maximumFractionDigits: 3 });
@@ -398,175 +396,148 @@ export default function MermasScreen() {
 
       {/* MODAL REGISTRO */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-adm-ink/60 dark:bg-adm-bg/80 backdrop-blur-sm z-[100] flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-white dark:bg-adm-panel rounded-ui-lg w-full max-w-lg shadow-2xl overflow-hidden border-2 border-adm-border animate-in zoom-in-95 transition-colors">
-            <div className="p-6 border-b border-adm-border flex justify-between items-center bg-adm-bg transition-colors">
-              <div className="flex items-center gap-3">
-                <div className="bg-adm-chip dark:bg-adm-border p-2 rounded-ui">
-                  <PackageMinus className="w-5 h-5 text-adm-ink" />
-                </div>
-                <h2 className="text-xl font-black text-adm-ink">
-                  Ajuste de Inventario
-                </h2>
-              </div>
-              <button
-                onClick={cerrarModal}
-                className="text-adm-muted hover:bg-adm-chip dark:hover:bg-adm-border p-2 rounded-full transition-colors"
+        <Modal
+          titulo="Ajuste de Inventario"
+          icono={PackageMinus}
+          onClose={cerrarModal}
+          pie={
+            <>
+              <Button variante="secundario" onClick={cerrarModal}>
+                Cancelar
+              </Button>
+              <Button type="submit" form="formAjuste">
+                Confirmar Ajuste
+              </Button>
+            </>
+          }
+        >
+          <form
+            id="formAjuste"
+            onSubmit={registrarAjuste}
+            className="space-y-5"
+          >
+            <div>
+              <label className="block text-[10px] font-bold text-adm-muted uppercase tracking-[0.16em] mb-1.5">
+                Insumo a afectar *
+              </label>
+              <select
+                value={insumoSeleccionado}
+                onChange={(e) => setInsumoSeleccionado(e.target.value)}
+                className="w-full bg-adm-bg border border-adm-field text-adm-ink font-medium px-3 py-2.5 rounded-ui outline-none transition-colors focus:border-adm-accent text-sm"
               >
-                <X className="w-5 h-5" />
-              </button>
+                <option value="">Selecciona un insumo...</option>
+                {(productos || [])
+                  .filter((p) => p.activo !== false)
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.nombre} (Stock: {formatoCantidad(p.stock, p.unidad)})
+                    </option>
+                  ))}
+              </select>
             </div>
 
-            <div className="p-6">
-              <form
-                id="formAjuste"
-                onSubmit={registrarAjuste}
-                className="space-y-5"
-              >
-                <div>
-                  <label className="block text-xs font-bold text-adm-muted mb-1.5">
-                    Insumo a afectar *
-                  </label>
-                  <select
-                    value={insumoSeleccionado}
-                    onChange={(e) => setInsumoSeleccionado(e.target.value)}
-                    className="w-full bg-adm-bg border border-adm-field text-adm-ink font-bold px-4 py-3 rounded-ui outline-none focus:border-adm-field dark:focus:border-adm-info transition-colors"
-                  >
-                    <option value="">Selecciona un insumo...</option>
-                    {(productos || [])
-                      .filter((p) => p.activo !== false)
-                      .map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.nombre} (Stock:{' '}
-                          {formatoCantidad(p.stock, p.unidad)})
-                        </option>
-                      ))}
-                  </select>
-                </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-[10px] font-bold text-adm-muted uppercase tracking-[0.16em] mb-1.5">
+                  Categoría *
+                </label>
+                <select
+                  value={tipoAjuste}
+                  onChange={(e) => {
+                    setTipoAjuste(e.target.value);
+                    // Casi siempre se acaba UNA botella: que baste guardar.
+                    if (e.target.value === USO_EN_BARRA && !cantidadAjuste)
+                      setCantidadAjuste('1');
+                  }}
+                  className={`w-full border font-medium text-sm px-3 py-2.5 rounded-ui outline-none transition-colors ${
+                    tipoAjuste === 'Alta de Inventario'
+                      ? 'bg-adm-ok/10 border-adm-ok/30 text-adm-ok focus:border-adm-ok'
+                      : tipoAjuste === 'Consumo Interno' || esUsoEnBarra
+                        ? 'bg-adm-warn/10 border-adm-warn/30 text-adm-warn focus:border-adm-warn'
+                        : 'bg-adm-danger/10 border-adm-danger/30 text-adm-danger focus:border-adm-danger'
+                  }`}
+                >
+                  <option value={USO_EN_BARRA}>
+                    Se terminó (uso en barra)
+                  </option>
+                  <option value="Merma">Merma (Desecho / Caducidad)</option>
+                  <option value="Consumo Interno">
+                    Consumo Interno / Cortesía
+                  </option>
+                  <option value="Alta de Inventario">
+                    Alta (Sobra físico / Cuadre)
+                  </option>
+                </select>
+              </div>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold text-adm-muted mb-1.5">
-                      Categoría *
-                    </label>
-                    <select
-                      value={tipoAjuste}
-                      onChange={(e) => {
-                        setTipoAjuste(e.target.value);
-                        // Casi siempre se acaba UNA botella: que baste guardar.
-                        if (e.target.value === USO_EN_BARRA && !cantidadAjuste)
-                          setCantidadAjuste('1');
-                      }}
-                      className={`w-full border font-bold px-4 py-3 rounded-ui outline-none transition-colors ${
-                        tipoAjuste === 'Alta de Inventario'
-                          ? 'bg-adm-ok/10 border-adm-ok/30 text-adm-ok focus:border-adm-ok'
-                          : tipoAjuste === 'Consumo Interno' || esUsoEnBarra
-                            ? 'bg-adm-warn/10 border-adm-warn/30 text-adm-warn focus:border-adm-warn'
-                            : 'bg-adm-danger/10 border-adm-danger/30 text-adm-danger focus:border-adm-danger'
-                      }`}
-                    >
-                      <option value={USO_EN_BARRA}>
-                        Se terminó (uso en barra)
-                      </option>
-                      <option value="Merma">Merma (Desecho / Caducidad)</option>
-                      <option value="Consumo Interno">
-                        Consumo Interno / Cortesía
-                      </option>
-                      <option value="Alta de Inventario">
-                        Alta (Sobra físico / Cuadre)
-                      </option>
-                    </select>
-                  </div>
-
-                  <div>
-                    {/* La unidad a la vista (06-oct): con los insumos en ml
+              <div>
+                {/* La unidad a la vista (06-oct): con los insumos en ml
                         y g, quien tira un litro de leche y escribe «1»
                         descuenta un mililitro. */}
-                    <label className="block text-xs font-bold text-adm-muted mb-1.5">
-                      Cantidad *
-                      {unidadDelAjuste && (
-                        <span className="ml-1 text-adm-ink">
-                          en {unidadDelAjuste}
-                        </span>
-                      )}
-                    </label>
-                    <input
-                      type="number"
-                      step="0.001"
-                      min="0.001"
-                      required
-                      value={cantidadAjuste}
-                      onChange={(e) => setCantidadAjuste(e.target.value)}
-                      className="w-full bg-adm-bg border border-adm-field text-adm-ink font-black px-4 py-3 rounded-ui outline-none focus:border-adm-field dark:focus:border-adm-info transition-colors"
-                      placeholder="0.00"
-                    />
-                  </div>
-                </div>
-
-                {insumoSeleccionado && cantidadAjuste && (
-                  <div className="bg-adm-chip dark:bg-adm-bg p-3 rounded-ui flex items-start gap-3 mt-2 border border-adm-border transition-colors">
-                    <AlertTriangle className="w-5 h-5 text-adm-muted shrink-0 mt-0.5" />
-                    <p className="text-xs text-adm-muted dark:text-adm-ink font-medium">
-                      El sistema va a{' '}
-                      <strong
-                        className={
-                          tipoAjuste === 'Alta de Inventario'
-                            ? 'text-adm-ok'
-                            : 'text-adm-danger'
-                        }
-                      >
-                        {tipoAjuste === 'Alta de Inventario'
-                          ? 'SUMAR'
-                          : 'RESTAR'}{' '}
-                        {formatoCantidad(cantidadAjuste, unidadDelAjuste)}
-                      </strong>{' '}
-                      del inventario. <br />
-                      Stock final estimado:{' '}
-                      <strong className="font-mono text-adm-ink text-sm">
-                        {formatoCantidad(
-                          Number(productoDelAjuste?.stock || 0) +
-                            (tipoAjuste === 'Alta de Inventario' ? 1 : -1) *
-                              Number(cantidadAjuste),
-                          unidadDelAjuste,
-                        )}
-                      </strong>
-                    </p>
-                  </div>
-                )}
-
-                <div>
-                  <label className="block text-xs font-bold text-adm-muted mb-1.5">
-                    Justificación del Ajuste {esUsoEnBarra ? '(opcional)' : '*'}
-                  </label>
-                  <textarea
-                    required={!esUsoEnBarra}
-                    value={motivoAjuste}
-                    onChange={(e) => setMotivoAjuste(e.target.value)}
-                    className="w-full bg-adm-bg border border-adm-field text-adm-ink font-medium p-4 rounded-ui outline-none focus:border-adm-field dark:focus:border-adm-info min-h-[100px] resize-none text-sm transition-colors"
-                    placeholder="Ej. Se echó a perder, comida para el turno de la tarde, error de conteo anterior..."
-                  ></textarea>
-                </div>
-              </form>
+                <label className="block text-[10px] font-bold text-adm-muted uppercase tracking-[0.16em] mb-1.5">
+                  Cantidad *
+                  {unidadDelAjuste && (
+                    <span className="ml-1 text-adm-ink">
+                      en {unidadDelAjuste}
+                    </span>
+                  )}
+                </label>
+                <input
+                  type="number"
+                  step="0.001"
+                  min="0.001"
+                  required
+                  value={cantidadAjuste}
+                  onChange={(e) => setCantidadAjuste(e.target.value)}
+                  className="w-full bg-adm-bg border border-adm-field text-adm-ink font-medium px-3 py-2.5 rounded-ui outline-none transition-colors focus:border-adm-accent text-sm"
+                  placeholder="0.00"
+                />
+              </div>
             </div>
 
-            <div className="p-4 border-t border-adm-border bg-white dark:bg-adm-panel shrink-0 flex gap-4 transition-colors">
-              <button
-                type="button"
-                onClick={cerrarModal}
-                className="flex-1 py-4 rounded-ui border-2 border-adm-border text-adm-muted dark:text-adm-ink font-black hover:bg-adm-bg dark:hover:bg-adm-bg transition-colors"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                form="formAjuste"
-                className="flex-1 bg-adm-accent hover:opacity-90 text-adm-accent-fg font-black py-4 rounded-ui shadow-lg transition-transform active:scale-95"
-              >
-                Confirmar Ajuste
-              </button>
+            {insumoSeleccionado && cantidadAjuste && (
+              <div className="bg-adm-chip dark:bg-adm-bg p-3 rounded-ui flex items-start gap-3 mt-2 border border-adm-border transition-colors">
+                <AlertTriangle className="w-5 h-5 text-adm-muted shrink-0 mt-0.5" />
+                <p className="text-xs text-adm-muted dark:text-adm-ink font-medium">
+                  El sistema va a{' '}
+                  <strong
+                    className={
+                      tipoAjuste === 'Alta de Inventario'
+                        ? 'text-adm-ok'
+                        : 'text-adm-danger'
+                    }
+                  >
+                    {tipoAjuste === 'Alta de Inventario' ? 'SUMAR' : 'RESTAR'}{' '}
+                    {formatoCantidad(cantidadAjuste, unidadDelAjuste)}
+                  </strong>{' '}
+                  del inventario. <br />
+                  Stock final estimado:{' '}
+                  <strong className="font-mono text-adm-ink text-sm">
+                    {formatoCantidad(
+                      Number(productoDelAjuste?.stock || 0) +
+                        (tipoAjuste === 'Alta de Inventario' ? 1 : -1) *
+                          Number(cantidadAjuste),
+                      unidadDelAjuste,
+                    )}
+                  </strong>
+                </p>
+              </div>
+            )}
+
+            <div>
+              <label className="block text-[10px] font-bold text-adm-muted uppercase tracking-[0.16em] mb-1.5">
+                Justificación del Ajuste {esUsoEnBarra ? '(opcional)' : '*'}
+              </label>
+              <textarea
+                required={!esUsoEnBarra}
+                value={motivoAjuste}
+                onChange={(e) => setMotivoAjuste(e.target.value)}
+                className="w-full bg-adm-bg border border-adm-field text-adm-ink font-medium p-3 rounded-ui outline-none min-h-[100px] resize-none text-sm transition-colors focus:border-adm-accent"
+                placeholder="Ej. Se echó a perder, comida para el turno de la tarde, error de conteo anterior..."
+              ></textarea>
             </div>
-          </div>
-        </div>
+          </form>
+        </Modal>
       )}
     </PageShell>
   );

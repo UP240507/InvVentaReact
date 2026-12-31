@@ -250,15 +250,15 @@ export default function CierreTurnoModal({ onClose, usuario = null }) {
     <div
       onPointerDown={tocarCorte}
       onKeyDown={tocarCorte}
-      className="fixed inset-0 z-[200] bg-adm-ink/60 dark:bg-adm-bg/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
+      className="fixed inset-0 velo z-[200] flex items-center justify-center p-4 animate-in fade-in"
     >
       <div className="bg-white dark:bg-adm-panel rounded-ui-lg border border-adm-border shadow-2xl w-full max-w-3xl max-h-[90dvh] flex flex-col overflow-hidden animate-in zoom-in-95 transition-colors">
-        <div className="px-8 py-6 border-b border-adm-border flex justify-between items-center bg-adm-bg">
+        <div className="px-5 py-4 border-b border-adm-border flex justify-between items-center bg-adm-bg">
           <div>
-            <h2 className="text-2xl font-black font-syne text-adm-ink">
+            <h2 className="text-lg md:text-xl font-bold font-fraunces text-adm-ink leading-tight">
               Corte de Caja
             </h2>
-            <p className="text-sm font-bold text-adm-muted uppercase tracking-widest mt-1">
+            <p className="text-xs text-adm-muted mt-0.5">
               {configuracion?.nombre_empresa || 'Restaurante'}
             </p>
           </div>
@@ -266,12 +266,12 @@ export default function CierreTurnoModal({ onClose, usuario = null }) {
             onClick={onClose}
             className="p-2 text-adm-muted hover:bg-adm-chip dark:hover:bg-adm-border rounded-ui transition-colors"
           >
-            <X className="w-6 h-6" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
         {mesasAbiertas.length > 0 && (
-          <div className="px-8 py-4 bg-adm-warn/10 border-b border-adm-warn/20 flex items-start gap-4">
+          <div className="px-5 py-4 bg-adm-warn/10 border-b border-adm-warn/20 flex items-start gap-4">
             <AlertTriangle className="w-6 h-6 text-adm-warn shrink-0 mt-0.5" />
             <div>
               <h3 className="font-black text-adm-warn">
@@ -294,7 +294,7 @@ export default function CierreTurnoModal({ onClose, usuario = null }) {
         {alDia === false && (
           <p
             role="status"
-            className="px-8 py-3 bg-adm-warn/10 border-b border-adm-warn/20 text-sm font-bold text-adm-warn"
+            className="px-5 py-3 bg-adm-warn/10 border-b border-adm-warn/20 text-sm font-bold text-adm-warn"
           >
             Sin conexión: pueden faltar ventas de otros aparatos.
           </p>
@@ -476,7 +476,7 @@ export default function CierreTurnoModal({ onClose, usuario = null }) {
             gerente se va mientras el cajero cuenta, esa firma no dice nada del
             número. */}
         {conto && (
-          <div className="px-8 py-5 border-t border-adm-border bg-adm-info/5">
+          <div className="px-5 py-5 border-t border-adm-border bg-adm-info/5">
             <label className="text-[10px] font-black text-adm-info uppercase tracking-widest mb-2 block">
               PIN de quien autoriza el arqueo
             </label>
@@ -498,10 +498,10 @@ export default function CierreTurnoModal({ onClose, usuario = null }) {
           </div>
         )}
 
-        <div className="px-8 py-6 border-t border-adm-border bg-adm-bg flex gap-4">
+        <div className="px-5 py-4 border-t border-adm-border flex gap-3">
           <button
             onClick={onClose}
-            className="flex-1 py-4 rounded-ui font-bold text-adm-muted dark:text-adm-ink hover:bg-adm-chip dark:hover:bg-adm-border transition-colors"
+            className="flex-1 min-h-11 rounded-ui font-bold text-sm text-adm-ink border border-adm-border hover:bg-adm-bg transition-colors"
           >
             Cancelar
           </button>
@@ -515,9 +515,9 @@ export default function CierreTurnoModal({ onClose, usuario = null }) {
               repetidos > 0 ||
               alDia === null
             }
-            className="flex-1 py-4 rounded-ui font-black text-adm-danger-fg bg-adm-danger shadow-lg shadow-adm-danger/30 transition-transform active:scale-95 flex items-center justify-center gap-2 disabled:opacity-50"
+            className="flex-1 min-h-11 rounded-ui font-bold text-sm text-adm-danger-fg bg-adm-danger transition-transform active:scale-[0.98] flex items-center justify-center gap-2 disabled:opacity-50"
           >
-            <CheckCircle2 className="w-5 h-5" />
+            <CheckCircle2 className="hidden sm:block w-4 h-4 shrink-0" />
             {isSubmitting ? 'Procesando...' : 'Confirmar Cierre'}
           </button>
         </div>

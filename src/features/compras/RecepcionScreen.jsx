@@ -1,6 +1,5 @@
 import { useState, useMemo } from 'react';
 import { useAppStore } from '../../store/useAppStore';
-import { useCierreConEscape } from '../../hooks/useCierreConEscape';
 import { nombreDeProveedorDeLaOrden } from '../../lib/Compras';
 import {
   PageShell,
@@ -12,6 +11,7 @@ import {
   EmptyState,
   SegmentedControl,
   DataTable,
+  ConfirmModal,
 } from '../../components/ui';
 import { useSyncStore } from '../../store/useSyncStore';
 import { useAuthStore } from '../auth/useAuthStore';
@@ -27,7 +27,6 @@ import {
   Truck,
   FileText,
   Calendar,
-  AlertTriangle,
 } from 'lucide-react';
 import { formatoDinero } from '../../lib/Dinero';
 import { horaBase, horaBaseMs, formatoLocal } from '../../lib/Reloj';
@@ -54,7 +53,6 @@ export default function RecepcionScreen() {
   // no hereda el cierre de los componentes base.
   // Confirmar una recepción mueve stock y recalcula el costo promedio
   // ponderado, y corregirla después es otra operación: Escape se sale.
-  useCierreConEscape(() => setOrdenAConfirmar(null), !!ordenAConfirmar);
 
   const { pendientes, recibidas } = useMemo(() => {
     const ordenes = ordenesCompra || [];
@@ -379,38 +377,23 @@ export default function RecepcionScreen() {
 
       {/* MODAL DE CONFIRMACIÓN DE RECEPCIÓN */}
       {ordenAConfirmar && (
-        <div className="fixed inset-0 bg-adm-ink/80 dark:bg-adm-bg/80 backdrop-blur-md z-[100] flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-white dark:bg-adm-panel rounded-ui-lg w-full max-w-md shadow-2xl p-8 border-2 border-adm-border text-center animate-in zoom-in-95 transition-colors">
-            <div className="w-20 h-20 bg-adm-warn/15 rounded-full flex items-center justify-center mx-auto mb-6 shadow-inner border border-adm-warn/30">
-              <AlertTriangle className="w-10 h-10 text-adm-warn" />
-            </div>
-            <h2 className="text-2xl font-black text-adm-ink mb-2">
-              ¿Confirmar Recepción?
-            </h2>
-            <p className="text-adm-muted font-medium mb-6">
+        <ConfirmModal
+          tono="ok"
+          icono={PackageCheck}
+          titulo="¿Confirmar Recepción?"
+          mensaje={
+            <>
               ¿Confirmas que recibiste físicamente los insumos de la orden{' '}
               <strong className="text-adm-ink">
                 {ordenAConfirmar.numero || ordenAConfirmar.folio}
               </strong>
               ? Esto sumará el inventario y recalculará los costos promedio.
-            </p>
-
-            <div className="flex gap-3 mt-4">
-              <button
-                onClick={() => setOrdenAConfirmar(null)}
-                className="flex-1 bg-adm-chip dark:bg-adm-bg hover:bg-adm-chip dark:hover:bg-adm-border text-adm-ink py-4 rounded-ui font-bold transition-colors"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={recibirMercancia}
-                className="flex-1 bg-adm-ok dark:hover:bg-[#00c98c] text-adm-ok-fg py-4 rounded-ui font-black transition-transform active:scale-95 shadow-lg shadow-adm-ok/30"
-              >
-                Sí, Ingresar
-              </button>
-            </div>
-          </div>
-        </div>
+            </>
+          }
+          textoConfirmar="Sí, Ingresar"
+          onCancelar={() => setOrdenAConfirmar(null)}
+          onConfirmar={recibirMercancia}
+        />
       )}
     </PageShell>
   );
