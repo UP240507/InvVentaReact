@@ -16,7 +16,6 @@ import {
   Star,
 } from 'lucide-react';
 import { useAppStore } from '../../../store/useAppStore';
-import { useCierreConEscape } from '../../../hooks/useCierreConEscape';
 import { useSyncStore } from '../../../store/useSyncStore';
 import {
   getCapacidades,
@@ -29,6 +28,7 @@ import { useAcoplado } from '../../../hooks/useAcoplado';
 import { formatoDinero } from '../../../lib/Dinero';
 import { autorizar } from '../../../api/autorizar';
 import { horaBaseMs } from '../../../lib/Reloj';
+import { OpsModal, OpsButton } from '../../../components/ui';
 
 // HELPERS ORIGINALES (Intactos)
 const safeNumber = (val, fallback = 0) => {
@@ -137,8 +137,6 @@ export default function ModalCobro({
   // autorización delante cerraba EL COBRO COMPLETO, con el pago a medias. El
   // hook va en fase de captura y corta la propagación, así que gana el cuadro
   // de encima — que es la misma regla que arregló el KDS y el POS el 28-ago.
-  useCierreConEscape(() => setPinAuthAbierto(false), pinAuthAbierto);
-  useCierreConEscape(() => setDialogoExcedente(null), !!dialogoExcedente);
   const [pinAuth, setPinAuth] = useState('');
   const [pinAuthError, setPinAuthError] = useState('');
 
@@ -544,8 +542,8 @@ export default function ModalCobro({
     // cada lado se comen 32 de 390, y aquí dentro hay filas de etiqueta+cifra
     // que ya iban justas — es de donde salía que «Total Final» y «$40.00» se
     // montaran uno encima del otro.
-    <div className="fixed inset-0 z-[150] flex items-center justify-center p-0 lg:p-4 bg-ops-ink/60 dark:bg-ops-bg/80 backdrop-blur-md animate-in fade-in">
-      <div className="bg-white dark:bg-ops-panel rounded-none lg:rounded-ui-lg w-full lg:max-w-5xl shadow-2xl flex flex-col overflow-hidden h-full lg:h-auto lg:max-h-[90dvh] border-0 lg:border-2 border-ops-border">
+    <div className="fixed inset-0 velo z-[150] flex items-center justify-center p-0 lg:p-4 animate-in fade-in">
+      <div className="bg-white dark:bg-ops-panel rounded-none lg:rounded-ui-lg w-full lg:max-w-5xl shadow-2xl flex flex-col overflow-hidden h-full lg:h-auto lg:max-h-[94dvh] border-0 lg:border-2 border-ops-border">
         {/* ─── CABECERA · sólo en estrecho ───
             Con sitio, cada columna trae su propio encabezado y el aspa vive en
             la esquina del panel derecho. Apiladas, esa aspa `absolute` aterriza
@@ -625,11 +623,15 @@ export default function ModalCobro({
           }
         >
           {/* LADO IZQUIERDO: CONTROLES DE PAGO */}
-          <div className="w-full lg:w-1/2 bg-ops-panel-2 dark:bg-ops-bg/50 p-5 lg:p-8 flex flex-col border-b-2 lg:border-b-0 lg:border-r border-ops-border lg:overflow-y-auto custom-scrollbar transition-colors">
-            <h2 className="hidden lg:flex text-2xl font-black font-syne text-ops-ink mb-6 items-center gap-2">
+          <div className="w-full lg:w-1/2 bg-ops-panel-2 dark:bg-ops-bg/50 p-5 lg:px-8 lg:py-6 flex flex-col border-b-2 lg:border-b-0 lg:border-r border-ops-border lg:overflow-y-auto custom-scrollbar transition-colors">
+            <h2 className="hidden lg:flex text-xl font-black font-syne text-ops-ink mb-4 items-center gap-2">
               <Calculator className="w-6 h-6 text-ops-accent" /> Opciones de
               Cobro
             </h2>
+
+            {/* En una laptop de 768 px el campo del monto quedaba cortado por
+                abajo: es lo que se teclea en cada cobro. De ahí que esta
+                columna vaya ceñida también con sitio. */}
 
             {/* SECCIÓN DE DESCUENTO (autorizado)
                 Cerrada es una FILA, no una tarjeta: `p-3` y sin margen inferior
@@ -639,7 +641,7 @@ export default function ModalCobro({
                 las dos antes de llegar a propina y método, que se tocan en cada
                 cobro. Abierta recupera su aire: el margen lo pone el contenido
                 desplegado, no el envoltorio. */}
-            <div className="mb-3 lg:mb-6 bg-white dark:bg-ops-panel p-3 lg:p-5 rounded-ui border border-ops-border shadow-sm transition-colors">
+            <div className="mb-3 bg-white dark:bg-ops-panel p-3 lg:px-4 rounded-ui border border-ops-border shadow-sm transition-colors">
               <div className="flex items-center justify-between">
                 <p className="text-[10px] font-black uppercase tracking-widest text-ops-muted flex items-center gap-2">
                   <Percent className="w-4 h-4 text-ops-accent" /> Descuento
@@ -722,7 +724,7 @@ export default function ModalCobro({
 
             {/* SECCIÓN DE CLIENTE (CRM, opcional — un tap para ignorarla)
                 Misma fila compacta que descuento, y por la misma razón. */}
-            <div className="mb-3 lg:mb-6 bg-white dark:bg-ops-panel p-3 lg:p-5 rounded-ui border border-ops-border shadow-sm transition-colors">
+            <div className="mb-3 bg-white dark:bg-ops-panel p-3 lg:px-4 rounded-ui border border-ops-border shadow-sm transition-colors">
               <div className="flex justify-between items-center">
                 <p className="text-[10px] font-black uppercase tracking-widest text-ops-muted flex items-center gap-2">
                   <UserRound className="w-4 h-4 text-ops-info dark:text-ops-info" />{' '}
@@ -944,7 +946,7 @@ export default function ModalCobro({
             </div>
 
             {/* SECCIÓN DE PROPINA */}
-            <div className="mb-6 bg-white dark:bg-ops-panel p-5 rounded-ui border border-ops-border shadow-sm transition-colors">
+            <div className="mb-3 bg-white dark:bg-ops-panel p-3 lg:px-4 rounded-ui border border-ops-border shadow-sm transition-colors">
               <p className="text-[10px] font-black uppercase tracking-widest text-ops-muted mb-3 flex items-center gap-2">
                 <HeartHandshake className="w-4 h-4 text-ops-danger" /> Servicio
                 / Propina
@@ -986,7 +988,7 @@ export default function ModalCobro({
             </div>
 
             {/* Selector de División */}
-            <div className="flex bg-ops-panel-2/50 dark:bg-ops-bg p-1.5 rounded-ui mb-6 shrink-0 transition-colors">
+            <div className="flex bg-ops-panel-2/50 dark:bg-ops-bg p-1.5 rounded-ui mb-3 shrink-0 transition-colors">
               <button
                 onClick={() => {
                   setTipoDivision('monto');
@@ -1147,34 +1149,34 @@ export default function ModalCobro({
 
             {/* PANEL BASE: METODO DE PAGO */}
             <div className="flex-1 flex flex-col pt-2 border-t border-ops-border">
-              <p className="text-[10px] font-black uppercase tracking-widest text-ops-muted mb-3 mt-4">
+              <p className="text-[10px] font-black uppercase tracking-widest text-ops-muted mb-2 mt-3">
                 Método de Ingreso
               </p>
-              <div className="grid grid-cols-3 gap-2 mb-5">
+              <div className="grid grid-cols-3 gap-2 mb-3">
                 <button
                   onClick={() => setMetodoActivo('Efectivo')}
-                  className={`py-4 rounded-ui border-2 font-black flex flex-col justify-center items-center gap-1 transition-all active:scale-95 ${metodoActivo === 'Efectivo' ? 'border-ops-ok bg-ops-ok/10 text-ops-ok shadow-sm' : 'border-ops-border bg-white dark:bg-ops-panel text-ops-muted hover:border-ops-border dark:hover:border-ops-muted'}`}
+                  className={`py-3 lg:py-2.5 rounded-ui border-2 font-black flex flex-col justify-center items-center gap-1 transition-all active:scale-95 ${metodoActivo === 'Efectivo' ? 'border-ops-ok bg-ops-ok/10 text-ops-ok shadow-sm' : 'border-ops-border bg-white dark:bg-ops-panel text-ops-muted hover:border-ops-border dark:hover:border-ops-muted'}`}
                 >
                   <Banknote className="w-5 h-5" />{' '}
                   <span className="text-xs">Efectivo</span>
                 </button>
                 <button
                   onClick={() => setMetodoActivo('Tarjeta')}
-                  className={`py-4 rounded-ui border-2 font-black flex flex-col justify-center items-center gap-1 transition-all active:scale-95 ${metodoActivo === 'Tarjeta' ? 'border-ops-accent bg-ops-accent/10 text-ops-accent dark:bg-ops-danger/10 dark:border-ops-danger dark:text-ops-danger shadow-sm' : 'border-ops-border bg-white dark:bg-ops-panel text-ops-muted hover:border-ops-border dark:hover:border-ops-muted'}`}
+                  className={`py-3 lg:py-2.5 rounded-ui border-2 font-black flex flex-col justify-center items-center gap-1 transition-all active:scale-95 ${metodoActivo === 'Tarjeta' ? 'border-ops-accent bg-ops-accent/10 text-ops-accent dark:bg-ops-danger/10 dark:border-ops-danger dark:text-ops-danger shadow-sm' : 'border-ops-border bg-white dark:bg-ops-panel text-ops-muted hover:border-ops-border dark:hover:border-ops-muted'}`}
                 >
                   <CreditCard className="w-5 h-5" />{' '}
                   <span className="text-xs">Tarjeta</span>
                 </button>
                 <button
                   onClick={() => setMetodoActivo('Transferencia')}
-                  className={`py-4 rounded-ui border-2 font-black flex flex-col justify-center items-center gap-1 transition-all active:scale-95 ${metodoActivo === 'Transferencia' ? 'border-ops-accent bg-ops-accent/10 text-ops-accent shadow-sm' : 'border-ops-border bg-white dark:bg-ops-panel text-ops-muted hover:border-ops-border dark:hover:border-ops-muted'}`}
+                  className={`py-3 lg:py-2.5 rounded-ui border-2 font-black flex flex-col justify-center items-center gap-1 transition-all active:scale-95 ${metodoActivo === 'Transferencia' ? 'border-ops-accent bg-ops-accent/10 text-ops-accent shadow-sm' : 'border-ops-border bg-white dark:bg-ops-panel text-ops-muted hover:border-ops-border dark:hover:border-ops-muted'}`}
                 >
                   <Landmark className="w-5 h-5" />{' '}
                   <span className="text-xs">Transfer.</span>
                 </button>
               </div>
 
-              <div className="bg-white dark:bg-ops-panel p-3 rounded-ui border-2 border-ops-border shadow-sm flex items-center mb-4 transition-colors focus-within:border-ops-ok dark:focus-within:border-ops-ok">
+              <div className="bg-white dark:bg-ops-panel p-3 rounded-ui border-2 border-ops-border shadow-sm flex items-center mb-3 transition-colors focus-within:border-ops-ok dark:focus-within:border-ops-ok">
                 <span className="text-ops-muted font-black text-2xl pl-4">
                   $
                 </span>
@@ -1189,7 +1191,7 @@ export default function ModalCobro({
                 />
               </div>
 
-              <div className="grid grid-cols-4 gap-2 mb-6">
+              <div className="grid grid-cols-4 gap-2 mb-3">
                 {sugerencias.map((s) => (
                   <button
                     key={s}
@@ -1207,14 +1209,14 @@ export default function ModalCobro({
                     agregarPago(saldoPendiente > 0 ? saldoPendiente : 0)
                   }
                   disabled={estaPagado}
-                  className="py-4 bg-ops-panel-2 dark:bg-ops-bg hover:bg-ops-panel-2 dark:hover:bg-ops-border border border-transparent dark:border-ops-border text-ops-ink font-black rounded-ui transition-colors disabled:opacity-50"
+                  className="py-3.5 bg-ops-panel-2 dark:bg-ops-bg hover:bg-ops-panel-2 dark:hover:bg-ops-border border border-transparent dark:border-ops-border text-ops-ink font-black rounded-ui transition-colors disabled:opacity-50"
                 >
                   Pagar Restante
                 </button>
                 <button
                   onClick={() => agregarPago()}
                   disabled={!montoInput || estaPagado}
-                  className="py-4 bg-ops-ink hover:bg-ops-ink dark:bg-ops-accent text-ops-accent-fg font-black rounded-ui shadow-lg transition-colors disabled:opacity-50"
+                  className="py-3.5 bg-ops-accent hover:opacity-90 text-ops-accent-fg font-black rounded-ui shadow-lg transition-colors disabled:opacity-50"
                 >
                   Añadir Pago
                 </button>
@@ -1360,100 +1362,90 @@ export default function ModalCobro({
 
       {/* PINPAD DE AUTORIZACIÓN DE DESCUENTO (Gerente/Admin) */}
       {pinAuthAbierto && (
-        <div className="fixed inset-0 bg-ops-ink/70 dark:bg-ops-bg/85 backdrop-blur-sm z-[130] flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-white dark:bg-ops-panel rounded-ui-lg p-7 max-w-xs w-full shadow-2xl border-2 border-ops-border text-center animate-in zoom-in-95">
-            <div className="w-14 h-14 bg-ops-accent/15 rounded-full flex items-center justify-center mx-auto mb-4">
-              <ShieldCheck className="w-7 h-7 text-ops-accent" />
-            </div>
-            <h3 className="font-black text-ops-ink text-xl font-syne mb-1">
-              Autorización requerida
-            </h3>
-            <p className="text-ops-muted text-xs font-bold mb-5">
-              Un Gerente o Admin debe teclear su PIN para aplicar el descuento.
-            </p>
-            <input
-              type="password"
-              inputMode="numeric"
-              autoFocus
-              maxLength={6}
-              value={pinAuth}
-              onChange={(e) => {
-                setPinAuth(e.target.value.replace(/\D/g, ''));
-                setPinAuthError('');
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') autorizarDescuentoConPin();
-              }}
-              placeholder="••••••"
-              className="w-full text-center text-3xl tracking-[0.5em] font-black bg-ops-panel-2 dark:bg-ops-bg border-2 border-ops-field focus:border-ops-accent dark:focus:border-ops-accent rounded-ui py-4 outline-none text-ops-ink transition-colors mb-3"
-            />
-            {pinAuthError && (
-              <p className="text-ops-danger text-xs font-bold mb-3">
-                {pinAuthError}
-              </p>
-            )}
-            <div className="flex gap-3">
-              <button
-                onClick={() => setPinAuthAbierto(false)}
-                className="flex-1 py-3.5 rounded-ui border-2 border-ops-border font-bold text-ops-muted hover:bg-ops-panel-2 dark:hover:bg-ops-border transition-colors"
-              >
+        <OpsModal
+          titulo="Autorización requerida"
+          icono={ShieldCheck}
+          ancho="max-w-sm"
+          onClose={() => setPinAuthAbierto(false)}
+          pie={
+            <>
+              <OpsButton onClick={() => setPinAuthAbierto(false)}>
                 Cancelar
-              </button>
-              <button
+              </OpsButton>
+              <OpsButton
+                variante="primario"
                 onClick={autorizarDescuentoConPin}
                 disabled={pinAuth.length < 4}
-                className="flex-1 py-3.5 rounded-ui bg-ops-accent text-ops-accent-fg font-black disabled:opacity-40 active:scale-95 transition-all"
               >
                 Autorizar
-              </button>
-            </div>
-          </div>
-        </div>
+              </OpsButton>
+            </>
+          }
+        >
+          <p className="text-sm font-bold text-ops-muted mb-4">
+            Un Gerente o Admin debe teclear su PIN para aplicar el descuento.
+          </p>
+          <input
+            type="password"
+            inputMode="numeric"
+            autoFocus
+            maxLength={6}
+            value={pinAuth}
+            onChange={(e) => {
+              setPinAuth(e.target.value.replace(/\D/g, ''));
+              setPinAuthError('');
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') autorizarDescuentoConPin();
+            }}
+            placeholder="••••••"
+            className="w-full text-center text-3xl tracking-[0.4em] font-black bg-ops-panel-2 border-2 border-ops-field focus:border-ops-accent rounded-ui py-3 outline-none text-ops-ink transition-colors"
+          />
+          {pinAuthError && (
+            <p className="text-ops-danger text-sm font-bold mt-3">
+              {pinAuthError}
+            </p>
+          )}
+        </OpsModal>
       )}
 
       {/* MINI-DIÁLOGO: ¿el excedente es propina? (solo tarjeta/transferencia) */}
       {dialogoExcedente && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-ops-ink/70 dark:bg-ops-bg/90 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-white dark:bg-ops-panel rounded-ui-lg w-full max-w-md shadow-2xl border-2 border-ops-border overflow-hidden animate-in zoom-in-95">
-            <div className="p-8 text-center">
-              <div className="w-16 h-16 bg-ops-danger/15 text-ops-danger rounded-full flex items-center justify-center mx-auto mb-4">
-                <HeartHandshake className="w-8 h-8" />
-              </div>
-              <h3 className="text-2xl font-black font-syne text-ops-ink mb-2">
-                Pago mayor al total
-              </h3>
-              <p className="text-ops-muted font-medium mb-1">
-                El pago con {dialogoExcedente.metodo.toLowerCase()} de{' '}
-                <span className="font-black text-ops-ink">
-                  {formatoDinero(dialogoExcedente.monto)}
-                </span>{' '}
-                excede el saldo por:
-              </p>
-              <p className="text-4xl font-black font-syne text-ops-danger my-3">
-                {formatoDinero(dialogoExcedente.excedente)}
-              </p>
-              <p className="text-sm text-ops-muted font-bold">
-                {propinaCalculada > 0
-                  ? 'Se sumará a la propina actual.'
-                  : '¿Este excedente es propina?'}
-              </p>
-            </div>
-            <div className="px-8 pb-8 grid grid-cols-2 gap-3">
-              <button
-                onClick={corregirExcedente}
-                className="py-4 rounded-ui border-2 border-ops-border font-black text-ops-muted dark:text-ops-ink hover:bg-ops-panel-2 dark:hover:bg-ops-border transition-colors active:scale-95"
-              >
-                Fue error
-              </button>
-              <button
+        <OpsModal
+          titulo="Pago mayor al total"
+          icono={HeartHandshake}
+          ancho="max-w-md"
+          onClose={() => setDialogoExcedente(null)}
+          pie={
+            <>
+              <OpsButton onClick={corregirExcedente}>Fue error</OpsButton>
+              <OpsButton
+                variante="primario"
                 onClick={confirmarExcedenteComoPropina}
-                className="py-4 rounded-ui bg-ops-danger font-black text-ops-danger-fg shadow-lg shadow-ops-danger/30 transition-transform active:scale-95"
               >
                 Sí, es propina
-              </button>
-            </div>
+              </OpsButton>
+            </>
+          }
+        >
+          <div className="text-center">
+            <p className="text-ops-muted font-medium mb-1">
+              El pago con {dialogoExcedente.metodo.toLowerCase()} de{' '}
+              <span className="font-black text-ops-ink">
+                {formatoDinero(dialogoExcedente.monto)}
+              </span>{' '}
+              excede el saldo por:
+            </p>
+            <p className="text-4xl font-black font-syne text-ops-danger my-3">
+              {formatoDinero(dialogoExcedente.excedente)}
+            </p>
+            <p className="text-sm text-ops-muted font-bold">
+              {propinaCalculada > 0
+                ? 'Se sumará a la propina actual.'
+                : '¿Este excedente es propina?'}
+            </p>
           </div>
-        </div>
+        </OpsModal>
       )}
     </div>
   );
