@@ -485,11 +485,18 @@
      eso son rayas por todas partes.
 
    `scrollbar-color` cubre Firefox; `::-webkit-scrollbar` cubre Chrome, Edge y
-   el WebView de Tauri, que es donde corre la caja. */
+   el WebView de Tauri, que es donde corre la caja.
 
-* {
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, currentColor 22%, transparent) transparent;
+   Las dos NO pueden ir juntas (D4): desde Chromium 121, un elemento con
+   `scrollbar-width` o `scrollbar-color` ignora las `::-webkit-scrollbar`, y
+   salía la barra de Windows con sus flechas. Por eso el `@supports`. */
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, currentColor 22%, transparent)
+      transparent;
+  }
 }
 
 *::-webkit-scrollbar {
