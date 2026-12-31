@@ -19,29 +19,33 @@
 // «falló al guardar en El Bote» no le dice nada a un contador.
 
 import {
-  LayoutDashboard,
-  Utensils,
-  MonitorSmartphone,
-  MonitorPlay,
-  Coins,
-  ChefHat,
-  ListPlus,
-  Package,
+  ChartColumn,
+  CookingPot,
+  PiggyBank,
+  BookOpenText,
+  ShoppingBasket,
   ShoppingCart,
-  ClipboardCheck,
-  Wallet,
   Trash2,
   Truck,
-  Users,
+  Wallet,
   Clock,
-  ShieldCheck,
+  HandCoins,
+  KeyRound,
   HeartHandshake,
   FileBarChart,
-  FileText,
-  Printer,
-  Server,
+  Stamp,
+  ReceiptText,
+  Antenna,
+  Eye,
+  Users,
   Settings,
 } from 'lucide-react';
+import {
+  IconoMesa,
+  IconoCaja,
+  IconoSalsa,
+  IconoDiablito,
+} from '../components/ui/IconosDeCarta';
 
 export const MENU_GRUPOS = [
   {
@@ -49,7 +53,7 @@ export const MENU_GRUPOS = [
     items: [
       {
         path: '/dashboard',
-        icon: LayoutDashboard,
+        icon: ChartColumn,
         label: 'Dashboard',
         carta: 'La Tabla',
         numero: 1,
@@ -61,28 +65,28 @@ export const MENU_GRUPOS = [
     items: [
       {
         path: '/mesas',
-        icon: Utensils,
+        icon: IconoMesa,
         label: 'Mapa de Mesas',
         carta: 'La Mesa',
         numero: 2,
       },
       {
         path: '/pos',
-        icon: MonitorSmartphone,
+        icon: IconoCaja,
         label: 'Punto de Venta',
         carta: 'La Caja',
         numero: 3,
       },
       {
         path: '/kds',
-        icon: MonitorPlay,
+        icon: CookingPot,
         label: 'Monitor Cocina',
         carta: 'El Comal',
         numero: 4,
       },
       {
         path: '/propinas',
-        icon: Coins,
+        icon: PiggyBank,
         label: 'Propinero',
         carta: 'El Cochinito',
         numero: 5,
@@ -94,21 +98,21 @@ export const MENU_GRUPOS = [
     items: [
       {
         path: '/recetas',
-        icon: ChefHat,
+        icon: BookOpenText,
         label: 'Recetas',
         carta: 'El Recetario',
         numero: 6,
       },
       {
         path: '/modificadores',
-        icon: ListPlus,
+        icon: IconoSalsa,
         label: 'Modificadores',
         carta: 'La Salsa',
         numero: 7,
       },
       {
         path: '/ingredientes',
-        icon: Package,
+        icon: ShoppingBasket,
         label: 'Ingredientes',
         carta: 'La Canasta',
         numero: 8,
@@ -127,7 +131,7 @@ export const MENU_GRUPOS = [
       },
       {
         path: '/recepcion',
-        icon: ClipboardCheck,
+        icon: IconoDiablito,
         label: 'Recepción',
         carta: 'El Diablito',
         numero: 10,
@@ -174,14 +178,14 @@ export const MENU_GRUPOS = [
       },
       {
         path: '/nominas',
-        icon: Coins,
+        icon: HandCoins,
         label: 'Nóminas',
         carta: 'La Raya',
         numero: 16,
       },
       {
         path: '/permisos',
-        icon: ShieldCheck,
+        icon: KeyRound,
         label: 'Roles y Permisos',
         carta: 'La Llave',
         numero: 17,
@@ -208,7 +212,7 @@ export const MENU_GRUPOS = [
       },
       {
         path: '/facturas',
-        icon: FileText,
+        icon: Stamp,
         label: 'Facturación CFDI',
         carta: 'El Sello',
         numero: 20,
@@ -221,7 +225,7 @@ export const MENU_GRUPOS = [
     items: [
       {
         path: '/zonas-produccion',
-        icon: Printer,
+        icon: ReceiptText,
         label: 'Zonas de impresión',
         carta: 'La Comanda',
         numero: 21,
@@ -232,14 +236,14 @@ export const MENU_GRUPOS = [
       // decisión de menú con un diagnóstico de red.
       {
         path: '/hub',
-        icon: Server,
+        icon: Antenna,
         label: 'Hub e impresora',
         carta: 'La Antena',
         numero: 22,
       },
       {
         path: '/auditoria',
-        icon: ShieldCheck,
+        icon: Eye,
         label: 'Auditoría',
         carta: 'El Ojo',
         numero: 23,
