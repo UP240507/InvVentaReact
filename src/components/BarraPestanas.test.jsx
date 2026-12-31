@@ -115,7 +115,7 @@ describe('la barra de pestañas', () => {
 });
 
 describe('la barra de pestañas con cartas de lotería', () => {
-  it('cada pestaña dice su carta y, debajo, el nombre real', () => {
+  it('cada pestaña dice sólo su carta; el nombre real queda para el lector', () => {
     pintar([
       {
         path: '/mesas',
@@ -134,7 +134,10 @@ describe('la barra de pestañas con cartas de lotería', () => {
       name: 'Navegación principal',
     });
     expect(barra.textContent).toContain('La Mesa');
-    expect(barra.textContent).toContain('Mapa de Mesas');
     expect(barra.textContent).toContain('La Caja');
+    expect(barra.textContent).not.toContain('Mapa de Mesas');
+    expect(
+      screen.getByRole('link', { name: 'La Mesa, Mapa de Mesas' }),
+    ).toBeTruthy();
   });
 });

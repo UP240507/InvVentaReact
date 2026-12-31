@@ -106,7 +106,7 @@ export default function BarraPestanas({ items = [] }) {
                   to={it.path}
                   onClick={() => setVerMas(false)}
                   className={({ isActive }) =>
-                    `flex items-center gap-3 px-3 min-h-[52px] rounded-ui font-bold transition-colors ${
+                    `flex items-center gap-3 px-3 min-h-12 rounded-ui font-bold transition-colors ${
                       isActive
                         ? 'bg-ops-accent/10 text-ops-accent'
                         : 'text-ops-ink hover:bg-ops-panel-2'
@@ -114,12 +114,15 @@ export default function BarraPestanas({ items = [] }) {
                   }
                 >
                   <it.icon className="w-5 h-5 shrink-0" />
-                  <span className="min-w-0 flex flex-col">
-                    <span className="truncate">{it.carta}</span>
-                    <span className="truncate text-xs font-semibold text-ops-muted">
+                  {/* Aquí sí van los dos, porque «El Diablito» solo no dice que
+                      es Recepción. Pero en un renglón: apilados parecían el
+                      doble de destinos. */}
+                  <span className="shrink-0">{it.carta || it.label}</span>
+                  {it.carta && (
+                    <span className="min-w-0 ml-auto truncate text-sm font-medium text-ops-muted">
                       {it.label}
                     </span>
-                  </span>
+                  )}
                 </NavLink>
               ))}
             </div>
@@ -139,20 +142,19 @@ export default function BarraPestanas({ items = [] }) {
           <NavLink
             key={it.path}
             to={it.path}
+            aria-label={it.carta ? `${it.carta}, ${it.label}` : undefined}
             className={({ isActive }) => claseTab(isActive)}
           >
             <it.icon className="w-5 h-5 shrink-0" />
             {/* El rótulo va debajo del icono y no se esconde: un icono solo se
                 adivina, y aquí adivinar mal cuesta salir de la pantalla en la
                 que estabas trabajando. */}
-            {/* La carta en la pestaña y el nombre real debajo, como en todo el
-                sistema. A 12 px y sin mayúsculas: dos renglones en mayúsculas
-                de 10 px no se leen en la mano. */}
-            <span className="text-xs font-black leading-tight truncate max-w-full px-1">
-              {it.carta}
-            </span>
-            <span className="text-xs font-semibold leading-tight text-ops-muted truncate max-w-full px-1">
-              {it.label}
+            {/* Un solo nombre, el de la carta. Llevaba los dos y en 78 px el
+                segundo salía cortado («Punto de V…»): estorbaba y no informaba
+                (Chris, 31-dic). El nombre real sigue en el encabezado de la
+                pantalla, en la hoja «Más» y para el lector de pantalla. */}
+            <span className="text-xs font-bold leading-tight truncate max-w-full px-1">
+              {it.carta || it.label}
             </span>
           </NavLink>
         ))}
@@ -166,9 +168,7 @@ export default function BarraPestanas({ items = [] }) {
             className={claseTab(estoyEnElResto || verMas)}
           >
             <MoreHorizontal className="w-5 h-5 shrink-0" />
-            <span className="text-[10px] font-black uppercase tracking-wide">
-              Más
-            </span>
+            <span className="text-xs font-bold leading-tight">Más</span>
           </button>
         )}
       </nav>
