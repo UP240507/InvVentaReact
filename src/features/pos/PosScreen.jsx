@@ -35,7 +35,7 @@ import {
 } from 'lucide-react';
 import ModalCobro from '../operacion/components/ModalCobro';
 import TicketImpresion from './components/TicketImpresion';
-import PanelRondas, { hayRondasSinEntregar } from '../operacion/PanelRondas';
+import PanelRondas from '../operacion/PanelRondas';
 import {
   calcularVenta,
   importeDeLinea,
@@ -134,6 +134,7 @@ import { seRegreso } from '../../store/rondas';
 import {
   hayAvisoDeCancelacion,
   rondaTerminada,
+  hayRondasSinEntregar,
 } from '../../lib/Rondas';
 import { useCierreConEscape } from '../../hooks/useCierreConEscape';
 import {
@@ -700,27 +701,29 @@ export default function PosScreen() {
   // mandó. Tomarlo por bueno la da por enviada otra vez, y el aviso siguiente,
   // ya sin ella, la borra del carrito. Las copias de antes de regresar se
   // recuerdan y no se atienden.
-  const mesaDelCarrito = useRef(null);
-  const copiasViejas = useRef(new Set());
-  useEffect(() => {
-    const misma = mesaDelCarrito.current === mesaId;
-    mesaDelCarrito.current = mesaId;
-    if (!misma) copiasViejas.current.clear();
+  //
+  // Se acomoda al pintar y no en un efecto: con el efecto, la mesa nueva se
+  // pintaba primero un instante con el carrito de la anterior.
+  const [delCarrito, setDelCarrito] = useState(null);
+  const [copiasViejas, setCopiasViejas] = useState([]);
+  if (delCarrito?.mesaId !== mesaId || delCarrito?.mesa !== mesaActual) {
+    const misma = delCarrito?.mesaId === mesaId;
+    setDelCarrito({ mesaId, mesa: mesaActual });
+    if (!misma) setCopiasViejas([]);
     if (!isMesa) {
       setCarrito([]);
-      return;
+    } else {
+      const guardados = (mesaActual?.orden_actual?.items || []).map((item) => ({
+        ...item,
+        precio: safePriceString(item?.precio),
+        cantidad: safeNumber(item?.cantidad, 1),
+        cantidad_enviada: safeNumber(item?.cantidad_enviada, 0),
+      }));
+      if (!misma) setCarrito(guardados);
+      else if (!copiasViejas.includes(firmaDeLineas(guardados)))
+        setCarrito((prev) => fusionarConGuardado(guardados, prev));
     }
-    const guardados = (mesaActual?.orden_actual?.items || []).map((item) => ({
-      ...item,
-      precio: safePriceString(item?.precio),
-      cantidad: safeNumber(item?.cantidad, 1),
-      cantidad_enviada: safeNumber(item?.cantidad_enviada, 0),
-    }));
-    if (copiasViejas.current.has(firmaDeLineas(guardados))) return;
-    setCarrito((prev) =>
-      misma ? fusionarConGuardado(guardados, prev) : guardados,
-    );
-  }, [mesaId, isMesa, mesaActual]);
+  }
 
   // La mesa que quedó ocupada en $0 (H46).
   const sePuedeLiberar =
@@ -2693,7 +2696,8 @@ export default function PosScreen() {
         foliosDelCarrito(carrito).length > 0
       }
       onRegresar={(salen) => {
-        copiasViejas.current.add(firmaDeLineas(mesaActual.orden_actual?.items));
+        const vieja = firmaDeLineas(mesaActual.orden_actual?.items);
+        setCopiasViejas((l) => [...l, vieja]);
         setCarrito((prev) => regresarAlCarrito(prev, salen));
       }}
     />

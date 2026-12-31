@@ -62,6 +62,12 @@ export const textoDeCanceladas = (comanda) =>
 const TERMINADAS = ['entregada', 'completada', 'cancelada'];
 export const rondaTerminada = (c) => TERMINADAS.includes(c?.estado);
 
+/** ¿Esta mesa tiene rondas sin entregar? Para el aviso antes de cobrar. */
+export const hayRondasSinEntregar = (comandas, mesaId) =>
+  (comandas || []).some(
+    (c) => String(c.mesa_id) === String(mesaId) && !rondaTerminada(c),
+  );
+
 /**
  * Un aviso de cancelación que nadie contestó en medio día ya no le sirve a
  * nadie. Sin tope, un local sin pantallas los juntaría para siempre.

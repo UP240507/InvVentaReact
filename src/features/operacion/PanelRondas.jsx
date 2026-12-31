@@ -538,10 +538,3 @@ function ModalCancelar({ comanda, rondas, onCerrar, onConfirmar }) {
     </OpsModal>
   );
 }
-
-// Helper exportado para el POS: ¿esta mesa tiene rondas sin entregar?
-// Úsalo para el aviso antes de cobrar.
-export const hayRondasSinEntregar = (comandas_activas, mesaId) =>
-  (comandas_activas || []).some(
-    (c) => String(c.mesa_id) === String(mesaId) && !rondaTerminada(c),
-  );
