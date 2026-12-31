@@ -1697,6 +1697,7 @@ export default function PosScreen() {
       const reserva = reservaDeFolio(folioCuenta, {
         mesaId: mesaActual?.id,
         mesaNombre: mesaActual?.nombre,
+        cuentaId: mesaActualizada.orden_actual.cuenta_id,
         dispositivo: nombreDeEsteDispositivo(),
         usuario: user?.nombre ?? 'Mesero',
         // El total de ESTE papel. Con una parcial, reservar el total de la

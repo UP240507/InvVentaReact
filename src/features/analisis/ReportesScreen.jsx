@@ -36,7 +36,7 @@ import {
 import { aISOLocal, deISOLocal, enPeriodo, sumarDias } from '../../lib/Fechas';
 import { dineroPorMetodo } from '../../lib/Metricas';
 import { FRANJAS, soloDeFranja, cuantasSinFranja } from '../../lib/Franjas';
-import { foliosSinVenta } from '../../lib/Folio';
+import { foliosSinVenta, separarHuecos } from '../../lib/Folio';
 import { estaAnulada, repetidoCon } from '../../lib/Cuenta';
 import RevisarRepetido from '../dashboard/RevisarRepetido';
 import { supabase } from '../../api/supabase';
@@ -364,11 +364,19 @@ export default function ReportesScreen() {
   // Un hueco puede ser inocente —la mesa pidió la cuenta y se fue sin pagar—,
   // así que esto NO es una alarma: es una lista para mirar al cerrar. Lo que no
   // puede pasar es que nadie sepa que existe.
-  const huecos = useMemo(
-    // Una venta anulada sí usó su folio: sin ella saldría como un hueco.
+  const { sinCobrar: huecos, conOtroFolio } = useMemo(
+    // Una venta anulada sí usó su folio: sin ella saldría como un hueco. Pero
+    // no cobró la cuenta, así que no cuenta como "con otro folio".
     () =>
-      foliosSinVenta(reservas, [...(ventas || []), ...(ventas_anuladas || [])]),
-    [reservas, ventas, ventas_anuladas],
+      separarHuecos(
+        foliosSinVenta(reservas, [
+          ...(ventas || []),
+          ...(ventas_anuladas || []),
+        ]),
+        ventas,
+        mesas,
+      ),
+    [reservas, ventas, ventas_anuladas, mesas],
   );
 
   // ── Z-Cut: ventas del turno seleccionado ────────────────────────────────────
@@ -826,6 +834,34 @@ export default function ReportesScreen() {
                     {h.total_impreso == null
                       ? '—'
                       : formatoDinero(h.total_impreso)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* No es algo por cuadrar: el dinero está en la otra venta. */}
+        {tab === 'zcut' && conOtroFolio.length > 0 && (
+          <div className="mb-6 bg-white dark:bg-adm-panel rounded-ui-lg border-2 border-adm-border shadow-sm p-6">
+            <h3 className="text-[10px] font-black text-adm-muted uppercase tracking-widest mb-4">
+              Papeles de cuentas ya cobradas · {conOtroFolio.length}
+            </h3>
+            <div className="space-y-2">
+              {conOtroFolio.map((h) => (
+                <div
+                  key={h.id}
+                  className="flex items-center justify-between gap-4 bg-adm-chip/40 dark:bg-adm-bg rounded-ui px-4 py-2.5 flex-wrap"
+                >
+                  <span className="font-mono font-black text-sm text-adm-ink">
+                    {h.id}
+                  </span>
+                  <span className="text-xs font-bold text-adm-muted">
+                    {h.mesa_nombre || 'Sin mesa'}
+                    {h.usuario ? ` · ${h.usuario}` : ''}
+                  </span>
+                  <span className="text-xs font-bold text-adm-ink">
+                    Se cobró con otro folio: {h.folios.join(', ')}
                   </span>
                 </div>
               ))}

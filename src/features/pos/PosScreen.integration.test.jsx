@@ -226,6 +226,8 @@ describe('Integración · cuenta parcial en mesa → cobro', () => {
     const reserva = folioReservado();
     expect(reserva, 'la cuenta parcial reserva su folio').toBeTruthy();
     expect(reserva.total_impreso).toBe(100);
+    expect(reserva.cuenta_id).toBe(mesaGuardada().orden_actual.cuenta_id);
+    expect(reserva.cuenta_id).toBeTruthy();
 
     // 3 · La mesa sigue abierta: los otros dos siguen sentados.
     expect(mesaGuardada().estado).toBe('ocupada');

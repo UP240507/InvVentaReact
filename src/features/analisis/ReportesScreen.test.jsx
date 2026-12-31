@@ -4,7 +4,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 
-const pedido = vi.hoisted(() => ({ rango: {} }));
+const pedido = vi.hoisted(() => ({ rango: {}, reservas: [] }));
 vi.mock('../../store/useAppStore', async () => {
   const { create } = await import('zustand');
   const { parseUTC } = await import('../../utils/parseUTC');
@@ -24,7 +24,7 @@ vi.mock('../../api/supabase', () => {
     gte: (_, v) => ((pedido.rango.desde = v), q),
     lt: (_, v) => ((pedido.rango.hasta = v), q),
     lte: (_, v) => ((pedido.rango.hasta = v), q),
-    order: () => Promise.resolve({ data: [] }),
+    order: () => Promise.resolve({ data: pedido.reservas }),
   };
   return { supabase: { from: () => q } };
 });
@@ -84,5 +84,40 @@ describe('el día en La Libreta', () => {
       desde: '2026-12-01T06:00:00.000Z',
       hasta: '2026-12-29T06:00:00.000Z',
     });
+  });
+});
+
+describe('el papel que ya se cobró con otro folio (H72)', () => {
+  it('sale aparte, dice con cuál, y no suma a lo pendiente', async () => {
+    const venta = (id, folio, extra) => ({
+      id,
+      folio,
+      total: 80,
+      items: [],
+      fecha: new Date().toISOString(),
+      ...extra,
+    });
+    pedido.reservas = [
+      { id: 'A-V-2', cuenta_id: 'c1', mesa_nombre: '11', total_impreso: 80 },
+      { id: 'A-V-3', cuenta_id: 'c2', mesa_nombre: '12', total_impreso: 90 },
+      { id: 'A-V-5', cuenta_id: 'c3', mesa_nombre: '13', total_impreso: 70 },
+    ];
+    useAppStore.setState({
+      ventas: [venta(1, 'A-V-1', { cuenta_id: 'c1' })],
+      // Un cobro anulado no cobró nada.
+      ventas_anuladas: [venta(4, 'A-V-4', { cuenta_id: 'c3' })],
+    });
+    render(
+      <MemoryRouter>
+        <ReportesScreen />
+      </MemoryRouter>,
+    );
+    await userEvent.click(screen.getByText('Corte de Caja (Z)'));
+    expect(
+      await screen.findByText('Cuentas impresas sin cobrar · 2'),
+    ).toBeTruthy();
+    expect(screen.getByText('Se cobró con otro folio: A-V-1')).toBeTruthy();
+    expect(screen.getByText('A-V-3')).toBeTruthy();
+    expect(screen.getByText('A-V-5')).toBeTruthy();
   });
 });

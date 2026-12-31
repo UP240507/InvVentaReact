@@ -12,6 +12,7 @@ import {
   siguienteFolio,
   reservaDeFolio,
   foliosSinVenta,
+  separarHuecos,
   siguienteConsecutivo,
   prefijoDispositivo,
   letrasDelLocal,
@@ -438,5 +439,35 @@ describe('foliosSinVenta — los huecos, con nombre', () => {
     expect(foliosSinVenta([], [{ folio: 'X' }])).toEqual([]);
     expect(foliosSinVenta(null, null)).toEqual([]);
     expect(foliosSinVenta(undefined, undefined)).toEqual([]);
+  });
+});
+
+// H72 (0.3.22): dos aparatos imprimieron la misma cuenta y se cobró una vez.
+describe('separarHuecos — el papel que ya se cobró con otro folio', () => {
+  const papel = { id: 'A-V-2', cuenta_id: 'c1', total_impreso: 80 };
+  const venta = { folio: 'A-V-1', cuenta_id: 'c1' };
+
+  it('si la cuenta se cobró con otro, no sale como sin cobrar', () => {
+    expect(separarHuecos([papel], [venta], [])).toEqual({
+      sinCobrar: [],
+      conOtroFolio: [{ ...papel, folios: ['A-V-1'] }],
+    });
+  });
+
+  it('con la cuenta abierta todavía, sigue pendiente: pudo ser una parte', () => {
+    const mesa = { orden_actual: { cuenta_id: 'c1' } };
+    expect(separarHuecos([papel], [venta], [mesa]).sinCobrar).toEqual([papel]);
+  });
+
+  it('una cuenta sin venta, y un papel viejo sin cuenta, siguen igual', () => {
+    const viejo = { id: 'A-V-0' };
+    expect(
+      separarHuecos([papel, viejo], [{ folio: 'A-V-9' }], null).sinCobrar,
+    ).toEqual([papel, viejo]);
+  });
+
+  it('la reserva lleva su cuenta', () => {
+    expect(reservaDeFolio('A-V-2', { cuentaId: 'c1' }).cuenta_id).toBe('c1');
+    expect(reservaDeFolio('A-V-2').cuenta_id).toBeNull();
   });
 });

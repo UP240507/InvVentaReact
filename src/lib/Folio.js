@@ -336,6 +336,9 @@ export function reservaDeFolio(folio, datos = {}) {
     serie: texto.split('-')[1] || SERIE_VENTA,
     mesa_id: limpio(datos.mesaId),
     mesa_nombre: limpio(datos.mesaNombre),
+    // La cuenta y no sólo la mesa (0.3.22, H72): si se cobró con otro papel,
+    // sus ventas la llevan y éste deja de salir como "sin cobrar".
+    cuenta_id: limpio(datos.cuentaId),
     dispositivo: limpio(datos.dispositivo),
     usuario: limpio(datos.usuario),
     // `null` y no 0 si no hay total: un cero diría «la cuenta era de cero»,
@@ -371,4 +374,35 @@ export function foliosSinVenta(reservas = [], ventas = []) {
   return (Array.isArray(reservas) ? reservas : []).filter(
     (r) => !emitidos.has(String(r?.id ?? '').trim()),
   );
+}
+
+/**
+ * De los papeles sin venta, los que sí se cobraron pero con otro folio (H72):
+ * dos aparatos imprimieron la misma cuenta y se cobró uno de los dos. Mientras
+ * la cuenta siga abierta en una mesa el papel sigue pendiente, porque la venta
+ * que hay puede ser sólo una parte.
+ *
+ * Los papeles de antes no traen cuenta y se quedan donde estaban.
+ *
+ * @returns {{ sinCobrar: object[], conOtroFolio: object[] }} los segundos
+ *          llevan `folios`, con los que se cobró.
+ */
+export function separarHuecos(huecos = [], ventas = [], mesas = []) {
+  const abiertas = new Set(
+    (mesas || []).map((m) => m?.orden_actual?.cuenta_id).filter(Boolean),
+  );
+  const cobros = new Map();
+  for (const v of ventas || []) {
+    if (!v?.cuenta_id || !v.folio) continue;
+    cobros.set(v.cuenta_id, [...(cobros.get(v.cuenta_id) || []), v.folio]);
+  }
+  const sinCobrar = [];
+  const conOtroFolio = [];
+  for (const h of huecos || []) {
+    const folios = h.cuenta_id && cobros.get(h.cuenta_id);
+    if (folios && !abiertas.has(h.cuenta_id))
+      conOtroFolio.push({ ...h, folios });
+    else sinCobrar.push(h);
+  }
+  return { sinCobrar, conOtroFolio };
 }
