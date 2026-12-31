@@ -809,7 +809,7 @@ export default function RelojChecadorScreen() {
           <div className="bg-white dark:bg-ops-panel p-6 rounded-ui-lg border-2 border-ops-border shadow-xl inline-flex mb-4 transition-colors">
             <Clock className="w-12 h-12 text-ops-info" />
           </div>
-          <h1 className="text-7xl lg:text-8xl font-black font-syne text-ops-ink tracking-tighter tabular-nums leading-none">
+          <h1 className="text-4xl sm:text-6xl font-black font-syne text-ops-ink tracking-tighter tabular-nums leading-none whitespace-nowrap">
             {formatoLocal(
               horaActual,
               {
@@ -868,7 +868,7 @@ export default function RelojChecadorScreen() {
           </div>
         </div>
 
-        <div className="bg-white/80 dark:bg-ops-panel/90 backdrop-blur-xl rounded-ui-lg border-2 border-ops-border shadow-2xl p-8 md:p-12 relative overflow-hidden transition-colors">
+        <div className="bg-white/80 dark:bg-ops-panel/90 backdrop-blur-xl rounded-ui-lg border-2 border-ops-border shadow-2xl p-6 sm:p-8 relative overflow-hidden transition-colors">
           {feedback && (
             <div className="absolute inset-0 z-50 bg-white/95 dark:bg-ops-panel/95 backdrop-blur-md flex flex-col items-center justify-center p-8 text-center animate-in fade-in zoom-in duration-media">
               {feedback.tipo === 'success' && (
@@ -947,34 +947,34 @@ export default function RelojChecadorScreen() {
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-4 mb-8">
+          <div className="grid grid-cols-3 gap-3 mb-6">
             {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((num) => (
               <button
                 key={num}
                 onClick={() =>
                   setPin((p) => (p.length < PIN_MAX ? p + String(num) : p))
                 }
-                className="aspect-square text-3xl font-black font-syne text-ops-ink bg-ops-bg border border-ops-border rounded-ui hover:bg-ops-panel-2 dark:hover:bg-ops-border active:scale-95 transition-all flex items-center justify-center shadow-sm"
+                className="h-16 lg:h-[clamp(3.5rem,9vh,6rem)] text-3xl font-black font-syne text-ops-ink bg-ops-bg border border-ops-border rounded-ui hover:bg-ops-panel-2 dark:hover:bg-ops-border active:scale-95 transition-all flex items-center justify-center shadow-sm"
               >
                 {num}
               </button>
             ))}
             <button
               onClick={() => setPin('')}
-              className="aspect-square text-sm font-black text-ops-muted bg-ops-panel-2 dark:bg-ops-bg/50 border border-transparent dark:border-ops-border rounded-ui hover:bg-ops-panel-2 dark:hover:bg-ops-border active:scale-95 transition-all flex items-center justify-center uppercase tracking-widest"
+              className="h-16 lg:h-[clamp(3.5rem,9vh,6rem)] text-sm font-black text-ops-muted bg-ops-panel-2 dark:bg-ops-bg/50 border border-transparent dark:border-ops-border rounded-ui hover:bg-ops-panel-2 dark:hover:bg-ops-border active:scale-95 transition-all flex items-center justify-center uppercase tracking-widest"
             >
               Limpiar
             </button>
             <button
               onClick={() => setPin((p) => (p.length < PIN_MAX ? p + '0' : p))}
-              className="aspect-square text-3xl font-black font-syne text-ops-ink bg-ops-bg border border-ops-border rounded-ui hover:bg-ops-panel-2 dark:hover:bg-ops-border active:scale-95 transition-all flex items-center justify-center shadow-sm"
+              className="h-16 lg:h-[clamp(3.5rem,9vh,6rem)] text-3xl font-black font-syne text-ops-ink bg-ops-bg border border-ops-border rounded-ui hover:bg-ops-panel-2 dark:hover:bg-ops-border active:scale-95 transition-all flex items-center justify-center shadow-sm"
             >
               0
             </button>
             <button
               onClick={() => setPin((p) => p.slice(0, -1))}
               disabled={pin.length === 0}
-              className="aspect-square text-ops-muted bg-ops-panel-2 dark:bg-ops-bg/50 border border-transparent dark:border-ops-border rounded-ui hover:text-ops-danger dark:hover:text-ops-danger active:scale-95 transition-all flex items-center justify-center disabled:opacity-40"
+              className="h-16 lg:h-[clamp(3.5rem,9vh,6rem)] text-ops-muted bg-ops-panel-2 dark:bg-ops-bg/50 border border-transparent dark:border-ops-border rounded-ui hover:text-ops-danger dark:hover:text-ops-danger active:scale-95 transition-all flex items-center justify-center disabled:opacity-40"
             >
               <Delete className="w-8 h-8" />
             </button>

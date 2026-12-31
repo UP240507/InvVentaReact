@@ -171,18 +171,18 @@ export default function LoginEmpleadoScreen({ onSuccess }) {
 
   return (
     <div className="min-h-screen w-full flex items-center justify-center p-4 bg-ops-panel-2 dark:bg-ops-bg transition-colors">
-      <div className="w-full max-w-sm bg-white dark:bg-ops-panel rounded-ui-lg shadow-2xl border-2 border-ops-border p-8 flex flex-col items-center transition-colors">
+      <div className="w-full max-w-sm bg-white dark:bg-ops-panel rounded-ui-lg shadow-2xl border-2 border-ops-border p-6 flex flex-col items-center transition-colors">
         {/* ─── MARCA, QUE ADEMÁS ES LA PUERTA AL OTRO LOGIN ─── */}
         <MarcaConmutador
           hacia="correo"
-          className="w-16 h-16 rounded-ui-lg bg-ops-info flex items-center justify-center shadow-lg shadow-ops-info/30 mb-5"
+          className="w-16 h-16 rounded-ui-lg bg-ops-info flex items-center justify-center shadow-lg shadow-ops-info/30 mb-4"
         >
           <Store className="w-8 h-8 text-ops-accent-fg" />
         </MarcaConmutador>
         <h1 className="text-2xl font-black text-ops-ink tracking-tight">
           Acceso de Personal
         </h1>
-        <p className="text-xs font-bold text-ops-muted uppercase tracking-widest mt-1 mb-7">
+        <p className="text-xs font-bold text-ops-muted uppercase tracking-widest mt-1 mb-5">
           InvVenta
         </p>
 
@@ -241,14 +241,16 @@ export default function LoginEmpleadoScreen({ onSuccess }) {
         )}
 
         {/* ─── TECLADO NUMÉRICO (tablets / celulares) ─── */}
-        <div className="grid grid-cols-3 gap-3 w-full mb-6">
+        {/* La tecla mide según el ALTO: cuadrada, en una laptop de 768 px el
+            0 y «Entrar» quedaban fuera de la pantalla. */}
+        <div className="grid grid-cols-3 gap-3 w-full mb-5">
           {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
             <button
               key={d}
               type="button"
               onClick={() => tecla(d)}
               disabled={loading}
-              className="aspect-square rounded-ui bg-ops-bg hover:bg-ops-panel-2 dark:hover:bg-ops-border active:scale-95 text-2xl font-black text-ops-ink transition-all disabled:opacity-50"
+              className="h-[clamp(3.5rem,8.5vh,6rem)] rounded-ui bg-ops-bg hover:bg-ops-panel-2 dark:hover:bg-ops-border active:scale-95 text-2xl font-black text-ops-ink transition-all disabled:opacity-50"
             >
               {d}
             </button>
@@ -258,7 +260,7 @@ export default function LoginEmpleadoScreen({ onSuccess }) {
             type="button"
             onClick={() => tecla('0')}
             disabled={loading}
-            className="aspect-square rounded-ui bg-ops-bg hover:bg-ops-panel-2 dark:hover:bg-ops-border active:scale-95 text-2xl font-black text-ops-ink transition-all disabled:opacity-50"
+            className="h-[clamp(3.5rem,8.5vh,6rem)] rounded-ui bg-ops-bg hover:bg-ops-panel-2 dark:hover:bg-ops-border active:scale-95 text-2xl font-black text-ops-ink transition-all disabled:opacity-50"
           >
             0
           </button>
@@ -266,7 +268,7 @@ export default function LoginEmpleadoScreen({ onSuccess }) {
             type="button"
             onClick={borrar}
             disabled={loading || pin.length === 0}
-            className="aspect-square rounded-ui bg-ops-bg hover:bg-ops-panel-2 dark:hover:bg-ops-border active:scale-95 text-ops-muted transition-all disabled:opacity-50 flex items-center justify-center"
+            className="h-[clamp(3.5rem,8.5vh,6rem)] rounded-ui bg-ops-bg hover:bg-ops-panel-2 dark:hover:bg-ops-border active:scale-95 text-ops-muted transition-all disabled:opacity-50 flex items-center justify-center"
             aria-label="Borrar"
           >
             <Delete className="w-6 h-6" />
