@@ -35,7 +35,14 @@ test('la dueña sola llega de la carta vacía a su primer corte', async ({
   const { page } = caja;
   const paso = (titulo) =>
     page.getByRole('listitem').filter({ hasText: titulo });
-  const alInicio = () => page.goto('/dashboard');
+  // Ir por la dirección recarga la app, y recargar en el instante de guardar
+  // tira lo que aún no llega a la cola (pasó con el segundo platillo).
+  // El respiro es para que llegue a ella: una cola vacía puede ser eso mismo.
+  const alInicio = async () => {
+    await page.waitForTimeout(300);
+    await esperarSubida(page);
+    await page.goto('/dashboard');
+  };
 
   try {
     // ── 1 · La carta: nombre, precio y categoría, sin almacén ──
