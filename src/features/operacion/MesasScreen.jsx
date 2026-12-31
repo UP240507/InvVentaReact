@@ -1120,9 +1120,13 @@ export default function MesasScreen() {
                 El `leading-none` se queda en la ETIQUETA, que es de 10 px en la
                 fuente de UI y ahí no recorta nada: lo que se buscaba con él era
                 pegar la etiqueta a la cifra, y eso se conserva. */}
-              <div className="flex items-center gap-2 bg-ops-panel px-2 py-1.5 rounded-ui border-2 border-ops-border shadow-sm">
-                <div className="px-3 flex flex-col">
-                  <span className="text-[10px] font-black uppercase text-ops-muted leading-none">
+              {/* En el teléfono esta zona son dos renglones parejos: arriba los
+                  contadores a todo lo ancho y abajo las acciones con su nombre.
+                  Antes «+ Mesa» caía sola en otro renglón y los dos botones de
+                  puro icono no decían qué hacían (Chris, 31-dic). */}
+              <div className="w-full sm:w-auto flex items-center gap-2 bg-ops-panel px-2 py-1.5 rounded-ui border-2 border-ops-border shadow-sm">
+                <div className="flex-1 px-3 flex flex-row-reverse sm:flex-col items-center sm:items-start justify-center gap-2 sm:gap-0">
+                  <span className="text-xs sm:text-[10px] font-bold sm:font-black sm:uppercase text-ops-muted leading-none">
                     Libres
                   </span>
                   <span className="text-xl font-black font-syne text-ops-ok tabular-nums leading-tight">
@@ -1130,8 +1134,8 @@ export default function MesasScreen() {
                   </span>
                 </div>
                 <div className="w-px h-8 bg-ops-panel-2 dark:bg-ops-border" />
-                <div className="px-3 flex flex-col">
-                  <span className="text-[10px] font-black uppercase text-ops-muted leading-none">
+                <div className="flex-1 px-3 flex flex-row-reverse sm:flex-col items-center sm:items-start justify-center gap-2 sm:gap-0">
+                  <span className="text-xs sm:text-[10px] font-bold sm:font-black sm:uppercase text-ops-muted leading-none">
                     Ocupadas
                   </span>
                   <span className="text-xl font-black font-syne text-ops-danger tabular-nums leading-tight">
@@ -1148,20 +1152,27 @@ export default function MesasScreen() {
                   setSeleccionJuntar([]);
                 }}
                 title="Juntar mesas"
-                className="px-3"
-              />
+                aria-label="Juntar mesas"
+                className="flex-1 sm:flex-none max-sm:px-1.5! max-sm:gap-1.5!"
+              >
+                <span className="sm:hidden">Juntar</span>
+              </OpsButton>
               {flag('asigna_zonas') && (
                 <OpsButton
                   icono={UserCheck}
                   onClick={() => setModalMeseros(true)}
                   title="Asignar meseros por zona"
-                  className="px-3"
-                />
+                  aria-label="Asignar meseros por zona"
+                  className="flex-1 sm:flex-none max-sm:px-1.5! max-sm:gap-1.5!"
+                >
+                  <span className="sm:hidden">Meseros</span>
+                </OpsButton>
               )}
               <OpsButton
                 variante="primario"
                 icono={Plus}
                 onClick={() => abrirModalMesa()}
+                className="flex-1 sm:flex-none max-sm:px-1.5! max-sm:gap-1.5!"
               >
                 Mesa
               </OpsButton>
@@ -1170,9 +1181,9 @@ export default function MesasScreen() {
         />
 
         {/* ─── CONTROLES: ZONAS + ORDEN ─── */}
-        <div className="flex flex-col sm:flex-row gap-3 mb-6 shrink-0">
+        <div className="flex gap-2 sm:gap-3 mb-3 sm:mb-6 shrink-0">
           <OpsTabs
-            className="flex-1"
+            className="flex-1 min-w-0"
             valor={filtroZona}
             onChange={setFiltroZona}
             opciones={zonasUnicas.map((zona) => ({
@@ -1188,21 +1199,29 @@ export default function MesasScreen() {
             }))}
           />
 
-          {/* Toggle de ordenamiento */}
-          <div className="flex bg-ops-panel p-1.5 rounded-ui border-2 border-ops-border shrink-0 h-fit">
+          {/* Toggle de ordenamiento. En el teléfono, sólo los iconos y al lado
+              de las zonas, igual que en La Caja: a todo lo ancho gastaba un
+              renglón entero, que son mesas que no se ven. */}
+          <div className="flex bg-ops-panel p-0.5 sm:p-1.5 rounded-ui border-2 border-ops-border shrink-0 h-fit">
             <button
               onClick={() => setOrdenamiento('alfabetico')}
-              className={`px-3 py-1.5 rounded-ui font-bold text-xs flex items-center gap-1.5 transition-all ${ordenamiento === 'alfabetico' ? 'bg-ops-accent text-ops-accent-fg shadow-sm' : 'text-ops-muted hover:text-ops-ink dark:hover:text-ops-ink'}`}
+              className={`px-2.5 sm:px-3 min-h-9 sm:min-h-0 py-1.5 rounded-ui font-bold text-xs flex items-center gap-1.5 transition-all ${ordenamiento === 'alfabetico' ? 'bg-ops-accent text-ops-accent-fg shadow-sm' : 'text-ops-muted hover:text-ops-ink dark:hover:text-ops-ink'}`}
               title="Orden alfabético"
+              aria-label="Orden alfabético"
+              aria-pressed={ordenamiento === 'alfabetico'}
             >
-              <ArrowDownAZ className="w-4 h-4" /> A-Z
+              <ArrowDownAZ className="w-4 h-4" />
+              <span className="hidden sm:inline">A-Z</span>
             </button>
             <button
               onClick={() => setOrdenamiento('consumo')}
-              className={`px-3 py-1.5 rounded-ui font-bold text-xs flex items-center gap-1.5 transition-all ${ordenamiento === 'consumo' ? 'bg-ops-accent text-ops-accent-fg shadow-sm' : 'text-ops-muted hover:text-ops-ink dark:hover:text-ops-ink'}`}
+              className={`px-2.5 sm:px-3 min-h-9 sm:min-h-0 py-1.5 rounded-ui font-bold text-xs flex items-center gap-1.5 transition-all ${ordenamiento === 'consumo' ? 'bg-ops-accent text-ops-accent-fg shadow-sm' : 'text-ops-muted hover:text-ops-ink dark:hover:text-ops-ink'}`}
               title="Mayor consumo primero"
+              aria-label="Mayor consumo primero"
+              aria-pressed={ordenamiento === 'consumo'}
             >
-              <TrendingUp className="w-4 h-4" /> Consumo
+              <TrendingUp className="w-4 h-4" />
+              <span className="hidden sm:inline">Consumo</span>
             </button>
           </div>
         </div>
