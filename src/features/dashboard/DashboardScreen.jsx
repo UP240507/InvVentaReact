@@ -33,6 +33,7 @@ import {
 import AbrirTurnoModal from './AbrirTurnoModal';
 import BotonAbrirCajon from './BotonAbrirCajon';
 import CierreTurnoModal from './CierreTurnoModal';
+import PrimerosPasos from './PrimerosPasos';
 import {
   PERIODOS,
   duracionDeTurno,
@@ -237,6 +238,13 @@ export default function DashboardScreen() {
             onChange={setPeriodo}
           />
         }
+      />
+
+      {/* Sólo en un local que todavía no hace su primer corte. */}
+      <PrimerosPasos
+        turnoActivo={turnoActivo}
+        onAbrirCaja={() => setShowAbrirModal(true)}
+        onHacerCorte={() => setShowCierreModal(true)}
       />
 
       {/* ── TURNO DE CAJA ── */}
