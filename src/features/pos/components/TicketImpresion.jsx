@@ -53,16 +53,16 @@ export default function TicketImpresion({
   })();
 
   return (
-    <div className="fixed inset-0 bg-ops-ink/70 backdrop-blur-sm z-[200] flex items-center justify-center p-4 animate-in fade-in">
+    <div className="fixed inset-0 velo z-[200] flex items-center justify-center p-4 animate-in fade-in">
       <div className="flex flex-col max-h-[95dvh] w-full max-w-sm animate-in slide-in-from-bottom-10">
         {/* BOTONERA SUPERIOR */}
         <div className="flex justify-between items-center mb-4 px-2">
-          <h3 className="text-ops-bg font-black font-syne tracking-widest uppercase text-sm flex items-center gap-2">
+          <h3 className="text-adm-sidebar-fg font-black font-syne text-base flex items-center gap-2">
             <Receipt className="w-4 h-4" /> Visualización de Ticket
           </h3>
           <button
             onClick={onClose}
-            className="bg-ops-bg/10 hover:bg-ops-bg/20 text-ops-bg p-2 rounded-full transition-colors"
+            className="bg-adm-sidebar-fg/10 hover:bg-adm-sidebar-fg/20 text-adm-sidebar-fg w-11 h-11 flex items-center justify-center rounded-full transition-colors"
           >
             <X className="w-5 h-5" />
           </button>

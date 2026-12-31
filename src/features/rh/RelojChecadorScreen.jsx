@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../../api/supabase';
 import { useAppStore } from '../../store/useAppStore';
-import { useCierreConEscape } from '../../hooks/useCierreConEscape';
 import { useSyncStore } from '../../store/useSyncStore';
 import { useSessionStore } from '../../store/useSessionStore';
 import DesbloqueoCaja from './DesbloqueoCaja';
@@ -31,6 +30,7 @@ import { autorizar } from '../../api/autorizar';
 import { porRevisar } from '../../lib/Marcas';
 import { verificarPin, PinFrenado } from '../../api/verificarPin';
 import { horaBase, formatoLocal } from '../../lib/Reloj';
+import { OpsModal, OpsButton } from '../../components/ui';
 
 export default function RelojChecadorScreen() {
   // PIN: las altas nuevas son de 6 dígitos; PINs legados de 4-5 se toleran
@@ -63,13 +63,6 @@ export default function RelojChecadorScreen() {
   const [pidiendoPlantilla, setPidiendoPlantilla] = useState(false);
   const [quienAbrio, setQuienAbrio] = useState(null);
   const [cierrePendiente, setCierrePendiente] = useState(null);
-
-  // Escape cierra el cuadro de encima. Se pinta con un `div` suelto, así que
-  // no hereda el cierre de los componentes base.
-  // El del PIN de la plantilla ya tenía el suyo escrito a mano y se queda.
-  useCierreConEscape(() => setPlantillaAbierta(false), plantillaAbierta);
-  useCierreConEscape(() => setCierrePendiente(null), !!cierrePendiente);
-  useCierreConEscape(() => setSalidaPendiente(null), !!salidaPendiente);
 
   const {
     staff,
@@ -1040,373 +1033,336 @@ export default function RelojChecadorScreen() {
 
       {/* PIN para abrir la plantilla */}
       {pidiendoPlantilla && (
-        <div className="fixed inset-0 bg-ops-ink/70 dark:bg-ops-bg/85 backdrop-blur-sm z-[120] flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-white dark:bg-ops-panel rounded-ui-lg p-7 max-w-sm w-full shadow-2xl border-2 border-ops-border text-center animate-in zoom-in-95">
-            <div className="w-16 h-16 bg-ops-info/15 rounded-full flex items-center justify-center mx-auto mb-4">
-              <Users className="w-8 h-8 text-ops-info" />
-            </div>
-            <h3 className="font-black text-ops-ink text-xl font-syne mb-1">
-              Quién está trabajando
-            </h3>
-            <p className="text-ops-muted text-[11px] font-bold mb-4">
-              El horario de la plantilla no es público. Teclea tu PIN de
-              administrador o gerente:
-            </p>
-            <input
-              type="password"
-              inputMode="numeric"
-              autoFocus
-              maxLength={PIN_MAX}
-              value={pinPlantilla}
-              onChange={(e) => {
-                setPinPlantilla(e.target.value.replace(/\D/g, ''));
-                setPinPlantillaError('');
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') abrirPlantilla();
-                if (e.key === 'Escape') setPidiendoPlantilla(false);
-              }}
-              className="w-full text-center text-3xl tracking-[0.4em] font-black bg-ops-panel-2 dark:bg-ops-bg border-2 border-ops-border rounded-ui py-3 mb-2 text-ops-ink"
-              placeholder="••••••"
-            />
-            {pinPlantillaError && (
-              <p className="text-ops-danger text-xs font-black mb-2">
-                {pinPlantillaError}
-              </p>
-            )}
-            <div className="grid grid-cols-2 gap-3 mt-4">
-              <button
-                onClick={() => setPidiendoPlantilla(false)}
-                className="py-3 rounded-ui font-black text-xs uppercase tracking-widest text-ops-muted border-2 border-ops-border hover:text-ops-ink transition-colors"
-              >
+        <OpsModal
+          titulo="Quién está trabajando"
+          icono={Users}
+          ancho="max-w-sm"
+          onClose={() => setPidiendoPlantilla(false)}
+          pie={
+            <>
+              <OpsButton onClick={() => setPidiendoPlantilla(false)}>
                 Cancelar
-              </button>
-              <button
+              </OpsButton>
+              <OpsButton
+                variante="primario"
                 onClick={abrirPlantilla}
                 disabled={pinPlantilla.length < PIN_MIN}
-                className="py-3 rounded-ui font-black text-xs uppercase tracking-widest bg-ops-ink text-ops-danger-fg disabled:bg-ops-panel-2 disabled:text-ops-muted transition-colors"
               >
                 Ver
-              </button>
-            </div>
-          </div>
-        </div>
+              </OpsButton>
+            </>
+          }
+        >
+          <p className="text-sm font-bold text-ops-muted mb-4">
+            El horario de la plantilla no es público. Teclea tu PIN de
+            administrador o gerente:
+          </p>
+          <input
+            type="password"
+            inputMode="numeric"
+            autoFocus
+            maxLength={PIN_MAX}
+            value={pinPlantilla}
+            onChange={(e) => {
+              setPinPlantilla(e.target.value.replace(/\D/g, ''));
+              setPinPlantillaError('');
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') abrirPlantilla();
+              if (e.key === 'Escape') setPidiendoPlantilla(false);
+            }}
+            className="w-full text-center text-3xl tracking-[0.4em] font-black bg-ops-panel-2 border-2 border-ops-field focus:border-ops-accent rounded-ui py-3 outline-none text-ops-ink transition-colors"
+            placeholder="••••••"
+          />
+          {pinPlantillaError && (
+            <p className="text-ops-danger text-sm font-bold mt-3">
+              {pinPlantillaError}
+            </p>
+          )}
+        </OpsModal>
       )}
 
       {/* La plantilla */}
       {plantillaAbierta && plantilla && (
-        <div className="fixed inset-0 bg-ops-ink/70 dark:bg-ops-bg/85 backdrop-blur-sm z-[120] flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-white dark:bg-ops-panel rounded-ui-lg p-6 max-w-md w-full shadow-2xl border-2 border-ops-border animate-in zoom-in-95 max-h-[85dvh] overflow-y-auto">
-            <div className="flex items-start justify-between mb-1">
-              <div>
-                <h3 className="font-black text-ops-ink text-xl font-syne">
-                  Quién está trabajando
-                </h3>
-                <p className="text-ops-muted text-[11px] font-bold">
-                  {plantilla.activos.length === 1
-                    ? '1 persona dentro'
-                    : `${plantilla.activos.length} personas dentro`}
-                  {quienAbrio ? ` · consulta de ${quienAbrio.nombre}` : ''}
-                </p>
-              </div>
-              <button
-                onClick={cerrarPlantilla}
-                aria-label="Cerrar"
-                className="text-ops-muted hover:text-ops-ink transition-colors font-black text-lg px-2"
-              >
-                ✕
-              </button>
-            </div>
-
-            {/* H52 (D5): las marcas cuya hora no salió de la base. Aquí sólo
+        <OpsModal
+          titulo="Quién está trabajando"
+          subtitulo={
+            <>
+              {plantilla.activos.length === 1
+                ? '1 persona dentro'
+                : `${plantilla.activos.length} personas dentro`}
+              {quienAbrio ? ` · consulta de ${quienAbrio.nombre}` : ''}
+            </>
+          }
+          icono={Users}
+          ancho="max-w-md"
+          onClose={cerrarPlantilla}
+        >
+          {/* H52 (D5): las marcas cuya hora no salió de la base. Aquí sólo
                 se avisan; se revisan en Staff, que es donde está la nómina y
                 donde la sesión es de quien la lleva. */}
-            {(() => {
-              const n = porRevisar(asistencias).length;
-              return n > 0 ? (
-                <p
-                  role="status"
-                  className="mt-2 px-3 py-2 rounded-ui bg-ops-warn/10 text-ops-warn text-[11px] font-bold"
-                >
-                  {n} {n === 1 ? 'marca del reloj' : 'marcas del reloj'} por
-                  revisar (su hora no salió de la base). Se revisan en Staff.
-                </p>
-              ) : null;
-            })()}
-
-            {plantilla.activos.length === 0 && (
-              <p className="text-ops-muted text-sm font-bold text-center py-8">
-                Nadie tiene entrada abierta ahora mismo.
+          {(() => {
+            const n = porRevisar(asistencias).length;
+            return n > 0 ? (
+              <p
+                role="status"
+                className="mt-2 px-3 py-2 rounded-ui bg-ops-warn/10 text-ops-warn text-[11px] font-bold"
+              >
+                {n} {n === 1 ? 'marca del reloj' : 'marcas del reloj'} por
+                revisar (su hora no salió de la base). Se revisan en Staff.
               </p>
-            )}
+            ) : null;
+          })()}
 
-            <ul className="divide-y divide-ops-border mt-3">
-              {plantilla.activos.map((a) => (
-                <li
-                  key={a.empleadoId}
-                  className="py-3 flex items-center justify-between gap-3"
-                >
-                  <div className="min-w-0">
-                    <p className="font-black text-ops-ink truncate">
-                      {a.nombre}
-                    </p>
-                    <p className="text-ops-muted text-[11px] font-bold">
-                      {a.puesto ? `${a.puesto} · ` : ''}
-                      desde{' '}
-                      {formatoLocal(
-                        new Date(a.desde),
-                        {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        },
-                        { tipo: 'hora' },
-                      )}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-3 shrink-0">
-                    <div className="text-right">
-                      <p
-                        className={`font-black tabular-nums ${
-                          a.jornadaCumplida ? 'text-ops-warn' : 'text-ops-ink'
-                        }`}
-                      >
-                        {a.horas.toFixed(1)} h
-                      </p>
-                      {a.jornadaCumplida && (
-                        <p className="text-ops-warn text-[10px] font-black uppercase tracking-widest">
-                          Jornada cumplida
-                        </p>
-                      )}
-                    </div>
-                    <button
-                      onClick={() => pedirCierre(a)}
-                      aria-label={`Registrar la salida de ${a.nombre}`}
-                      title={`Registrar la salida de ${a.nombre}`}
-                      className="px-3 py-2 rounded-ui border-2 border-ops-border text-[10px] font-black uppercase tracking-widest text-ops-muted hover:text-ops-ink hover:border-ops-ink transition-colors flex items-center gap-1"
-                    >
-                      <LogOut className="w-3.5 h-3.5" />
-                      Salida
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-
-            {/* Los olvidos van aparte y no sumados a la plantilla: mezclarlos
-                inflaría el número de gente dentro y esconderría el error de
-                captura entre los nombres correctos. */}
-            {plantilla.olvidados.length > 0 && (
-              <div className="mt-5 pt-4 border-t-2 border-ops-border">
-                <p className="text-ops-warn text-[10px] font-black uppercase tracking-widest mb-2 flex items-center gap-1">
-                  <AlertTriangle className="w-3.5 h-3.5" />
-                  Sin salida registrada
-                </p>
-                <p className="text-ops-muted text-[11px] font-bold mb-3">
-                  Llevan más de {Math.round(plantilla.olvidados[0].horas)} horas
-                  con la entrada abierta. Nadie está dentro tanto tiempo: hay
-                  que cerrar el registro a mano.
-                </p>
-                <ul className="space-y-1">
-                  {plantilla.olvidados.map((o) => (
-                    <li
-                      key={o.empleadoId}
-                      className="flex items-center justify-between gap-2 text-sm"
-                    >
-                      <span className="font-bold text-ops-ink truncate">
-                        {o.nombre}
-                      </span>
-                      <span className="flex items-center gap-2 shrink-0">
-                        <span className="text-ops-muted text-[11px] font-bold tabular-nums">
-                          desde{' '}
-                          {formatoLocal(new Date(o.desde), {
-                            day: '2-digit',
-                            month: 'short',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
-                        </span>
-                        <button
-                          onClick={() => pedirCierre(o, { olvidado: true })}
-                          aria-label={`Cerrar el registro olvidado de ${o.nombre}`}
-                          title={`Cerrar el registro olvidado de ${o.nombre}`}
-                          className="px-2 py-1 rounded-ui border-2 border-ops-warn/50 text-[10px] font-black uppercase tracking-widest text-ops-warn hover:bg-ops-warn/10 transition-colors"
-                        >
-                          Cerrar
-                        </button>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Confirmación del cierre. Modal propio: `window.confirm` está vetado, y
-          aquí además hace falta ENSEÑAR la hora que se va a guardar — de ella
-          depende lo que la nómina paga, así que no puede ser una sorpresa. */}
-      {cierrePendiente && (
-        <div className="fixed inset-0 bg-ops-ink/70 dark:bg-ops-bg/85 backdrop-blur-sm z-[130] flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-white dark:bg-ops-panel rounded-ui-lg p-7 max-w-sm w-full shadow-2xl border-2 border-ops-border text-center animate-in zoom-in-95">
-            <div
-              className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 ${
-                cierrePendiente.olvidado ? 'bg-ops-warn/15' : 'bg-ops-info/15'
-              }`}
-            >
-              {cierrePendiente.olvidado ? (
-                <AlertTriangle className="w-8 h-8 text-ops-warn" />
-              ) : (
-                <LogOut className="w-8 h-8 text-ops-info" />
-              )}
-            </div>
-
-            <h3 className="font-black text-ops-ink text-xl font-syne mb-1">
-              {cierrePendiente.enPlantilla === false && (
-                <span className="block text-ops-muted text-[11px] font-bold normal-case tracking-normal mb-1">
-                  Ya no está en la plantilla (su registro se quedó abierto al
-                  darle de baja).
-                </span>
-              )}
-              {cierrePendiente.olvidado
-                ? 'Cerrar registro olvidado'
-                : 'Registrar salida'}
-            </h3>
-            <p className="text-ops-muted text-sm font-bold mb-4">
-              {cierrePendiente.empleado.nombre}
+          {plantilla.activos.length === 0 && (
+            <p className="text-ops-muted text-sm font-bold text-center py-8">
+              Nadie tiene entrada abierta ahora mismo.
             </p>
+          )}
 
-            {cierrePendiente.olvidado ? (
-              <div className="text-left bg-ops-panel-2 dark:bg-ops-bg rounded-ui p-4 mb-4 space-y-2">
-                <p className="text-ops-muted text-[11px] font-bold">
-                  Entrada abierta desde{' '}
-                  <span className="text-ops-ink">
-                    {formatoLocal(new Date(cierrePendiente.registro.desde))}
-                  </span>
-                </p>
-                <p className="text-ops-muted text-[11px] font-bold">
-                  Se guardará la salida a las{' '}
-                  <span className="text-ops-ink">
-                    {formatoLocal(cierrePendiente.sugerido.fecha)}
-                  </span>{' '}
-                  (la jornada configurada de{' '}
-                  <span className="text-ops-ink">
-                    {cierrePendiente.sugerido.horas} hrs
-                  </span>
-                  ).
-                </p>
-                <p className="text-ops-warn text-[11px] font-bold">
-                  No se paga el tiempo que estuvo el registro abierto. La hora
-                  real de salida no la sabe nadie; ésta es la jornada que le
-                  corresponde.
-                </p>
-              </div>
-            ) : (
-              <div className="text-left bg-ops-panel-2 dark:bg-ops-bg rounded-ui p-4 mb-4 space-y-2">
-                <p className="text-ops-muted text-[11px] font-bold">
-                  Entró a las{' '}
-                  <span className="text-ops-ink">
+          <ul className="divide-y divide-ops-border mt-3">
+            {plantilla.activos.map((a) => (
+              <li
+                key={a.empleadoId}
+                className="py-3 flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <p className="font-black text-ops-ink truncate">{a.nombre}</p>
+                  <p className="text-ops-muted text-[11px] font-bold">
+                    {a.puesto ? `${a.puesto} · ` : ''}
+                    desde{' '}
                     {formatoLocal(
-                      new Date(cierrePendiente.registro.desde),
+                      new Date(a.desde),
                       {
                         hour: '2-digit',
                         minute: '2-digit',
                       },
                       { tipo: 'hora' },
                     )}
-                  </span>{' '}
-                  · lleva{' '}
-                  <span className="text-ops-ink">
-                    {cierrePendiente.registro.horas.toFixed(1)} hrs
-                  </span>
-                </p>
-                {cierrePendiente.anticipada && (
-                  <p className="text-ops-warn text-[11px] font-black uppercase tracking-widest">
-                    Salida anticipada (queda en auditoría)
                   </p>
-                )}
-              </div>
-            )}
+                </div>
+                <div className="flex items-center gap-3 shrink-0">
+                  <div className="text-right">
+                    <p
+                      className={`font-black tabular-nums ${
+                        a.jornadaCumplida ? 'text-ops-warn' : 'text-ops-ink'
+                      }`}
+                    >
+                      {a.horas.toFixed(1)} h
+                    </p>
+                    {a.jornadaCumplida && (
+                      <p className="text-ops-warn text-[10px] font-black uppercase tracking-widest">
+                        Jornada cumplida
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    onClick={() => pedirCierre(a)}
+                    aria-label={`Registrar la salida de ${a.nombre}`}
+                    title={`Registrar la salida de ${a.nombre}`}
+                    className="px-3 py-2 rounded-ui border-2 border-ops-border text-[10px] font-black uppercase tracking-widest text-ops-muted hover:text-ops-ink hover:border-ops-ink transition-colors flex items-center gap-1"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    Salida
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
 
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                onClick={() => setCierrePendiente(null)}
-                className="py-3 rounded-ui font-black text-xs uppercase tracking-widest text-ops-muted border-2 border-ops-border hover:text-ops-ink transition-colors"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={confirmarCierre}
-                className="py-3 rounded-ui font-black text-xs uppercase tracking-widest bg-ops-ink text-ops-danger-fg transition-colors"
-              >
-                Confirmar
-              </button>
+          {/* Los olvidos van aparte y no sumados a la plantilla: mezclarlos
+                inflaría el número de gente dentro y esconderría el error de
+                captura entre los nombres correctos. */}
+          {plantilla.olvidados.length > 0 && (
+            <div className="mt-5 pt-4 border-t-2 border-ops-border">
+              <p className="text-ops-warn text-[10px] font-black uppercase tracking-widest mb-2 flex items-center gap-1">
+                <AlertTriangle className="w-3.5 h-3.5" />
+                Sin salida registrada
+              </p>
+              <p className="text-ops-muted text-[11px] font-bold mb-3">
+                Llevan más de {Math.round(plantilla.olvidados[0].horas)} horas
+                con la entrada abierta. Nadie está dentro tanto tiempo: hay que
+                cerrar el registro a mano.
+              </p>
+              <ul className="space-y-1">
+                {plantilla.olvidados.map((o) => (
+                  <li
+                    key={o.empleadoId}
+                    className="flex items-center justify-between gap-2 text-sm"
+                  >
+                    <span className="font-bold text-ops-ink truncate">
+                      {o.nombre}
+                    </span>
+                    <span className="flex items-center gap-2 shrink-0">
+                      <span className="text-ops-muted text-[11px] font-bold tabular-nums">
+                        desde{' '}
+                        {formatoLocal(new Date(o.desde), {
+                          day: '2-digit',
+                          month: 'short',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </span>
+                      <button
+                        onClick={() => pedirCierre(o, { olvidado: true })}
+                        aria-label={`Cerrar el registro olvidado de ${o.nombre}`}
+                        title={`Cerrar el registro olvidado de ${o.nombre}`}
+                        className="px-2 py-1 rounded-ui border-2 border-ops-warn/50 text-[10px] font-black uppercase tracking-widest text-ops-warn hover:bg-ops-warn/10 transition-colors"
+                      >
+                        Cerrar
+                      </button>
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </div>
-          </div>
-        </div>
+          )}
+        </OpsModal>
+      )}
+
+      {/* Confirmación del cierre. Modal propio: `window.confirm` está vetado, y
+          aquí además hace falta ENSEÑAR la hora que se va a guardar — de ella
+          depende lo que la nómina paga, así que no puede ser una sorpresa. */}
+      {cierrePendiente && (
+        <OpsModal
+          titulo={
+            cierrePendiente.olvidado
+              ? 'Cerrar registro olvidado'
+              : 'Registrar salida'
+          }
+          subtitulo={cierrePendiente.empleado.nombre}
+          icono={cierrePendiente.olvidado ? AlertTriangle : LogOut}
+          ancho="max-w-sm"
+          onClose={() => setCierrePendiente(null)}
+          pie={
+            <>
+              <OpsButton onClick={() => setCierrePendiente(null)}>
+                Cancelar
+              </OpsButton>
+              <OpsButton variante="primario" onClick={confirmarCierre}>
+                Confirmar
+              </OpsButton>
+            </>
+          }
+        >
+          {cierrePendiente.enPlantilla === false && (
+            <p className="text-sm font-bold text-ops-muted mb-3">
+              Ya no está en la plantilla (su registro se quedó abierto al darle
+              de baja).
+            </p>
+          )}
+
+          {cierrePendiente.olvidado ? (
+            <div className="bg-ops-panel-2 rounded-ui p-4 space-y-2">
+              <p className="text-ops-muted text-sm font-bold">
+                Entrada abierta desde{' '}
+                <span className="text-ops-ink">
+                  {formatoLocal(new Date(cierrePendiente.registro.desde))}
+                </span>
+              </p>
+              <p className="text-ops-muted text-sm font-bold">
+                Se guardará la salida a las{' '}
+                <span className="text-ops-ink">
+                  {formatoLocal(cierrePendiente.sugerido.fecha)}
+                </span>{' '}
+                (la jornada configurada de{' '}
+                <span className="text-ops-ink">
+                  {cierrePendiente.sugerido.horas} hrs
+                </span>
+                ).
+              </p>
+              <p className="text-ops-warn text-sm font-bold">
+                No se paga el tiempo que estuvo el registro abierto. La hora
+                real de salida no la sabe nadie; ésta es la jornada que le
+                corresponde.
+              </p>
+            </div>
+          ) : (
+            <div className="bg-ops-panel-2 rounded-ui p-4 space-y-2">
+              <p className="text-ops-muted text-sm font-bold">
+                Entró a las{' '}
+                <span className="text-ops-ink">
+                  {formatoLocal(
+                    new Date(cierrePendiente.registro.desde),
+                    {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    },
+                    { tipo: 'hora' },
+                  )}
+                </span>{' '}
+                · lleva{' '}
+                <span className="text-ops-ink">
+                  {cierrePendiente.registro.horas.toFixed(1)} hrs
+                </span>
+              </p>
+              {cierrePendiente.anticipada && (
+                <p className="text-ops-warn text-sm font-black">
+                  Salida anticipada (queda en auditoría)
+                </p>
+              )}
+            </div>
+          )}
+        </OpsModal>
       )}
 
       {/* CANDADO DE JORNADA: salida antes de tiempo requiere PIN del dueño */}
       {salidaPendiente && (
-        <div className="fixed inset-0 bg-ops-ink/70 dark:bg-ops-bg/85 backdrop-blur-sm z-[120] flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-white dark:bg-ops-panel rounded-ui-lg p-7 max-w-sm w-full shadow-2xl border-2 border-ops-border text-center animate-in zoom-in-95">
-            <div className="w-16 h-16 bg-ops-warn/15 rounded-full flex items-center justify-center mx-auto mb-4">
-              <Clock className="w-8 h-8 text-ops-warn" />
-            </div>
-            <h3 className="font-black text-ops-ink text-xl font-syne mb-1">
-              Jornada incompleta
-            </h3>
-            <p className="text-ops-muted text-sm font-bold mb-1">
-              {salidaPendiente.empleado.nombre} lleva{' '}
-              <span className="text-ops-ink">
-                {salidaPendiente.horas.toFixed(1)} hrs
-              </span>{' '}
-              de {Number(configuracion?.horas_jornada) || 0} hrs.
-            </p>
-            <p className="text-ops-warn text-xs font-black uppercase tracking-widest mb-5">
-              Faltan ~{salidaPendiente.faltanMin} min para poder salir
-            </p>
-            <p className="text-ops-muted text-[11px] font-bold mb-3">
-              Para salir antes, el Admin autoriza con su PIN:
-            </p>
-            <input
-              type="password"
-              inputMode="numeric"
-              autoFocus
-              maxLength={PIN_MAX}
-              value={pinAdminSalida}
-              onChange={(e) => {
-                setPinAdminSalida(e.target.value.replace(/\D/g, ''));
-                setPinAdminError('');
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') autorizarSalidaAnticipada();
-              }}
-              placeholder="••••••"
-              className="w-full text-center text-3xl tracking-[0.5em] font-black bg-ops-bg border-2 border-ops-field focus:border-ops-warn dark:focus:border-ops-warn rounded-ui py-4 outline-none text-ops-ink transition-colors mb-3"
-            />
-            {pinAdminError && (
-              <p className="text-ops-danger text-xs font-bold mb-3">
-                {pinAdminError}
-              </p>
-            )}
-            <div className="flex gap-3">
-              <button
-                onClick={() => setSalidaPendiente(null)}
-                className="flex-1 py-3.5 rounded-ui border-2 border-ops-border font-bold text-ops-muted hover:bg-ops-bg dark:hover:bg-ops-border transition-colors"
-              >
+        <OpsModal
+          titulo="Jornada incompleta"
+          icono={Clock}
+          ancho="max-w-sm"
+          onClose={() => setSalidaPendiente(null)}
+          pie={
+            <>
+              <OpsButton onClick={() => setSalidaPendiente(null)}>
                 Esperar
-              </button>
-              <button
+              </OpsButton>
+              <OpsButton
+                variante="primario"
                 onClick={autorizarSalidaAnticipada}
                 disabled={pinAdminSalida.length < PIN_MIN}
-                className="flex-1 py-3.5 rounded-ui bg-ops-warn text-ops-danger-fg font-black disabled:opacity-40 active:scale-95 transition-all"
               >
                 Autorizar
-              </button>
-            </div>
-          </div>
-        </div>
+              </OpsButton>
+            </>
+          }
+        >
+          <p className="text-ops-muted text-sm font-bold mb-1">
+            {salidaPendiente.empleado.nombre} lleva{' '}
+            <span className="text-ops-ink">
+              {salidaPendiente.horas.toFixed(1)} hrs
+            </span>{' '}
+            de {Number(configuracion?.horas_jornada) || 0} hrs.
+          </p>
+          <p className="text-ops-warn text-sm font-black mb-5">
+            Faltan ~{salidaPendiente.faltanMin} min para poder salir
+          </p>
+          <p className="text-ops-muted text-sm font-bold mb-3">
+            Para salir antes, el Admin autoriza con su PIN:
+          </p>
+          <input
+            type="password"
+            inputMode="numeric"
+            autoFocus
+            maxLength={PIN_MAX}
+            value={pinAdminSalida}
+            onChange={(e) => {
+              setPinAdminSalida(e.target.value.replace(/\D/g, ''));
+              setPinAdminError('');
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') autorizarSalidaAnticipada();
+            }}
+            placeholder="••••••"
+            className="w-full text-center text-3xl tracking-[0.4em] font-black bg-ops-panel-2 border-2 border-ops-field focus:border-ops-accent rounded-ui py-3 outline-none text-ops-ink transition-colors"
+          />
+          {pinAdminError && (
+            <p className="text-ops-danger text-sm font-bold mt-3">
+              {pinAdminError}
+            </p>
+          )}
+        </OpsModal>
       )}
     </div>
   );

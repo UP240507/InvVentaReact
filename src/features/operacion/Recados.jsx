@@ -87,12 +87,12 @@ export function ModalRecado({ mesa, aviso, onCerrar }) {
     <div
       role="dialog"
       aria-label={`Pasar recado de ${mesa.nombre}`}
-      className="fixed inset-0 bg-ops-ink/60 dark:bg-ops-bg/80 backdrop-blur-md z-[110] flex items-center justify-center p-4"
+      className="fixed inset-0 velo z-[110] flex items-center justify-center p-4"
     >
       <div className="bg-ops-panel rounded-ui-lg border-2 border-ops-border p-5 max-w-sm w-full shadow-2xl space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-lg font-black text-ops-ink flex items-center gap-2">
+            <h2 className="text-lg font-black font-syne text-ops-ink flex items-center gap-2">
               <MessageSquare className="w-5 h-5 text-ops-accent" /> Pasar recado
             </h2>
             {aviso && (
@@ -106,7 +106,7 @@ export function ModalRecado({ mesa, aviso, onCerrar }) {
           <button
             onClick={onCerrar}
             aria-label="Cerrar"
-            className="text-ops-muted hover:text-ops-danger p-1"
+            className="w-11 h-11 -mr-2 -mt-2 shrink-0 flex items-center justify-center text-ops-muted hover:text-ops-ink"
           >
             <X className="w-5 h-5" />
           </button>
@@ -120,7 +120,7 @@ export function ModalRecado({ mesa, aviso, onCerrar }) {
           className="w-full bg-ops-panel-2 border-2 border-ops-field rounded-ui px-3 py-2.5 text-sm font-bold text-ops-ink outline-none focus:border-ops-accent"
         />
 
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2">
           {TIPOS_RECADO.map((t) => (
             <button
               key={t.id}

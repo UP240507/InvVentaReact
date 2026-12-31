@@ -3484,31 +3484,32 @@ export default function PosScreen() {
 
       {/* MODAL: elecciones del paquete ("elige 1 de N" por grupo) */}
       {modalElecciones && (
-        <div className="fixed inset-0 bg-ops-ink/60 dark:bg-ops-bg/80 backdrop-blur-md z-[120] flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-ops-panel rounded-ui-lg w-full max-w-md shadow-2xl border-2 border-ops-border animate-in zoom-in-95 flex flex-col max-h-[85dvh]">
-            <div className="p-6 border-b border-ops-border flex justify-between items-center">
+        <div className="fixed inset-0 velo z-[120] flex items-center justify-center p-4 animate-in fade-in">
+          <div className="bg-ops-panel rounded-ui-lg w-full max-w-md shadow-2xl border-2 border-ops-border animate-in zoom-in-95 flex flex-col max-h-[90dvh]">
+            <div className="px-5 py-4 border-b-2 border-ops-border flex justify-between items-center gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="bg-ops-accent/15 p-2.5 rounded-ui shrink-0">
-                  <Package className="w-6 h-6 text-ops-accent" />
+                <div className="bg-ops-accent/10 p-2 rounded-ui shrink-0">
+                  <Package className="w-5 h-5 text-ops-accent" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="font-black font-syne text-lg text-ops-ink leading-tight truncate">
+                  <h3 className="font-black font-syne text-lg sm:text-xl text-ops-ink leading-tight break-words">
                     {modalElecciones.paquete.nombre}
                   </h3>
-                  <p className="text-[10px] font-bold text-ops-muted uppercase tracking-widest">
+                  <p className="text-xs font-bold text-ops-muted mt-1">
                     Arma el paquete
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => setModalElecciones(null)}
-                className="p-2 text-ops-muted hover:text-ops-danger shrink-0"
+                aria-label="Cerrar"
+                className="w-11 h-11 -mr-2 flex items-center justify-center rounded-ui text-ops-muted hover:text-ops-ink hover:bg-ops-panel-2 shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto custom-scrollbar p-6 space-y-5">
+            <div className="flex-1 overflow-y-auto custom-scrollbar p-5 space-y-5">
               {(modalElecciones.paquete.componentes || [])
                 .filter((c) => !Array.isArray(c?.opciones))
                 .map((c) => (
@@ -3556,7 +3557,7 @@ export default function PosScreen() {
               ))}
             </div>
 
-            <div className="p-6 border-t border-ops-border">
+            <div className="px-5 py-4 border-t-2 border-ops-border">
               <button
                 onClick={confirmarElecciones}
                 disabled={gruposDeEleccion(modalElecciones.paquete).some(
@@ -3576,31 +3577,32 @@ export default function PosScreen() {
           Nada de lo que se elige aquí suma precio ni descuenta inventario
           todavía; es deliberado y está explicado en lib/Modificadores.js. */}
       {modalMods && (
-        <div className="fixed inset-0 bg-ops-ink/60 dark:bg-ops-bg/80 backdrop-blur-md z-[120] flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-ops-panel rounded-ui-lg w-full max-w-md shadow-2xl border-2 border-ops-border animate-in zoom-in-95 flex flex-col max-h-[85dvh]">
-            <div className="p-6 border-b border-ops-border flex justify-between items-center">
+        <div className="fixed inset-0 velo z-[120] flex items-center justify-center p-4 animate-in fade-in">
+          <div className="bg-ops-panel rounded-ui-lg w-full max-w-md shadow-2xl border-2 border-ops-border animate-in zoom-in-95 flex flex-col max-h-[90dvh]">
+            <div className="px-5 py-4 border-b-2 border-ops-border flex justify-between items-center gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="bg-ops-accent/15 p-2.5 rounded-ui shrink-0">
-                  <SlidersHorizontal className="w-6 h-6 text-ops-accent" />
+                <div className="bg-ops-accent/10 p-2 rounded-ui shrink-0">
+                  <SlidersHorizontal className="w-5 h-5 text-ops-accent" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="font-black font-syne text-lg text-ops-ink leading-tight truncate">
+                  <h3 className="font-black font-syne text-lg sm:text-xl text-ops-ink leading-tight break-words">
                     {modalMods.producto.nombre}
                   </h3>
-                  <p className="text-[10px] font-bold text-ops-muted uppercase tracking-widest">
+                  <p className="text-xs font-bold text-ops-muted mt-1">
                     ¿Cómo lo quiere?
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => setModalMods(null)}
-                className="p-2 text-ops-muted hover:text-ops-danger shrink-0"
+                aria-label="Cerrar"
+                className="w-11 h-11 -mr-2 flex items-center justify-center rounded-ui text-ops-muted hover:text-ops-ink hover:bg-ops-panel-2 shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto custom-scrollbar p-6 space-y-5">
+            <div className="flex-1 overflow-y-auto custom-scrollbar p-5 space-y-5">
               {/* ── EL AVISO DE QUE LA LÍNEA SE VA A PARTIR ──────────────────
                   Sin esto, el mesero teclea la nota creyendo que se la pone a
                   las tres pizzas y sólo se la lleva la que no ha salido. El
@@ -3698,7 +3700,7 @@ export default function PosScreen() {
               </div>
             </div>
 
-            <div className="p-6 border-t border-ops-border">
+            <div className="px-5 py-4 border-t-2 border-ops-border">
               {/* Un botón apagado sin decir POR QUÉ es una pantalla que no se
                   puede usar: se nombra el grupo que falta. */}
               {faltantes(gruposDelModal, modalMods.seleccion).length > 0 && (
@@ -3828,13 +3830,13 @@ export default function PosScreen() {
           separadas por grupo. Hay «4 cervezas» y se van dos personas con una
           cada una. */}
       {modalParcial !== null && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div className="bg-ops-panel border-2 border-ops-border rounded-ui w-full max-w-lg max-h-[85dvh] flex flex-col">
-            <div className="p-5 border-b border-ops-border">
-              <p className="text-sm font-black text-ops-ink">
+        <div className="fixed inset-0 velo z-50 flex items-center justify-center p-4">
+          <div className="bg-ops-panel border-2 border-ops-border rounded-ui-lg shadow-2xl w-full max-w-lg max-h-[90dvh] flex flex-col">
+            <div className="px-5 py-4 border-b-2 border-ops-border">
+              <p className="text-lg sm:text-xl leading-tight font-black font-syne text-ops-ink">
                 ¿Qué se lleva este grupo?
               </p>
-              <p className="text-[11px] font-bold text-ops-muted mt-1">
+              <p className="text-sm font-bold text-ops-muted mt-1">
                 Sale un papel con su propio folio. Lo que elijas aquí es lo que
                 se cobrará después: en el cobro ya no se vuelve a preguntar.
               </p>
@@ -3865,7 +3867,7 @@ export default function PosScreen() {
                         aria-label={`Quitar una unidad de ${linea.nombre}`}
                         onClick={() => cambiarUnidadesParcial(linea, -1)}
                         disabled={elegidas === 0}
-                        className="w-9 h-9 rounded-ui bg-ops-panel border-2 border-ops-border font-black text-ops-ink disabled:opacity-40"
+                        className="w-11 h-11 rounded-ui bg-ops-panel border-2 border-ops-border font-black text-ops-ink disabled:opacity-40"
                       >
                         −
                       </button>
@@ -3877,7 +3879,7 @@ export default function PosScreen() {
                         aria-label={`Sumar una unidad de ${linea.nombre}`}
                         onClick={() => cambiarUnidadesParcial(linea, 1)}
                         disabled={elegidas >= safeNumber(linea.cantidad, 0)}
-                        className="w-9 h-9 rounded-ui bg-ops-panel border-2 border-ops-border font-black text-ops-ink disabled:opacity-40"
+                        className="w-11 h-11 rounded-ui bg-ops-panel border-2 border-ops-border font-black text-ops-ink disabled:opacity-40"
                       >
                         +
                       </button>
@@ -3887,7 +3889,7 @@ export default function PosScreen() {
               })}
             </div>
 
-            <div className="p-5 border-t border-ops-border flex gap-3">
+            <div className="px-5 py-4 border-t-2 border-ops-border flex gap-3">
               <OpsButton
                 tamano="lg"
                 onClick={() => setModalParcial(null)}

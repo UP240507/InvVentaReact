@@ -75,7 +75,7 @@ export default function ConfirmacionStockModal({
   const resuelto = problemas.length === 0;
 
   return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-ops-ink/80 dark:bg-ops-bg/90 backdrop-blur-md animate-in fade-in">
+    <div className="fixed inset-0 velo z-[110] flex items-center justify-center p-4 animate-in fade-in">
       <div className="bg-white dark:bg-ops-panel rounded-ui-lg border-2 border-ops-border w-full max-w-2xl shadow-2xl flex flex-col max-h-[90dvh] animate-in zoom-in-95 duration-media">
         {/* HEADER
             ── EN EL TELÉFONO, SIN LA COLUMNA DEL ÍCONO (0.3.7) ─────────────

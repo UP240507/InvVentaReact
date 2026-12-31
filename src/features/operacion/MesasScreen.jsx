@@ -38,7 +38,6 @@ import {
 import EstadoDeLinea from './EstadoDeLinea';
 import { useAtajos } from '../../hooks/useAtajos';
 import { useAcoplado } from '../../hooks/useAcoplado';
-import { useCierreConEscape } from '../../hooks/useCierreConEscape';
 import PanelAcoplable from '../../components/PanelAcoplable';
 import InspectorMesa from './components/InspectorMesa';
 import { ModalRecado } from './Recados';
@@ -885,21 +884,6 @@ export default function MesasScreen() {
   // Cada uno cierra EXACTAMENTE como cierra su propio botón de cancelar. El de
   // juntar mesas además vacía la selección: si Escape no la vaciara, volver a
   // abrirlo enseñaría mesas marcadas de la vez anterior.
-  useCierreConEscape(() => {
-    setModalJuntar(false);
-    setSeleccionJuntar([]);
-  }, modalJuntar);
-  useCierreConEscape(() => setModalMeseros(false), modalMeseros);
-  useCierreConEscape(
-    () => setModalTraspaso({ show: false, mesaOrigen: null }),
-    modalTraspaso.show,
-  );
-  useCierreConEscape(
-    () => setModalMesa({ show: false, mesa: null }),
-    modalMesa.show,
-  );
-  useCierreConEscape(() => setModalReservar(null), !!modalReservar);
-  useCierreConEscape(() => setModalReserva(null), !!modalReserva);
 
   // ─── SELECCIÓN POR TECLADO (Proyecto D · tanda 3) ────────────────────────
   // El mapa no tenía "mesa seleccionada": el clic mandaba directo al POS. Sin
@@ -1626,235 +1610,212 @@ export default function MesasScreen() {
 
       {/* ─── MODAL: JUNTAR MESAS ─── */}
       {modalJuntar && (
-        <div className="fixed inset-0 bg-ops-ink/60 dark:bg-ops-bg/80 backdrop-blur-md z-[100] flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-ops-panel rounded-ui-lg border-2 border-ops-border p-6 max-w-2xl w-full shadow-2xl animate-in zoom-in-95 flex flex-col max-h-[90dvh]">
-            <div className="flex justify-between items-center mb-2 border-b-2 border-ops-border pb-4 shrink-0">
-              <h2 className="text-xl font-black font-syne text-ops-ink flex items-center gap-2">
-                <Link2 className="w-5 h-5 text-ops-ok" /> Juntar Mesas
-              </h2>
-              <button
+        <OpsModal
+          titulo="Juntar Mesas"
+          icono={Link2}
+          ancho="max-w-2xl"
+          onClose={() => {
+            setModalJuntar(false);
+            setSeleccionJuntar([]);
+          }}
+          pie={
+            <>
+              <OpsButton
                 onClick={() => {
                   setModalJuntar(false);
                   setSeleccionJuntar([]);
                 }}
-                className="text-ops-muted hover:text-ops-danger p-1"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <p className="text-xs font-bold text-ops-muted mb-4 shrink-0">
-              Selecciona 2 o más mesas{' '}
-              <span className="text-ops-ok">libres</span> para una reservación
-              de grupo. Comparten una sola cuenta.
-            </p>
-
-            {/* Aviso de cuál será la principal */}
-            {seleccionJuntar.length >= 2 && principalDeSeleccion && (
-              <div className="mb-4 p-3 bg-ops-ok/10 border-2 border-ops-ok/30 rounded-ui flex items-center gap-3 shrink-0">
-                <Link2 className="w-5 h-5 text-ops-ok shrink-0" />
-                <p className="text-sm font-bold text-ops-ok">
-                  Mesa principal:{' '}
-                  <span className="font-black">
-                    {principalDeSeleccion.nombre}
-                  </span>{' '}
-                  · Capacidad total:{' '}
-                  {(mesas || [])
-                    .filter((m) => seleccionJuntar.includes(m.id))
-                    .reduce((acc, m) => acc + Number(m.capacidad || 0), 0)}{' '}
-                  personas
-                </p>
-              </div>
-            )}
-
-            <div className="flex-1 overflow-y-auto custom-scrollbar pr-2">
-              {mesasLibres.length < 2 ? (
-                <p className="text-center text-ops-muted font-bold py-8">
-                  Necesitas al menos 2 mesas libres para juntar.
-                </p>
-              ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  {mesasLibres.map((m) => {
-                    const sel = seleccionJuntar.includes(m.id);
-                    const lejos = !sel && esDeOtraArea(m);
-                    return (
-                      <button
-                        key={m.id}
-                        onClick={() => toggleSeleccionJuntar(m.id)}
-                        disabled={lejos}
-                        className={`p-4 rounded-ui border-2 text-left transition-all disabled:opacity-50 ${
-                          sel
-                            ? 'bg-ops-ok/10 border-ops-ok'
-                            : 'bg-white dark:bg-ops-bg border-ops-border hover:border-ops-border dark:hover:border-ops-muted'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="font-black text-ops-ink">
-                            {m.nombre}
-                          </span>
-                          {sel ? (
-                            <CheckSquare className="w-4 h-4 text-ops-ok" />
-                          ) : (
-                            <Square className="w-4 h-4 text-ops-muted dark:text-ops-border" />
-                          )}
-                        </div>
-                        <span className="text-[10px] font-black uppercase tracking-widest text-ops-muted">
-                          {m.zona || 'Sin Área'} · Cap {m.capacidad}
-                        </span>
-                        {lejos && (
-                          <span className="block text-[11px] font-bold text-ops-muted mt-1">
-                            Es de otra área
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            <div className="pt-6 border-t-2 border-ops-border flex gap-3 shrink-0">
-              <button
-                onClick={() => {
-                  setModalJuntar(false);
-                  setSeleccionJuntar([]);
-                }}
-                className="flex-1 py-4 bg-ops-panel-2 text-ops-muted font-bold rounded-ui border-2 border-transparent hover:border-ops-border dark:hover:border-ops-border transition-colors"
               >
                 Cancelar
-              </button>
-              <button
+              </OpsButton>
+              <OpsButton
+                variante="primario"
                 onClick={ejecutarJuntar}
                 disabled={seleccionJuntar.length < 2}
-                className="flex-1 py-4 bg-ops-ok hover:bg-[#00c98c] text-ops-bg font-black rounded-ui shadow-lg shadow-ops-ok/20 active:scale-95 transition-all disabled:opacity-50"
               >
                 Juntar{' '}
                 {seleccionJuntar.length >= 2
                   ? `(${seleccionJuntar.length})`
                   : ''}
-              </button>
+              </OpsButton>
+            </>
+          }
+        >
+          <p className="text-sm font-bold text-ops-muted mb-4">
+            Selecciona 2 o más mesas <span className="text-ops-ok">libres</span>{' '}
+            para una reservación de grupo. Comparten una sola cuenta.
+          </p>
+          {/* Aviso de cuál será la principal */}
+          {seleccionJuntar.length >= 2 && principalDeSeleccion && (
+            <div className="mb-4 p-3 bg-ops-ok/10 border-2 border-ops-ok/30 rounded-ui flex items-center gap-3 shrink-0">
+              <Link2 className="w-5 h-5 text-ops-ok shrink-0" />
+              <p className="text-sm font-bold text-ops-ok">
+                Mesa principal:{' '}
+                <span className="font-black">
+                  {principalDeSeleccion.nombre}
+                </span>{' '}
+                · Capacidad total:{' '}
+                {(mesas || [])
+                  .filter((m) => seleccionJuntar.includes(m.id))
+                  .reduce((acc, m) => acc + Number(m.capacidad || 0), 0)}{' '}
+                personas
+              </p>
             </div>
-          </div>
-        </div>
+          )}
+
+          {mesasLibres.length < 2 ? (
+            <p className="text-center text-ops-muted font-bold py-8">
+              Necesitas al menos 2 mesas libres para juntar.
+            </p>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {mesasLibres.map((m) => {
+                const sel = seleccionJuntar.includes(m.id);
+                const lejos = !sel && esDeOtraArea(m);
+                return (
+                  <button
+                    key={m.id}
+                    onClick={() => toggleSeleccionJuntar(m.id)}
+                    disabled={lejos}
+                    className={`p-4 rounded-ui border-2 text-left transition-all disabled:opacity-50 ${
+                      sel
+                        ? 'bg-ops-ok/10 border-ops-ok'
+                        : 'bg-white dark:bg-ops-bg border-ops-border hover:border-ops-border dark:hover:border-ops-muted'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="font-black text-ops-ink">
+                        {m.nombre}
+                      </span>
+                      {sel ? (
+                        <CheckSquare className="w-4 h-4 text-ops-ok" />
+                      ) : (
+                        <Square className="w-4 h-4 text-ops-muted dark:text-ops-border" />
+                      )}
+                    </div>
+                    <span className="text-[10px] font-black uppercase tracking-widest text-ops-muted">
+                      {m.zona || 'Sin Área'} · Cap {m.capacidad}
+                    </span>
+                    {lejos && (
+                      <span className="block text-[11px] font-bold text-ops-muted mt-1">
+                        Es de otra área
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </OpsModal>
       )}
 
       {/* ─── MODAL: ASIGNAR MESEROS POR ZONA ─── */}
       {modalMeseros && (
-        <div className="fixed inset-0 bg-ops-ink/60 dark:bg-ops-bg/80 backdrop-blur-md z-[100] flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-ops-panel rounded-ui-lg border-2 border-ops-border p-6 max-w-lg w-full shadow-2xl animate-in zoom-in-95 flex flex-col max-h-[90dvh]">
-            <div className="flex justify-between items-center mb-6 border-b-2 border-ops-border pb-4 shrink-0">
-              <h2 className="text-xl font-black font-syne text-ops-ink flex items-center gap-2">
-                <UserCheck className="w-5 h-5 text-ops-accent" /> Meseros por
-                Zona
-              </h2>
-              <button
-                onClick={() => setModalMeseros(false)}
-                className="text-ops-muted hover:text-ops-danger p-1"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto custom-scrollbar pr-2 space-y-3">
-              {zonasReales.length === 0 ? (
-                <p className="text-center text-ops-muted font-bold py-8">
-                  Crea mesas con zonas primero.
-                </p>
-              ) : (
-                zonasReales.map((zona) => (
-                  <div
-                    key={zona}
-                    className="flex items-center gap-4 bg-ops-panel-2 border-2 border-ops-border p-4 rounded-ui"
-                  >
-                    <div className="flex items-center gap-2 flex-1 min-w-0">
-                      <MapPin className="w-4 h-4 text-ops-accent shrink-0" />
-                      <span className="font-black text-ops-ink truncate">
-                        {zona}
-                      </span>
-                    </div>
-                    <select
-                      aria-label={`Mesero de ${zona}`}
-                      value={asignacionesZona[zona] || ''}
-                      onChange={(e) => asignarMeseroAZona(zona, e.target.value)}
-                      className="bg-ops-panel border-2 border-ops-field text-ops-ink font-bold px-3 py-2.5 rounded-ui outline-none focus:border-ops-accent text-sm shrink-0"
-                    >
-                      <option value="">Sin asignar</option>
-                      {meserosDisponibles.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.nombre}
-                        </option>
-                      ))}
-                    </select>
+        <OpsModal
+          titulo="Meseros por Zona"
+          icono={UserCheck}
+          onClose={() => setModalMeseros(false)}
+          pie={
+            <OpsButton
+              variante="primario"
+              onClick={() => setModalMeseros(false)}
+            >
+              Listo
+            </OpsButton>
+          }
+        >
+          <div className="space-y-3">
+            {zonasReales.length === 0 ? (
+              <p className="text-center text-ops-muted font-bold py-8">
+                Crea mesas con zonas primero.
+              </p>
+            ) : (
+              zonasReales.map((zona) => (
+                <div
+                  key={zona}
+                  className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 bg-ops-panel-2 border border-ops-border p-3 rounded-ui"
+                >
+                  {/* En el teléfono el nombre va arriba: en la misma fila el desplegable se lo comía entero y quedaban cuatro «Sin asignar» sin decir de dónde. */}
+                  <div className="flex items-center gap-2 sm:flex-1 min-w-0">
+                    <MapPin className="w-4 h-4 text-ops-accent shrink-0" />
+                    <span className="font-black text-ops-ink truncate">
+                      {zona}
+                    </span>
                   </div>
-                ))
-              )}
-            </div>
+                  <select
+                    aria-label={`Mesero de ${zona}`}
+                    value={asignacionesZona[zona] || ''}
+                    onChange={(e) => asignarMeseroAZona(zona, e.target.value)}
+                    className="bg-ops-panel border-2 border-ops-field text-ops-ink font-bold px-3 py-2.5 rounded-ui outline-none focus:border-ops-accent text-sm w-full sm:w-52"
+                  >
+                    <option value="">Sin asignar</option>
+                    {meserosDisponibles.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ))
+            )}
+          </div>
 
-            {/* ── SE VA A COMER (0.3.8) ─────────────────────────────────
+          {/* ── SE VA A COMER (0.3.8) ─────────────────────────────────
                 Un toque le pasa todas sus zonas a otro; al volver, otro
                 toque se las regresa. Sólo con turno abierto: el préstamo es
                 de este turno y no se hereda. */}
-            {turnoAbierto &&
-              (conZonas.length > 0 || conZonasPrestadas.length > 0) && (
-                <div className="pt-4 mt-4 border-t-2 border-ops-border shrink-0 space-y-2">
-                  <p className="text-xs font-black uppercase tracking-widest text-ops-muted">
-                    Se va a comer
-                  </p>
-                  {conZonasPrestadas.map((id) => (
-                    <button
-                      key={`regresar-${id}`}
-                      onClick={() => regresarZonasA(id)}
-                      className="w-full py-2.5 rounded-ui border-2 border-ops-ok/50 text-ops-ok font-black"
-                    >
-                      {nombreDe(id)} volvió: regresarle sus zonas
-                    </button>
-                  ))}
-                  {conZonas.map((id) =>
-                    pasarDe === id ? (
-                      <div key={`pasar-${id}`} className="flex flex-wrap gap-2">
-                        <span className="text-sm font-bold text-ops-ink w-full">
-                          Las zonas de {nombreDe(id)} pasan a:
-                        </span>
-                        {meserosDisponibles
-                          .filter((m) => String(m.id) !== id)
-                          .map((m) => (
-                            <button
-                              key={m.id}
-                              onClick={() => pasarZonasA(m.id)}
-                              className="px-3 py-2 rounded-ui bg-ops-accent text-ops-accent-fg font-black text-sm"
-                            >
-                              {m.nombre}
-                            </button>
-                          ))}
-                        <button
-                          onClick={() => setPasarDe(null)}
-                          className="px-3 py-2 rounded-ui font-bold text-ops-muted text-sm"
-                        >
-                          Cancelar
-                        </button>
-                      </div>
-                    ) : (
+          {turnoAbierto &&
+            (conZonas.length > 0 || conZonasPrestadas.length > 0) && (
+              <div className="pt-4 mt-4 border-t-2 border-ops-border shrink-0 space-y-2">
+                <p className="text-xs font-black uppercase tracking-widest text-ops-muted">
+                  Se va a comer
+                </p>
+                {conZonasPrestadas.map((id) => (
+                  <button
+                    key={`regresar-${id}`}
+                    onClick={() => regresarZonasA(id)}
+                    className="w-full py-2.5 rounded-ui border-2 border-ops-ok/50 text-ops-ok font-black"
+                  >
+                    {nombreDe(id)} volvió: regresarle sus zonas
+                  </button>
+                ))}
+                {conZonas.map((id) =>
+                  pasarDe === id ? (
+                    <div key={`pasar-${id}`} className="flex flex-wrap gap-2">
+                      <span className="text-sm font-bold text-ops-ink w-full">
+                        Las zonas de {nombreDe(id)} pasan a:
+                      </span>
+                      {meserosDisponibles
+                        .filter((m) => String(m.id) !== id)
+                        .map((m) => (
+                          <button
+                            key={m.id}
+                            onClick={() => pasarZonasA(m.id)}
+                            className="px-3 py-2 rounded-ui bg-ops-accent text-ops-accent-fg font-black text-sm"
+                          >
+                            {m.nombre}
+                          </button>
+                        ))}
                       <button
-                        key={`pasar-${id}`}
-                        onClick={() => setPasarDe(id)}
-                        className="w-full py-2.5 rounded-ui border-2 border-ops-border text-ops-ink font-bold"
+                        onClick={() => setPasarDe(null)}
+                        className="px-3 py-2 rounded-ui font-bold text-ops-muted text-sm"
                       >
-                        {nombreDe(id)} se va a comer
+                        Cancelar
                       </button>
-                    ),
-                  )}
-                </div>
-              )}
-
-            <div className="pt-6 border-t-2 border-ops-border shrink-0">
-              <button
-                onClick={() => setModalMeseros(false)}
-                className="w-full py-4 bg-ops-accent text-ops-accent-fg font-black rounded-ui shadow-lg shadow-ops-accent/20 active:scale-95 transition-all"
-              >
-                Listo
-              </button>
-            </div>
-          </div>
-        </div>
+                    </div>
+                  ) : (
+                    <button
+                      key={`pasar-${id}`}
+                      onClick={() => setPasarDe(id)}
+                      className="w-full py-2.5 rounded-ui border-2 border-ops-border text-ops-ink font-bold"
+                    >
+                      {nombreDe(id)} se va a comer
+                    </button>
+                  ),
+                )}
+              </div>
+            )}
+        </OpsModal>
       )}
 
       {destinoOcupado && (
@@ -1891,421 +1852,378 @@ export default function MesasScreen() {
 
       {/* ─── MODAL: TRASPASO DE CUENTAS ─── */}
       {modalTraspaso.show && (
-        <div className="fixed inset-0 bg-ops-ink/60 dark:bg-ops-bg/80 backdrop-blur-md z-[100] flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-ops-panel rounded-ui-lg border-2 border-ops-border p-6 max-w-2xl w-full shadow-2xl animate-in zoom-in-95 flex flex-col max-h-[90dvh]">
-            <div className="flex justify-between items-center mb-6 border-b-2 border-ops-border pb-4 shrink-0">
-              <h2 className="text-xl font-black font-syne text-ops-ink flex items-center gap-2">
-                <ArrowRightLeft className="w-5 h-5 text-ops-danger" /> Traspaso
-                de Cuentas
-              </h2>
-              <button
+        <OpsModal
+          titulo="Traspaso de Cuentas"
+          icono={ArrowRightLeft}
+          ancho="max-w-2xl"
+          onClose={() => setModalTraspaso({ show: false, mesaOrigen: null })}
+          pie={
+            <>
+              <OpsButton
                 onClick={() =>
                   setModalTraspaso({ show: false, mesaOrigen: null })
                 }
-                className="text-ops-muted hover:text-ops-danger dark:hover:text-ops-ink p-1"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto custom-scrollbar pr-2 space-y-6">
-              <div className="bg-ops-panel-2 border-2 border-ops-border p-5 rounded-ui">
-                <label className="block text-[10px] font-black text-ops-muted uppercase tracking-widest mb-3">
-                  Mover de{' '}
-                  <span className="text-ops-danger">
-                    {modalTraspaso.mesaOrigen?.nombre}
-                  </span>{' '}
-                  hacia:
-                </label>
-                <select
-                  value={formTraspaso.mesaDestinoId}
-                  onChange={(e) =>
-                    setFormTraspaso({
-                      ...formTraspaso,
-                      mesaDestinoId: e.target.value,
-                    })
-                  }
-                  className="w-full bg-ops-panel border-2 border-ops-field text-ops-ink font-bold px-4 py-3.5 rounded-ui outline-none focus:border-ops-danger dark:focus:border-ops-danger"
-                >
-                  <option value="">-- Selecciona Mesa Destino --</option>
-                  {mesas
-                    .filter(
-                      (m) =>
-                        String(m.id) !== String(modalTraspaso.mesaOrigen?.id) &&
-                        // Ni el mesero traspasa a una mesa ajena (0.3.8).
-                        esTocable(m),
-                    )
-                    .map((m) => (
-                      <option
-                        key={m.id}
-                        value={m.id}
-                        disabled={!puedeRecibirTraspaso(m)}
-                      >
-                        {m.nombre} ({m.zona || 'Sin Área'}){' '}
-                        {m.estado === 'por_cobrar'
-                          ? '- Cuenta impresa'
-                          : m.estado !== 'libre'
-                            ? '- Ocupada'
-                            : ''}
-                      </option>
-                    ))}
-                </select>
-              </div>
-
-              <div>
-                <div className="flex justify-between items-end mb-3">
-                  <label className="block text-[10px] font-black text-ops-muted uppercase tracking-widest">
-                    Selecciona los productos a mover
-                  </label>
-                  <button
-                    onClick={seleccionarTodoTraspaso}
-                    className="text-[10px] font-black text-ops-accent uppercase hover:underline"
-                  >
-                    Seleccionar Todo
-                  </button>
-                </div>
-                <div className="space-y-2">
-                  {(modalTraspaso.mesaOrigen?.orden_actual?.items || []).map(
-                    (item, idx) => {
-                      const bloqueo = bloqueoDeItem(item);
-                      return (
-                        <div
-                          key={idx}
-                          data-testid="linea-traspaso"
-                          aria-disabled={bloqueo ? 'true' : undefined}
-                          onClick={() => toggleItemTraspaso(idx)}
-                          className={`flex items-center gap-3 p-4 rounded-ui border-2 transition-colors ${
-                            bloqueo
-                              ? 'bg-ops-panel-2 border-ops-border text-ops-muted opacity-70 cursor-not-allowed'
-                              : formTraspaso.itemsSeleccionados.includes(idx)
-                                ? 'bg-ops-danger/10 border-ops-danger text-ops-ink cursor-pointer'
-                                : 'bg-white dark:bg-ops-bg border-ops-border text-ops-muted hover:border-ops-border dark:hover:border-ops-muted cursor-pointer'
-                          }`}
-                        >
-                          {formTraspaso.itemsSeleccionados.includes(idx) ? (
-                            <CheckSquare className="w-5 h-5 text-ops-danger" />
-                          ) : (
-                            <Square className="w-5 h-5" />
-                          )}
-                          <div className="flex-1 min-w-0 font-bold text-sm">
-                            {item.cantidad}x {item.nombre}
-                            {/* El mismo chip que el carrito del POS, para que
-                              las dos pantallas no se contradigan. */}
-                            <EstadoDeLinea
-                              estado={estadosTraspaso.get(String(item.id))}
-                              className="mt-1.5"
-                            />
-                            {bloqueo && (
-                              <p className="mt-1 text-[11px] font-bold text-ops-muted">
-                                No se puede traspasar:{' '}
-                                {TEXTO_BLOQUEO_TRASPASO[bloqueo]}.
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    },
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <div className="pt-6 border-t-2 border-ops-border flex gap-3 shrink-0">
-              <button
-                onClick={() =>
-                  setModalTraspaso({ show: false, mesaOrigen: null })
-                }
-                className="flex-1 py-4 bg-ops-panel-2 text-ops-muted font-bold rounded-ui border-2 border-transparent hover:border-ops-border dark:hover:border-ops-border transition-colors"
               >
                 Cancelar
-              </button>
-              <button
-                onClick={() => ejecutarTraspaso()}
-                className="flex-1 py-4 bg-ops-danger text-ops-danger-fg font-black rounded-ui shadow-lg shadow-ops-danger/20 transition-transform active:scale-95"
-              >
+              </OpsButton>
+              <OpsButton variante="primario" onClick={() => ejecutarTraspaso()}>
                 Ejecutar Traspaso
-              </button>
+              </OpsButton>
+            </>
+          }
+        >
+          <div className="space-y-5">
+            <div className="bg-ops-panel-2 border border-ops-border p-4 rounded-ui">
+              <label className="block text-[10px] font-black text-ops-muted uppercase tracking-widest mb-3">
+                Mover de{' '}
+                <span className="text-ops-danger">
+                  {modalTraspaso.mesaOrigen?.nombre}
+                </span>{' '}
+                hacia:
+              </label>
+              <select
+                value={formTraspaso.mesaDestinoId}
+                onChange={(e) =>
+                  setFormTraspaso({
+                    ...formTraspaso,
+                    mesaDestinoId: e.target.value,
+                  })
+                }
+                className="w-full bg-ops-panel border-2 border-ops-field text-ops-ink font-bold px-4 py-3.5 rounded-ui outline-none focus:border-ops-danger dark:focus:border-ops-danger"
+              >
+                <option value="">-- Selecciona Mesa Destino --</option>
+                {mesas
+                  .filter(
+                    (m) =>
+                      String(m.id) !== String(modalTraspaso.mesaOrigen?.id) &&
+                      // Ni el mesero traspasa a una mesa ajena (0.3.8).
+                      esTocable(m),
+                  )
+                  .map((m) => (
+                    <option
+                      key={m.id}
+                      value={m.id}
+                      disabled={!puedeRecibirTraspaso(m)}
+                    >
+                      {m.nombre} ({m.zona || 'Sin Área'}){' '}
+                      {m.estado === 'por_cobrar'
+                        ? '- Cuenta impresa'
+                        : m.estado !== 'libre'
+                          ? '- Ocupada'
+                          : ''}
+                    </option>
+                  ))}
+              </select>
+            </div>
+
+            <div>
+              <div className="flex justify-between items-center gap-3 mb-3">
+                <p className="text-[10px] font-black text-ops-muted uppercase tracking-widest">
+                  Selecciona los productos a mover
+                </p>
+                <button
+                  onClick={seleccionarTodoTraspaso}
+                  className="min-h-11 px-2 -mr-2 text-xs font-black text-ops-accent whitespace-nowrap hover:underline"
+                >
+                  Seleccionar Todo
+                </button>
+              </div>
+              <div className="space-y-2">
+                {(modalTraspaso.mesaOrigen?.orden_actual?.items || []).map(
+                  (item, idx) => {
+                    const bloqueo = bloqueoDeItem(item);
+                    return (
+                      <div
+                        key={idx}
+                        data-testid="linea-traspaso"
+                        aria-disabled={bloqueo ? 'true' : undefined}
+                        onClick={() => toggleItemTraspaso(idx)}
+                        className={`flex items-center gap-3 p-4 rounded-ui border-2 transition-colors ${
+                          bloqueo
+                            ? 'bg-ops-panel-2 border-ops-border text-ops-muted opacity-70 cursor-not-allowed'
+                            : formTraspaso.itemsSeleccionados.includes(idx)
+                              ? 'bg-ops-danger/10 border-ops-danger text-ops-ink cursor-pointer'
+                              : 'bg-white dark:bg-ops-bg border-ops-border text-ops-muted hover:border-ops-border dark:hover:border-ops-muted cursor-pointer'
+                        }`}
+                      >
+                        {formTraspaso.itemsSeleccionados.includes(idx) ? (
+                          <CheckSquare className="w-5 h-5 text-ops-danger" />
+                        ) : (
+                          <Square className="w-5 h-5" />
+                        )}
+                        <div className="flex-1 min-w-0 font-bold text-sm">
+                          {item.cantidad}x {item.nombre}
+                          {/* El mismo chip que el carrito del POS, para que
+                              las dos pantallas no se contradigan. */}
+                          <EstadoDeLinea
+                            estado={estadosTraspaso.get(String(item.id))}
+                            className="mt-1.5"
+                          />
+                          {bloqueo && (
+                            <p className="mt-1 text-[11px] font-bold text-ops-muted">
+                              No se puede traspasar:{' '}
+                              {TEXTO_BLOQUEO_TRASPASO[bloqueo]}.
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  },
+                )}
+              </div>
             </div>
           </div>
-        </div>
+        </OpsModal>
       )}
 
       {/* ─── MODAL: CREAR / EDITAR MESA ─── */}
       {modalMesa.show && (
-        <div className="fixed inset-0 bg-ops-ink/60 dark:bg-ops-bg/80 backdrop-blur-md z-[100] flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-ops-panel rounded-ui-lg border-2 border-ops-border p-6 max-w-md w-full shadow-2xl animate-in zoom-in-95">
-            <div className="flex justify-between items-center mb-6 border-b-2 border-ops-border pb-4">
-              <h2 className="text-xl font-black font-syne text-ops-ink flex items-center gap-2">
-                <LayoutGrid className="w-5 h-5 text-ops-accent" />
-                {modalMesa.mesa ? 'Editar Mesa y Área' : 'Añadir Nueva Mesa'}
-              </h2>
-              <button
+        <OpsModal
+          as="form"
+          onSubmit={guardarMesa}
+          titulo={modalMesa.mesa ? 'Editar Mesa y Área' : 'Añadir Nueva Mesa'}
+          icono={LayoutGrid}
+          ancho="max-w-md"
+          onClose={() => setModalMesa({ show: false, mesa: null })}
+          pie={
+            <>
+              <OpsButton
                 onClick={() => setModalMesa({ show: false, mesa: null })}
-                className="text-ops-muted hover:text-ops-danger p-1 rounded-ui"
               >
-                <X className="w-5 h-5" />
-              </button>
+                Cancelar
+              </OpsButton>
+              {!zonasParecidas && (
+                <OpsButton type="submit" variante="primario">
+                  Guardar
+                </OpsButton>
+              )}
+            </>
+          }
+        >
+          <div className="space-y-4">
+            <div>
+              <label className="block text-[10px] font-black text-ops-muted uppercase tracking-widest mb-1.5">
+                Identificador
+              </label>
+              <input
+                type="text"
+                required
+                value={formDataMesa.nombre}
+                onChange={(e) =>
+                  setFormDataMesa({ ...formDataMesa, nombre: e.target.value })
+                }
+                className="w-full bg-ops-panel-2 border-2 border-ops-field text-ops-ink font-bold px-4 py-3 rounded-ui outline-none focus:border-ops-accent"
+                placeholder="Ej: Mesa 1, VIP A..."
+              />
             </div>
-
-            <form onSubmit={guardarMesa} className="space-y-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-[10px] font-black text-ops-muted uppercase tracking-widest mb-2 pl-2">
-                  Identificador
+                <label className="block text-[10px] font-black text-ops-muted uppercase tracking-widest mb-1.5">
+                  Capacidad
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  required
+                  value={formDataMesa.capacidad}
+                  onChange={(e) =>
+                    setFormDataMesa({
+                      ...formDataMesa,
+                      capacidad: e.target.value,
+                    })
+                  }
+                  className="w-full bg-ops-panel-2 border-2 border-ops-field text-ops-ink font-bold px-4 py-3 rounded-ui outline-none focus:border-ops-accent text-center"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-black text-ops-muted uppercase tracking-widest mb-1.5">
+                  Zona / Área
                 </label>
                 <input
                   type="text"
+                  list="zonas-list"
                   required
-                  value={formDataMesa.nombre}
-                  onChange={(e) =>
-                    setFormDataMesa({ ...formDataMesa, nombre: e.target.value })
-                  }
-                  className="w-full bg-ops-panel-2 border-2 border-ops-field text-ops-ink font-bold px-4 py-3.5 rounded-ui outline-none focus:border-ops-accent"
-                  placeholder="Ej: Mesa 1, VIP A..."
+                  value={formDataMesa.zona}
+                  onChange={(e) => {
+                    setZonasParecidas(null);
+                    setFormDataMesa({
+                      ...formDataMesa,
+                      zona: e.target.value,
+                    });
+                  }}
+                  className="w-full bg-ops-panel-2 border-2 border-ops-field text-ops-ink font-bold px-4 py-3 rounded-ui outline-none focus:border-ops-accent"
+                  placeholder="Ej: Terraza"
                 />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[10px] font-black text-ops-muted uppercase tracking-widest mb-2 pl-2">
-                    Capacidad
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    required
-                    value={formDataMesa.capacidad}
-                    onChange={(e) =>
-                      setFormDataMesa({
-                        ...formDataMesa,
-                        capacidad: e.target.value,
-                      })
-                    }
-                    className="w-full bg-ops-panel-2 border-2 border-ops-field text-ops-ink font-bold px-4 py-3.5 rounded-ui outline-none focus:border-ops-accent text-center"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-black text-ops-muted uppercase tracking-widest mb-2 pl-2">
-                    Zona / Área
-                  </label>
-                  <input
-                    type="text"
-                    list="zonas-list"
-                    required
-                    value={formDataMesa.zona}
-                    onChange={(e) => {
-                      setZonasParecidas(null);
-                      setFormDataMesa({
-                        ...formDataMesa,
-                        zona: e.target.value,
-                      });
-                    }}
-                    className="w-full bg-ops-panel-2 border-2 border-ops-field text-ops-ink font-bold px-4 py-3.5 rounded-ui outline-none focus:border-ops-accent"
-                    placeholder="Ej: Terraza"
-                  />
-                  <datalist id="zonas-list">
-                    {zonasUnicas
-                      .filter((z) => z !== 'Todas')
-                      .map((z) => (
-                        <option key={z} value={z} />
-                      ))}
-                  </datalist>
-                </div>
-              </div>
-              {zonasParecidas && (
-                <div
-                  role="alert"
-                  className="bg-ops-panel-2 border-2 border-ops-accent rounded-ui p-4 space-y-3"
-                >
-                  <p className="text-sm font-bold text-ops-ink">
-                    Ya existe "{zonasParecidas[0].zona}" (
-                    {zonasParecidas[0].mesas}{' '}
-                    {zonasParecidas[0].mesas === 1 ? 'mesa' : 'mesas'}). Es la
-                    misma zona escrita distinto. ¿Cómo la dejamos?
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {zonasParecidas.map(({ zona }) => (
-                      <button
-                        key={zona}
-                        type="button"
-                        onClick={() => guardarMesaEn(zona)}
-                        className="flex-1 py-3 px-3 bg-ops-accent text-ops-accent-fg font-black rounded-ui active:scale-95 transition-all"
-                      >
-                        {zona}
-                      </button>
+                <datalist id="zonas-list">
+                  {zonasUnicas
+                    .filter((z) => z !== 'Todas')
+                    .map((z) => (
+                      <option key={z} value={z} />
                     ))}
-                  </div>
-                  <p className="text-xs text-ops-muted">
-                    Se cambia en todas sus mesas y conserva su mesero.
-                  </p>
-                </div>
-              )}
-              <div className="pt-4 flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => setModalMesa({ show: false, mesa: null })}
-                  className="flex-1 py-4 bg-ops-panel-2 text-ops-muted font-bold rounded-ui border-2 border-transparent hover:border-ops-border dark:hover:border-ops-border transition-colors"
-                >
-                  Cancelar
-                </button>
-                {!zonasParecidas && (
-                  <button
-                    type="submit"
-                    className="flex-1 py-4 bg-ops-accent text-ops-accent-fg font-black rounded-ui shadow-lg shadow-ops-accent/20 active:scale-95 transition-all"
-                  >
-                    Guardar
-                  </button>
-                )}
+                </datalist>
               </div>
-            </form>
+            </div>
+            {zonasParecidas && (
+              <div
+                role="alert"
+                className="bg-ops-panel-2 border-2 border-ops-accent rounded-ui p-4 space-y-3"
+              >
+                <p className="text-sm font-bold text-ops-ink">
+                  Ya existe "{zonasParecidas[0].zona}" (
+                  {zonasParecidas[0].mesas}{' '}
+                  {zonasParecidas[0].mesas === 1 ? 'mesa' : 'mesas'}). Es la
+                  misma zona escrita distinto. ¿Cómo la dejamos?
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {zonasParecidas.map(({ zona }) => (
+                    <button
+                      key={zona}
+                      type="button"
+                      onClick={() => guardarMesaEn(zona)}
+                      className="flex-1 py-3 px-3 bg-ops-accent text-ops-accent-fg font-black rounded-ui active:scale-95 transition-all"
+                    >
+                      {zona}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs text-ops-muted">
+                  Se cambia en todas sus mesas y conserva su mesero.
+                </p>
+              </div>
+            )}
           </div>
-        </div>
+        </OpsModal>
       )}
 
       {/* MODAL: reservar mesa (nombre CRM/texto libre + hora opcional) */}
       {modalReservar && (
-        <div className="fixed inset-0 bg-ops-ink/60 dark:bg-ops-bg/80 backdrop-blur-md z-[110] flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-ops-panel rounded-ui-lg p-8 max-w-sm w-full shadow-2xl border-2 border-ops-border animate-in zoom-in-95">
-            <div className="w-16 h-16 bg-ops-accent/15 rounded-full flex items-center justify-center mx-auto mb-4">
-              <BookMarked className="w-8 h-8 text-ops-accent" />
-            </div>
-            <h2 className="text-2xl font-black font-syne text-ops-ink mb-1 text-center">
-              Reservar {modalReservar.nombre}
-            </h2>
-            <p className="text-ops-muted font-bold text-xs mb-5 text-center">
-              ¿A nombre de quién? Busca en el CRM o escribe libre. Todo es
-              opcional.
-            </p>
-
-            <div className="space-y-3">
-              <div className="flex items-center bg-ops-panel-2 p-3 rounded-ui border border-ops-border">
-                <Search className="w-4 h-4 text-ops-muted mx-2 shrink-0" />
-                <input
-                  type="text"
-                  autoFocus
-                  placeholder="Nombre o teléfono..."
-                  value={
-                    reservaForm.clienteId ? reservaForm.nombre : reservaBusqueda
-                  }
-                  onChange={(e) => {
-                    setReservaBusqueda(e.target.value);
+        <OpsModal
+          titulo={`Reservar ${modalReservar.nombre}`}
+          icono={BookMarked}
+          ancho="max-w-sm"
+          onClose={() => setModalReservar(null)}
+          pie={
+            <>
+              <OpsButton onClick={() => setModalReservar(null)}>
+                Cancelar
+              </OpsButton>
+              <OpsButton variante="primario" onClick={confirmarReserva}>
+                Reservar
+              </OpsButton>
+            </>
+          }
+        >
+          <p className="text-sm font-bold text-ops-muted mb-4">
+            ¿A nombre de quién? Busca en el CRM o escribe libre. Todo es
+            opcional.
+          </p>
+          <div className="space-y-3">
+            <div className="flex items-center bg-ops-panel-2 p-3 rounded-ui border border-ops-field">
+              <Search className="w-4 h-4 text-ops-muted mx-2 shrink-0" />
+              <input
+                type="text"
+                autoFocus
+                placeholder="Nombre o teléfono..."
+                value={
+                  reservaForm.clienteId ? reservaForm.nombre : reservaBusqueda
+                }
+                onChange={(e) => {
+                  setReservaBusqueda(e.target.value);
+                  setReservaForm((p) => ({
+                    ...p,
+                    nombre: e.target.value,
+                    clienteId: null,
+                  }));
+                }}
+                className="w-full bg-transparent font-black text-ops-ink outline-none"
+              />
+              {reservaForm.clienteId && (
+                <button
+                  onClick={() =>
                     setReservaForm((p) => ({
                       ...p,
-                      nombre: e.target.value,
+                      nombre: '',
                       clienteId: null,
-                    }));
-                  }}
-                  className="w-full bg-transparent font-black text-ops-ink outline-none"
-                />
-                {reservaForm.clienteId && (
+                    }))
+                  }
+                  className="p-1 text-ops-muted hover:text-ops-danger"
+                  title="Quitar cliente"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+            {!reservaForm.clienteId && clientesReservaMatch.length > 0 && (
+              <div className="space-y-1.5">
+                {clientesReservaMatch.map((c) => (
                   <button
-                    onClick={() =>
+                    key={c.id}
+                    onClick={() => {
                       setReservaForm((p) => ({
                         ...p,
-                        nombre: '',
-                        clienteId: null,
-                      }))
-                    }
-                    className="p-1 text-ops-muted hover:text-ops-danger"
-                    title="Quitar cliente"
+                        nombre: c.nombre,
+                        clienteId: c.id,
+                      }));
+                      setReservaBusqueda('');
+                    }}
+                    className="w-full flex justify-between items-center bg-ops-panel-2 hover:bg-ops-accent/10 dark:hover:bg-ops-accent/10 border border-ops-border rounded-ui px-4 py-2.5 transition-colors text-left"
                   >
-                    <X className="w-4 h-4" />
+                    <span className="font-black text-ops-ink truncate">
+                      {c.nombre}
+                    </span>
+                    <span className="text-[10px] font-bold text-ops-muted shrink-0 ml-2">
+                      {c.telefono || 'CRM'}
+                    </span>
                   </button>
-                )}
+                ))}
               </div>
-              {!reservaForm.clienteId && clientesReservaMatch.length > 0 && (
-                <div className="space-y-1.5">
-                  {clientesReservaMatch.map((c) => (
-                    <button
-                      key={c.id}
-                      onClick={() => {
-                        setReservaForm((p) => ({
-                          ...p,
-                          nombre: c.nombre,
-                          clienteId: c.id,
-                        }));
-                        setReservaBusqueda('');
-                      }}
-                      className="w-full flex justify-between items-center bg-ops-panel-2 hover:bg-ops-accent/10 dark:hover:bg-ops-accent/10 border border-ops-border rounded-ui px-4 py-2.5 transition-colors text-left"
-                    >
-                      <span className="font-black text-ops-ink truncate">
-                        {c.nombre}
-                      </span>
-                      <span className="text-[10px] font-bold text-ops-muted shrink-0 ml-2">
-                        {c.telefono || 'CRM'}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-              <div className="flex items-center bg-ops-panel-2 p-3 rounded-ui border border-ops-border">
-                <Clock className="w-4 h-4 text-ops-muted mx-2 shrink-0" />
-                <input
-                  type="time"
-                  value={reservaForm.hora}
-                  onChange={(e) =>
-                    setReservaForm((p) => ({ ...p, hora: e.target.value }))
-                  }
-                  className="w-full bg-transparent font-black text-ops-ink outline-none"
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-3 mt-6">
-              <button
-                onClick={confirmarReserva}
-                className="w-full bg-ops-accent text-ops-accent-fg py-4 rounded-ui font-black uppercase tracking-widest shadow-lg shadow-ops-accent/30 transition-transform active:scale-95"
-              >
-                Reservar
-              </button>
-              <button
-                onClick={() => setModalReservar(null)}
-                className="w-full bg-ops-panel-2 hover:bg-ops-panel-2 dark:hover:bg-ops-border text-ops-ink py-4 rounded-ui font-bold transition-colors"
-              >
-                Cancelar
-              </button>
+            )}
+            <div className="flex items-center bg-ops-panel-2 p-3 rounded-ui border border-ops-field">
+              <Clock className="w-4 h-4 text-ops-muted mx-2 shrink-0" />
+              <input
+                type="time"
+                value={reservaForm.hora}
+                onChange={(e) =>
+                  setReservaForm((p) => ({ ...p, hora: e.target.value }))
+                }
+                className="w-full bg-transparent font-black text-ops-ink outline-none"
+              />
             </div>
           </div>
-        </div>
+        </OpsModal>
       )}
 
       {/* MODAL: ¿ocupar mesa reservada? */}
       {modalReserva && (
-        <div className="fixed inset-0 bg-ops-ink/60 dark:bg-ops-bg/80 backdrop-blur-md z-[110] flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-ops-panel rounded-ui-lg p-8 max-w-sm w-full shadow-2xl text-center border-2 border-ops-border animate-in zoom-in-95">
-            <div className="w-20 h-20 bg-ops-accent/15 rounded-full flex items-center justify-center mx-auto mb-6">
-              <BookMarked className="w-10 h-10 text-ops-accent" />
-            </div>
-            <h2 className="text-2xl font-black font-syne text-ops-ink mb-2">
-              {modalReserva.nombre} está reservada
-            </h2>
-            {modalReserva.reserva?.nombre && (
-              <p className="text-ops-accent font-black text-sm mb-2 flex items-center justify-center gap-2">
-                <BookMarked className="w-4 h-4" />
-                {modalReserva.reserva.nombre}
-                {modalReserva.reserva.hora
-                  ? ` · ${modalReserva.reserva.hora}`
-                  : ''}
-              </p>
-            )}
-            <p className="text-ops-muted font-bold text-sm mb-8">
-              ¿Llegó el cliente? Al confirmar, la mesa se ocupa y podrás
-              comandar.
-            </p>
-            <div className="flex flex-col gap-3">
-              <button
-                onClick={confirmarOcuparReservada}
-                className="w-full bg-ops-accent text-ops-accent-fg py-4 rounded-ui font-black uppercase tracking-widest shadow-lg shadow-ops-accent/30 transition-transform active:scale-95"
-              >
-                Sí, ocupar y comandar
-              </button>
-              <button
-                onClick={() => setModalReserva(null)}
-                className="w-full bg-ops-panel-2 hover:bg-ops-panel-2 dark:hover:bg-ops-border text-ops-ink py-4 rounded-ui font-bold transition-colors"
-              >
+        <OpsModal
+          titulo={`${modalReserva.nombre} está reservada`}
+          icono={BookMarked}
+          ancho="max-w-md"
+          onClose={() => setModalReserva(null)}
+          pie={
+            <>
+              <OpsButton onClick={() => setModalReserva(null)}>
                 Mantener reserva
-              </button>
-            </div>
-          </div>
-        </div>
+              </OpsButton>
+              <OpsButton variante="primario" onClick={confirmarOcuparReservada}>
+                Sí, ocupar y comandar
+              </OpsButton>
+            </>
+          }
+        >
+          {modalReserva.reserva?.nombre && (
+            <p className="text-ops-accent font-black text-sm mb-2 flex items-center gap-2">
+              <BookMarked className="w-4 h-4" />
+              {modalReserva.reserva.nombre}
+              {modalReserva.reserva.hora
+                ? ` · ${modalReserva.reserva.hora}`
+                : ''}
+            </p>
+          )}
+          <p className="text-ops-muted font-bold text-sm">
+            ¿Llegó el cliente? Al confirmar, la mesa se ocupa y podrás comandar.
+          </p>
+        </OpsModal>
       )}
     </div>
   );
