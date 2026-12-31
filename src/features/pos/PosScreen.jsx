@@ -9,6 +9,7 @@ import {
   claveDePersona,
   getCapacidades,
   puedeVerRuta,
+  tieneFlag,
 } from '../../lib/Permisos';
 import { rutaDeEscape } from '../../lib/Escape';
 import {
@@ -30,6 +31,7 @@ import {
   StickyNote,
   SlidersHorizontal,
   Search,
+  Send,
 } from 'lucide-react';
 import ModalCobro from '../operacion/components/ModalCobro';
 import TicketImpresion from './components/TicketImpresion';
@@ -129,7 +131,10 @@ import {
 } from '../../lib/CuentasParciales';
 import { useAtajos } from '../../hooks/useAtajos';
 import { seRegreso } from '../../store/rondas';
-import { hayAvisoDeCancelacion, rondaTerminada } from '../../lib/Rondas';
+import {
+  hayAvisoDeCancelacion,
+  rondaTerminada,
+} from '../../lib/Rondas';
 import { useCierreConEscape } from '../../hooks/useCierreConEscape';
 import {
   useConectividad,
@@ -159,6 +164,7 @@ import {
   textoDeAtraso,
 } from '../../lib/Cuenta';
 import { leerCuenta } from '../../api/cuentaDeMesa';
+import { esMostrador, pedidoDeMostrador } from '../../lib/Mostrador';
 
 const CARTA_POS = cartaDeRuta('/pos');
 
@@ -254,10 +260,16 @@ export default function PosScreen() {
   );
   const isMesa = Boolean(mesaActual);
 
-  // Rol del usuario (gancho preparado; hoy admin lo ve todo). Cuando exista el
-  // sistema de PIN, un mesero no verá el botón de cobrar en mesa.
-  const rolActivo = (user?.rol || user?.puesto || '').toLowerCase();
-  const esMesero = rolActivo.includes('mesero');
+  // `isMesa` es «hay una cuenta guardada», y también lo cumple el pedido de
+  // Mostrador que un mesero mandó a la caja (0.3.22). Lo que es de una mesa del
+  // salón —producción, papel de la cuenta, a qué mesa va la venta— pregunta por
+  // `esDeSalon`.
+  const esPedidoMostrador = esMostrador(mesaActual);
+  const esDeSalon = isMesa && !esPedidoMostrador;
+
+  // Por la capacidad y no por el nombre del puesto (H67): el Capitán de Meseros
+  // cobra, y un mesero no cobra tampoco en Mostrador.
+  const puedeCobrarAqui = tieneFlag(capPos, 'cobra');
 
   // Capacidades de QUIEN está usando la pantalla: el empleado del PIN si lo hay,
   // y si no la cuenta del aparato. Sólo se usan para calcular la salida.
@@ -323,7 +335,7 @@ export default function PosScreen() {
   // se llevó era una propuesta y añadir después es legítimo: el ticket definitivo
   // sale al cobrar y recoge lo que haya.
   const cuentaCerrada =
-    isMesa &&
+    esDeSalon &&
     mesaActual?.estado === 'por_cobrar' &&
     (configuracion?.flujo_cuenta || '') === 'ticket_final';
 
@@ -517,6 +529,16 @@ export default function PosScreen() {
         ? atrasoDeCuenta(vista, { mesa, ventas: [] }, { alCobrar })
         : null);
     if (!atraso) return false;
+    // Otro aparato ya cobró o quitó este pedido: de él no queda ni la fila. Lo
+    // que sigue (avisar y salir) lo hace el efecto de `pedidoALaVista`.
+    if (esPedidoMostrador && !enBase?.mesa?.orden_actual) {
+      useAppStore.setState((prev) => ({
+        mesas: (prev.mesas || []).filter(
+          (m) => String(m.id) !== String(mesa.id),
+        ),
+      }));
+      return true;
+    }
     useAppStore.setState((prev) => ({
       mesas: (prev.mesas || []).map((m) =>
         String(m.id) === String(mesa.id) ? { ...m, ...enBase?.mesa } : m,
@@ -531,6 +553,49 @@ export default function PosScreen() {
       }),
     );
     return true;
+  };
+
+  // ── EL PEDIDO DE MOSTRADOR QUE ESPERA EN LA CAJA (0.3.22) ────────────────
+  const [quitandoPedido, setQuitandoPedido] = useState(false);
+  const sacarPedido = (pedido) => {
+    pedidoALaVista.current = null;
+    enqueueAction('mesas', 'delete', { id: pedido.id });
+    useAppStore.setState((prev) => ({
+      mesas: prev.mesas.filter((m) => String(m.id) !== String(pedido.id)),
+    }));
+  };
+  // Si otro aparato lo cobra mientras éste lo tiene abierto, la fila
+  // desaparece. Sin esto la pantalla se quedaría en un Mostrador vacío, y con
+  // el cuadro de cobro abierto se confirmaría una venta de $0.
+  const pedidoALaVista = useRef(null);
+  useEffect(() => {
+    if (esPedidoMostrador) {
+      pedidoALaVista.current = mesaActual;
+      return;
+    }
+    const antes = pedidoALaVista.current;
+    pedidoALaVista.current = null;
+    if (!antes || String(antes.id) !== String(mesaId)) return;
+    showToast(
+      `${antes.nombre}: ya se cobró o se quitó en otro aparato.`,
+      'warning',
+    );
+    navigate('/mesas');
+  }, [esPedidoMostrador, mesaActual, mesaId, navigate, showToast]);
+  const quitarPedido = () => {
+    setQuitandoPedido(false);
+    if (!esPedidoMostrador) return;
+    sacarPedido(mesaActual);
+    registrarAuditoria?.({
+      fecha: horaBase().toISOString(),
+      usuario: persona?.nombre || user?.nombre || 'Sin identificar',
+      accion: 'MOSTRADOR_QUITADO',
+      modulo: 'POS',
+      nivel: 'warning',
+      detalles: `${mesaActual.nombre} se quitó sin cobrar: ${formatoDinero(mesaActual.orden_actual.total)}.`,
+    });
+    showToast(`${mesaActual.nombre} se quitó.`, 'info');
+    navigate('/mesas');
   };
 
   /** Lo que mandó un aparato atrasado: nadie lo cobra hasta que se confirme. */
@@ -548,7 +613,7 @@ export default function PosScreen() {
     setModalRondasPendientes(false);
     // MESA: el inventario ya se corroboró y descontó al mandar A PRODUCCIÓN.
     // El cobro no vuelve a tocar stock → va directo al modal de cobro.
-    if (isMesa) {
+    if (esDeSalon) {
       setShowModalCobro(true);
       return;
     }
@@ -659,7 +724,7 @@ export default function PosScreen() {
 
   // La mesa que quedó ocupada en $0 (H46).
   const sePuedeLiberar =
-    isMesa &&
+    esDeSalon &&
     puedeLiberar(
       mesaActual,
       rondasVivasDeMesa(comandas_activas, mesaActual?.id),
@@ -1333,6 +1398,27 @@ export default function PosScreen() {
     navigate('/mesas');
   };
 
+  // MOSTRADOR DE QUIEN NO COBRA (0.3.22): el pedido se va a la caja por cobrar.
+  // A cocina no va nada todavía: la comanda nace al cobrar, como siempre en
+  // Mostrador. El inventario se corrobora allá por lo mismo.
+  const mandarALaCaja = () => {
+    if (isMesa || carrito.length === 0 || !hayCajaParaCobrar()) return;
+    const pedido = pedidoDeMostrador({
+      items: carrito,
+      subtotal,
+      total: granTotal,
+      usuario: persona?.nombre || user?.nombre,
+    });
+    enqueueAction('mesas', 'upsert', pedido);
+    useAppStore.setState((prev) => ({
+      mesas: [...(prev.mesas || []), pedido],
+    }));
+    setCarrito([]);
+    setSubsVenta({});
+    setCarritoAbierto(false);
+    showToast('El pedido ya está en la caja', 'success');
+  };
+
   // MESA: al mandar A PRODUCCIÓN se corrobora inventario y se descuenta el stock
   // del DELTA (solo lo nuevo de esta ronda). El insumo se consume al cocinar.
   const mandarAProduccion = () => {
@@ -1970,10 +2056,10 @@ export default function PosScreen() {
       // una venta cuyo ticket sí salió haría que su primera reimpresión
       // pidiera el id del original y el hub la tirara en silencio.
       copias_impresas:
-        isMesa && (configuracion?.flujo_cuenta || '') === 'ticket_final'
+        esDeSalon && (configuracion?.flujo_cuenta || '') === 'ticket_final'
           ? 0
           : 1,
-      mesa: isMesa ? mesaActual.id : null,
+      mesa: esDeSalon ? mesaActual.id : null,
       ...cuentaDeVenta(
         isMesa ? { ...mesaActual, orden_actual: cuentaCobrada } : null,
         {
@@ -1990,7 +2076,7 @@ export default function PosScreen() {
       cambio_entregado: montos.cambio,
       // Sólo para el papel: con cuánto pagó el cliente. No va a la base.
       efectivo_recibido: montos.efectivo_recibido,
-      mesa_nombre: isMesa ? mesaActual.nombre : 'Directa',
+      mesa_nombre: esDeSalon ? mesaActual.nombre : 'Directa',
       _quedaGente:
         (isParcial || !!folioDeLaCuenta) && carritoRestante.length > 0,
     };
@@ -2003,14 +2089,17 @@ export default function PosScreen() {
     // VENTA DIRECTA → KDS: en mostrador no hubo "mandar a producción", así que
     // la comanda nace AQUÍ al cobrar (cocina/barra preparan lo ya pagado).
     // Con paquetes expandidos por componente y enrutados a su estación.
-    if (!isMesa && itemsTicket.length > 0) {
+    if (!esDeSalon && itemsTicket.length > 0) {
       const comandaDirecta = {
         id: siguienteIdComanda({ nombreLocal: configuracion?.nombre_empresa }),
         restaurante_id: useAuthStore.getState().restauranteId, // RLS
         folio: nuevaVentaBD.folio,
         mesa: 'Mostrador',
         mesa_id: null,
-        mesero: user?.nombre ?? 'Sistema',
+        // Quien tomó el pedido, no quien lo cobró: es a quien le preguntan.
+        mesero:
+          (esPedidoMostrador && cuentaCobrada.abierta_por) ||
+          (user?.nombre ?? 'Sistema'),
         mandada_por: claveDePersona(persona),
         fecha_hora: horaBase().toISOString(),
         items: construirItemsComanda(
@@ -2045,7 +2134,7 @@ export default function PosScreen() {
     // a quitar. En mostrador NO aplica —ahí no hay «pedir cuenta», así que el
     // ticket del cobro es el único papel que existe.
     const yaSeImprimioLaCuenta =
-      isMesa && (configuracion?.flujo_cuenta || '') === 'ticket_final';
+      esDeSalon && (configuracion?.flujo_cuenta || '') === 'ticket_final';
 
     // ── EL CAJÓN, CUANDO NO HAY TICKET QUE LO LLEVE ─────────────────────────
     // El pulso viaja DENTRO del ticket (`construirTicket` lo decide por el
@@ -2129,7 +2218,7 @@ export default function PosScreen() {
     }
     // Inventario: en MESA ya se descontó al mandar a producción. Solo la VENTA
     // DIRECTA descuenta aquí (se vende, se corrobora y luego se prepara).
-    if (!isMesa) {
+    if (!esDeSalon) {
       // Aquí el origen es la venta: en mostrador no hay comanda previa.
       descontarStockVenta(itemsTicket, subsVenta, nuevaVentaBD.id);
     }
@@ -2147,7 +2236,10 @@ export default function PosScreen() {
       }`,
     });
 
-    if (isMesa) {
+    if (esPedidoMostrador) {
+      sacarPedido(mesaActual);
+      setCarrito([]);
+    } else if (isMesa) {
       if (ventaVisual._quedaGente) {
         const mesaActualizada = {
           ...mesaActual,
@@ -2328,7 +2420,8 @@ export default function PosScreen() {
         'Ticket individual cobrado. La mesa sigue abierta para el resto.',
         'success',
       );
-    else if (isMesa) navigate('/mesas');
+    // Por la dirección y no por la mesa: el pedido de Mostrador ya se borró.
+    else if (mesaId) navigate('/mesas');
     else showToast('¡Venta de mostrador cerrada!', 'success');
   };
 
@@ -2347,6 +2440,7 @@ export default function PosScreen() {
     !!modalElecciones ||
     !!modalMods ||
     !!lineaDescuento ||
+    quitandoPedido ||
     // `modalParcial` faltaba, y no era sólo cosa de Escape: sin estar aquí,
     // TODOS los atajos del POS seguían vivos con el cuadro abierto. Elegir
     // unidades mientras `+` y `−` mueven el carrito de debajo es un descuadre
@@ -2354,7 +2448,6 @@ export default function PosScreen() {
     modalParcial !== null ||
     !!ticketGenerado;
 
-  const puedeCobrarAqui = !(isMesa && esMesero);
   const hayCarrito = carrito.length > 0;
   // El +/− actúa sobre la ÚLTIMA línea agregada: es la que el cajero acaba de
   // tocar y la que quiere corregir. Sin esto haría falta un cursor de carrito,
@@ -2365,23 +2458,24 @@ export default function PosScreen() {
     'pos',
     {
       f9: {
-        descripcion: 'Cobrar',
+        descripcion: puedeCobrarAqui || isMesa ? 'Cobrar' : 'Mandar a la caja',
         accion: () => {
-          if (!hayCarrito || isProcessing || !puedeCobrarAqui) return;
-          intentarCobrar();
+          if (!hayCarrito || isProcessing) return;
+          if (puedeCobrarAqui) intentarCobrar();
+          else if (!isMesa) mandarALaCaja();
         },
       },
       f2: {
         descripcion: 'Mandar a producción',
         accion: () => {
-          if (!isMesa || !hayCarrito) return;
+          if (!esDeSalon || !hayCarrito) return;
           handleGuardarEnMesa();
         },
       },
       f4: {
         descripcion: 'Pedir la cuenta',
         accion: () => {
-          if (!isMesa || !hayCarrito) return;
+          if (!esDeSalon || !hayCarrito) return;
           handlePedirCuenta();
         },
       },
@@ -2414,6 +2508,7 @@ export default function PosScreen() {
           if (mostrarGateStock) return setMostrarGateStock(false);
           if (modalRondasPendientes) return setModalRondasPendientes(false);
           if (showModalCobro) return setShowModalCobro(false);
+          if (quitandoPedido) return setQuitandoPedido(false);
         },
       },
     },
@@ -2433,7 +2528,7 @@ export default function PosScreen() {
     configuracion,
   });
   const tocableAhora =
-    !isMesa ||
+    !esDeSalon ||
     puedeTocarMesa({
       mesa: mesaActual,
       persona,
@@ -2473,8 +2568,8 @@ export default function PosScreen() {
   // Botones de la línea del carrito: en el teléfono, 44 px (H31 y H5).
   const tamBoton = acoplado ? 'w-8 h-8' : 'w-11 h-11';
   const tamIcono = acoplado ? 'w-10 h-10' : 'w-11 h-11';
-  const tituloCarrito = !isMesa
-    ? 'Mostrador'
+  const tituloCarrito = !esDeSalon
+    ? nombreMesa || 'Mostrador'
     : /^mesa\b/i.test(nombreMesa)
       ? nombreMesa
       : `Mesa ${nombreMesa}`;
@@ -2486,7 +2581,7 @@ export default function PosScreen() {
   // llegar a ellos (Chris, 25-dic, barrida de la 0.3.17). Ahora todo eso se
   // desliza junto con la comanda, y el total y los botones no se mueven. En la
   // caja, donde el carrito es columna, queda como estaba.
-  const avisosDeCuenta = isMesa && (
+  const avisosDeCuenta = esDeSalon && (
     <>
       {/* La cuenta ya está en la mesa: se dice, y se ofrece la salida.
           Un botón que simplemente no responde se lee como una app rota;
@@ -2547,15 +2642,17 @@ export default function PosScreen() {
             cobra exactamente lo que dice ese papel.
           </p>
           <div className="flex flex-wrap gap-2">
-            <OpsButton
-              tamano="sm"
-              variante="cobro"
-              icono={CreditCard}
-              onClick={() => cobrarCuenta(folio)}
-              disabled={isProcessing}
-            >
-              Cobrar esta
-            </OpsButton>
+            {puedeCobrarAqui && (
+              <OpsButton
+                tamano="sm"
+                variante="cobro"
+                icono={CreditCard}
+                onClick={() => cobrarCuenta(folio)}
+                disabled={isProcessing}
+              >
+                Cobrar esta
+              </OpsButton>
+            )}
             <OpsButton
               tamano="sm"
               onClick={() => deshacerCuentaParcial(folio)}
@@ -2585,7 +2682,7 @@ export default function PosScreen() {
     </>
   );
 
-  const rondasDeLaMesa = isMesa && (
+  const rondasDeLaMesa = esDeSalon && (
     <PanelRondas
       mesaId={mesaActual.id}
       onRondaEntregada={marcarRondaEntregada}
@@ -3022,7 +3119,7 @@ export default function PosScreen() {
               </div>
             ))
           )}
-          {!acoplado && isMesa && (
+          {!acoplado && esDeSalon && (
             <div className="-mx-5 border-t border-ops-border">
               {rondasDeLaMesa}
             </div>
@@ -3030,7 +3127,7 @@ export default function PosScreen() {
         </div>
 
         {/* Panel de Rondas: estado dinámico de las comandas enviadas a producción */}
-        {isMesa && acoplado && (
+        {esDeSalon && acoplado && (
           <div className="border-t border-ops-border bg-ops-panel max-h-[40dvh] overflow-y-auto custom-scrollbar shrink-0">
             {rondasDeLaMesa}
           </div>
@@ -3070,7 +3167,7 @@ export default function PosScreen() {
           )}
 
           <div className="grid grid-cols-1 gap-3">
-            {isMesa && (
+            {esDeSalon && (
               <>
                 {acoplado && avisosDeCuenta}
 
@@ -3100,12 +3197,12 @@ export default function PosScreen() {
               </>
             )}
 
-            {!(isMesa && esMesero) && (
+            {puedeCobrarAqui && (
               <OpsButton
                 // El botón más importante de la app: alto, con la tecla que
                 // dispara lo MISMO (F9) impresa encima.
                 tamano="lg"
-                variante={isMesa ? 'cobro' : 'exito'}
+                variante={esDeSalon ? 'cobro' : 'exito'}
                 icono={CreditCard}
                 tecla="F9"
                 onClick={intentarCobrar}
@@ -3114,9 +3211,32 @@ export default function PosScreen() {
               >
                 {isProcessing
                   ? 'Procesando…'
-                  : isMesa
+                  : esDeSalon
                     ? 'Cerrar Mesa y Cobrar'
                     : 'Cobrar Ticket'}
+              </OpsButton>
+            )}
+            {!puedeCobrarAqui && !isMesa && (
+              <OpsButton
+                tamano="lg"
+                variante="exito"
+                icono={Send}
+                tecla="F9"
+                onClick={mandarALaCaja}
+                disabled={carrito.length === 0}
+                className="w-full py-5 text-lg"
+              >
+                Mandar a la caja
+              </OpsButton>
+            )}
+            {puedeCobrarAqui && esPedidoMostrador && (
+              <OpsButton
+                icono={Trash2}
+                onClick={() => setQuitandoPedido(true)}
+                disabled={isProcessing}
+                className="w-full"
+              >
+                Quitar pedido
               </OpsButton>
             )}
           </div>
@@ -3239,6 +3359,36 @@ export default function PosScreen() {
             Esta mesa tiene rondas en producción o listas que aún no se
             entregan. Si cobras ahora, el cliente paga algo que todavía no
             recibió.
+          </p>
+        </OpsModal>
+      )}
+
+      {quitandoPedido && (
+        <OpsModal
+          titulo="¿Quitar este pedido?"
+          icono={Trash2}
+          ancho="max-w-sm"
+          onClose={() => setQuitandoPedido(false)}
+          pie={
+            <>
+              <OpsButton
+                className="flex-1"
+                onClick={() => setQuitandoPedido(false)}
+              >
+                Volver
+              </OpsButton>
+              <OpsButton
+                variante="peligro"
+                className="flex-1"
+                onClick={quitarPedido}
+              >
+                Quitar
+              </OpsButton>
+            </>
+          }
+        >
+          <p className="text-ops-muted font-bold text-sm">
+            No se ha cobrado ni mandado a cocina. Queda anotado en Auditoría.
           </p>
         </OpsModal>
       )}
@@ -3626,7 +3776,9 @@ export default function PosScreen() {
       {showModalCobro && (
         <ModalCobro
           total={cuentaACobrar ? totalDeCuenta(cuentaACobrar) : granTotal}
-          comensales={isMesa ? safeNumber(mesaActual?.comensales_reales, 1) : 1}
+          comensales={
+            esDeSalon ? safeNumber(mesaActual?.comensales_reales, 1) : 1
+          }
           carrito={
             cuentaACobrar ? lineasDeCuenta(carrito, cuentaACobrar) : carrito
           }
@@ -3634,7 +3786,8 @@ export default function PosScreen() {
           // decidido y escrito en el papel que el cliente tiene delante.
           // Preguntar otra vez abriría la puerta a cobrar algo distinto de lo
           // que dice la cuenta, y nadie se enteraría hasta cuadrar la caja.
-          divisionBloqueada={!!cuentaACobrar}
+          // Mostrador se cobra completo: de lo que quedara no habría cuenta.
+          divisionBloqueada={!!cuentaACobrar || esPedidoMostrador}
           onClose={() => {
             setShowModalCobro(false);
             setCuentaACobrar(null);

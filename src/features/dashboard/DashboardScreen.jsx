@@ -39,6 +39,7 @@ import {
   resumenDelPeriodo,
 } from '../../lib/Metricas';
 import { calcularAlertas } from '../../lib/Alertas';
+import { mesasDelSalon } from '../../lib/Mostrador';
 import {
   PageShell,
   PageHeader,
@@ -202,7 +203,7 @@ export default function DashboardScreen() {
     [productos, mesas, asistencias, deadTasks, now, esGestion, puedeCaja],
   );
 
-  const mesasActivas = (mesas || []).filter((m) =>
+  const mesasActivas = mesasDelSalon(mesas).filter((m) =>
     ['ocupada', 'por_cobrar'].includes(m.estado),
   ).length;
   const comandasEnCurso = (comandasActivas || []).filter(

@@ -32,6 +32,7 @@ import {
   CreditCard,
   ArrowRightLeft,
   Link2,
+  Unlink2,
   Edit2,
   MessageSquare,
   MousePointerClick,
@@ -99,6 +100,8 @@ export default function InspectorMesa({
   onLiberar,
   // Sólo llega si la mesa tiene otro mesero: a él va el recado (0.3.8).
   onRecado,
+  // Sólo llega si es la principal de un grupo (H9).
+  onSeparar,
 }) {
   // Sólo se ve en la figura acoplada: la hoja no se abre sin mesa. Es el estado
   // que justifica que la columna esté ahí antes de que haya nada que enseñar.
@@ -268,6 +271,11 @@ export default function InspectorMesa({
         >
           Traspasar cuenta
         </Accion>
+        {onSeparar && (
+          <Accion tecla="S" icono={Unlink2} onClick={onSeparar}>
+            Separar mesas
+          </Accion>
+        )}
         {onRecado && (
           <Accion icono={MessageSquare} onClick={onRecado}>
             Pasar recado

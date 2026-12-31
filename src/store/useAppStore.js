@@ -7,6 +7,7 @@ import { siguienteIdUnico, SERIE_AUDITORIA } from '../lib/IdVenta';
 import { camposQueCambiaron, conCambiosEnCola } from '../lib/Payload';
 import { nuevoUuid } from '../lib/Uuid';
 import { mesasAbiertas } from '../lib/Franjas';
+import { mesasDelSalon } from '../lib/Mostrador';
 import { asignacionesParaTurnoNuevo } from '../lib/ZonasDelTurno';
 import { separarVentas, ponerVentas } from '../lib/Cuenta';
 import { COLUMNAS_STAFF, COLUMNAS_USUARIOS, sinPin } from '../lib/Columnas';
@@ -1412,7 +1413,9 @@ export const useAppStore = create((set, get) => ({
     const asignacionesIniciales = asignacionesParaTurnoNuevo({
       turnos: get().turnos,
       configuracion: get().configuracion,
-      zonas: (get().mesas || []).map((m) => m.zona).filter(Boolean),
+      zonas: mesasDelSalon(get().mesas)
+        .map((m) => m.zona)
+        .filter(Boolean),
     });
 
     // Un turno que seguía abierto se cierra como automático (0.3.19): queda por

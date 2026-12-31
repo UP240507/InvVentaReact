@@ -14,7 +14,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, act, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,6 +28,7 @@ const h = vi.hoisted(() => ({
   tickets: [],
   auditoria: [],
   insumos: [],
+  user: null,
 }));
 
 vi.mock('../../store/useAppStore', async () => {
@@ -69,12 +70,10 @@ vi.mock('../../api/cuentaDeMesa', () => ({
   leerCuenta: async () => h.enBase ?? null,
 }));
 vi.mock('../auth/useAuthStore', () => ({
-  useAuthStore: Object.assign(() => ({ user: { nombre: 'Cajero Test' } }), {
-    getState: () => ({
-      restauranteId: 'rid-test-123',
-      user: { nombre: 'Cajero Test' },
-    }),
-  }),
+  useAuthStore: Object.assign(
+    (sel) => (sel ? sel({ user: h.user }) : { user: h.user }),
+    { getState: () => ({ restauranteId: 'rid-test-123', user: h.user }) },
+  ),
 }));
 vi.mock('../../lib/Hub', async (original) => ({
   ...(await original()),
@@ -106,6 +105,7 @@ import { useAppStore } from '../../store/useAppStore';
 const GERENTE = { id: 50, nombre: 'Sairi', rol: 'Gerente', pin: '9876' };
 
 beforeEach(() => {
+  h.user = { nombre: 'Cajero Test', rol: 'Cajero' };
   h.enqueued.length = 0;
   h.insumos.length = 0;
   h.enBase = null;
@@ -272,7 +272,10 @@ const montarMesa = (mesa = mesaConJugos()) => {
   };
   return render(
     <MemoryRouter initialEntries={[`/pos?mesa=${mesa.id}`]}>
-      <PosScreen />
+      <Routes>
+        <Route path="/pos" element={<PosScreen />} />
+        <Route path="*" element={<p>El mapa de mesas</p>} />
+      </Routes>
     </MemoryRouter>,
   );
 };
@@ -1204,5 +1207,202 @@ describe('H42 · la cuenta que otro aparato ya cobró', () => {
     );
     expect(mesaGuardada().orden_actual.items.map((i) => i.id)).toEqual([4]);
     expect(mesaGuardada().orden_actual.cuenta_id).toBe('c1');
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// C1 (0.3.22): cobra quien tiene la capacidad, en mesa y en Mostrador. En la
+// 0.3.21 decidía si el puesto decía "mesero", y sólo en mesa.
+// ─────────────────────────────────────────────────────────────────────────────
+describe('Quién cobra', () => {
+  const PUESTOS = [
+    ['Admin', true],
+    ['Gerente', true],
+    ['Cajero', true],
+    ['Capitán de Meseros', true],
+    ['Mesero', false],
+    ['Chef', false],
+    ['Barista', false],
+  ];
+  const como = (rol) => {
+    h.user = { nombre: 'Diego Ruiz', rol };
+    h.estado.s.roles_permisos = PUESTOS.map(([r, cobra]) => ({
+      rol: r,
+      capacidades: { rutas: ['pos', 'mesas'], cobra },
+    }));
+  };
+  const f9 = () => userEvent.keyboard('{F9}');
+
+  it.each(PUESTOS)('%s en una mesa: %s', async (rol, cobra) => {
+    como(rol);
+    montarMesa(mesaConJugos());
+    expect(!!screen.queryByRole('button', { name: /Cerrar Mesa y/ })).toBe(
+      cobra,
+    );
+    await f9();
+    expect(!!screen.queryByRole('button', { name: /Pagar Restante/ })).toBe(
+      cobra,
+    );
+  });
+
+  it.each(PUESTOS)('%s en Mostrador: %s', async (rol, cobra) => {
+    como(rol);
+    const user = userEvent.setup();
+    montarDirecta();
+    await user.click(screen.getByRole('button', { name: /Capuchino/ }));
+    expect(!!screen.queryByRole('button', { name: /Cobrar Ticket/ })).toBe(
+      cobra,
+    );
+    expect(!!screen.queryByRole('button', { name: /Mandar a la caja/ })).toBe(
+      !cobra,
+    );
+    await f9();
+    expect(!!screen.queryByRole('button', { name: /Pagar Restante/ })).toBe(
+      cobra,
+    );
+  });
+
+  it('un papel parcial lo imprime el mesero, pero no lo cobra', () => {
+    como('Mesero');
+    const mesa = mesaConJugos();
+    mesa.orden_actual.items[0].cuenta = 'A-V-9';
+    montarMesa(mesa);
+    expect(screen.queryByRole('button', { name: 'Cobrar esta' })).toBeNull();
+  });
+});
+
+describe('El pedido de Mostrador que el mesero manda a la caja', () => {
+  const pedido = (extra = {}) => ({
+    id: 'p1',
+    nombre: 'Mostrador · Diego',
+    zona: null,
+    capacidad: 0,
+    comensales_reales: 0,
+    estado: 'por_cobrar',
+    orden_actual: {
+      cuenta_id: 'c9',
+      cobros: [],
+      abierta_en: '2026-12-30T20:00:00Z',
+      abierta_por: 'Diego Ruiz',
+      mostrador: true,
+      items: [
+        {
+          id: '1',
+          receta_id: 1,
+          nombre: 'Capuchino',
+          precio: 75,
+          cantidad: 1,
+          categoria: 'Café',
+        },
+      ],
+      total: 75,
+      ...extra,
+    },
+  });
+
+  it('se va por cobrar, sin lugares y sin mandar nada a cocina', async () => {
+    h.user = { nombre: 'Diego Ruiz', rol: 'Mesero' };
+    const user = userEvent.setup();
+    montarDirecta();
+    await user.click(screen.getByRole('button', { name: /Capuchino/ }));
+    await user.click(screen.getByRole('button', { name: /Mandar a la caja/ }));
+    expect(mesaGuardada()).toMatchObject({
+      nombre: 'Mostrador · Diego',
+      capacidad: 0,
+      estado: 'por_cobrar',
+      orden_actual: { mostrador: true, total: 75, abierta_por: 'Diego Ruiz' },
+    });
+    expect(mesaGuardada().orden_actual.cuenta_id).toBeTruthy();
+    expect(h.enqueued.some((a) => a[0] === 'comandas')).toBe(false);
+    // Queda listo para el siguiente, y el siguiente es otra cuenta.
+    expect(screen.queryByRole('button', { name: /Quitar de la/ })).toBeNull();
+    const primera = mesaGuardada();
+    await user.click(screen.getByRole('button', { name: /Galleta/ }));
+    await user.click(screen.getByRole('button', { name: /Mandar a la caja/ }));
+    expect(mesaGuardada().id).not.toBe(primera.id);
+    expect(mesaGuardada().orden_actual.cuenta_id).not.toBe(
+      primera.orden_actual.cuenta_id,
+    );
+  });
+
+  it('al cobrarlo es una venta de Mostrador, nace la comanda y se borra', async () => {
+    const user = userEvent.setup();
+    // Con un solo papel, `por_cobrar` cerraría la cuenta de una mesa.
+    h.estado.s.configuracion.flujo_cuenta = 'ticket_final';
+    montarMesa(pedido());
+    expect(screen.queryByRole('button', { name: /A Producción/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: /Cobrar Ticket/ }));
+    expect(screen.queryByRole('button', { name: 'Platillos' })).toBeNull();
+    await user.click(
+      await screen.findByRole('button', { name: /Pagar Restante/ }),
+    );
+    await user.click(
+      screen.getByRole('button', { name: /Confirmar y Cerrar Cuenta/ }),
+    );
+    await waitFor(() => expect(ventaEncolada()).toBeTruthy());
+    expect(ventaEncolada()).toMatchObject({
+      mesa: null,
+      cuenta_id: 'c9',
+      total: 75,
+    });
+    const comandas = h.enqueued.filter((a) => a[0] === 'comandas');
+    expect(comandas).toHaveLength(1);
+    expect(comandas[0][2]).toMatchObject({
+      mesa: 'Mostrador',
+      mesa_id: null,
+      mesero: 'Diego Ruiz',
+    });
+    expect(h.enqueued.filter((a) => a[0] === 'mesas')).toEqual([
+      ['mesas', 'delete', { id: 'p1' }],
+    ]);
+    expect(h.tickets).toHaveLength(1);
+    expect(useAppStore.getState().mesas).toEqual([]);
+  });
+
+  it('si otra caja lo cobró primero, no se cobra otra vez', async () => {
+    const user = userEvent.setup();
+    montarMesa(pedido());
+    h.enBase = { mesa: {}, ventas: [{ id: 90, total: 75 }] };
+    await user.click(screen.getByRole('button', { name: /Cobrar Ticket/ }));
+    await user.click(
+      await screen.findByRole('button', { name: /Pagar Restante/ }),
+    );
+    await user.click(
+      screen.getByRole('button', { name: /Confirmar y Cerrar Cuenta/ }),
+    );
+    await waitFor(() =>
+      expect(h.estado.s.showToast).toHaveBeenCalledWith(
+        expect.stringMatching(/ya se cobró o se quitó en otro aparato/),
+        'warning',
+      ),
+    );
+    expect(ventaEncolada()).toBeUndefined();
+  });
+
+  it('si desaparece con el cuadro abierto, no queda un cobro de $0', async () => {
+    const user = userEvent.setup();
+    montarMesa(pedido());
+    await user.click(screen.getByRole('button', { name: /Cobrar Ticket/ }));
+    expect(screen.getByRole('button', { name: /Confirmar y/ })).toBeTruthy();
+    act(() => useAppStore.setState(() => ({ mesas: [] })));
+    expect(await screen.findByText('El mapa de mesas')).toBeTruthy();
+    expect(h.estado.s.showToast).toHaveBeenCalledWith(
+      'Mostrador · Diego: ya se cobró o se quitó en otro aparato.',
+      'warning',
+    );
+    expect(ventaEncolada()).toBeUndefined();
+  });
+
+  it('la caja lo puede quitar, y queda en Auditoría', async () => {
+    const user = userEvent.setup();
+    montarMesa(pedido());
+    await user.click(screen.getByRole('button', { name: 'Quitar pedido' }));
+    expect(h.enqueued).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: 'Quitar' }));
+    expect(h.enqueued).toEqual([['mesas', 'delete', { id: 'p1' }]]);
+    expect(h.auditoria.at(-1)).toMatchObject({
+      accion: 'MOSTRADOR_QUITADO',
+      detalles: 'Mostrador · Diego se quitó sin cobrar: $75.00.',
+    });
   });
 });

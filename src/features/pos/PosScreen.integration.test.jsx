@@ -32,12 +32,18 @@ vi.mock('../../api/cuentaDeMesa', () => ({
   leerCuenta: async () => h.enBase ?? null,
 }));
 vi.mock('../auth/useAuthStore', () => ({
-  useAuthStore: Object.assign(() => ({ user: { nombre: 'Cajero Test' } }), {
-    getState: () => ({
-      restauranteId: 'rid-test-123',
-      user: { nombre: 'Cajero Test' },
-    }),
-  }),
+  useAuthStore: Object.assign(
+    (sel) => {
+      const s = { user: { nombre: 'Cajero Test', rol: 'Cajero' } };
+      return sel ? sel(s) : s;
+    },
+    {
+      getState: () => ({
+        restauranteId: 'rid-test-123',
+        user: { nombre: 'Cajero Test', rol: 'Cajero' },
+      }),
+    },
+  ),
 }));
 vi.mock('./components/TicketImpresion', () => ({ default: () => null }));
 

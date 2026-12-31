@@ -10,7 +10,10 @@ import {
   puedeLiberar,
   puedeRecibirTraspaso,
   puedeTraspasar,
+  tieneConsumo,
 } from '../../lib/OrdenMesa';
+import { mesasDelSalon, pedidosDeMostrador } from '../../lib/Mostrador';
+import { formatoDinero } from '../../lib/Dinero';
 import { conCuenta, soltarCuenta } from '../../lib/Cuenta';
 import {
   asignacionesVigentes,
@@ -39,7 +42,14 @@ import { useCierreConEscape } from '../../hooks/useCierreConEscape';
 import PanelAcoplable from '../../components/PanelAcoplable';
 import InspectorMesa from './components/InspectorMesa';
 import { ModalRecado } from './Recados';
-import { OpsHeader, OpsTabs, OpsButton, OpsEmpty } from '../../components/ui';
+import PedidosDeMostrador from './PedidosDeMostrador';
+import {
+  OpsHeader,
+  OpsTabs,
+  OpsButton,
+  OpsEmpty,
+  OpsModal,
+} from '../../components/ui';
 import {
   Users,
   CreditCard,
@@ -56,6 +66,7 @@ import {
   ArrowDownAZ,
   TrendingUp,
   Link2,
+  Unlink2,
   BellRing,
   BookMarked,
   Clock,
@@ -83,7 +94,7 @@ const quienActua = () =>
 
 export default function MesasScreen() {
   const {
-    mesas,
+    mesas: todasLasMesas,
     staff,
     clientes,
     configuracion,
@@ -93,6 +104,13 @@ export default function MesasScreen() {
     showToast,
     guardarZonasDelTurno,
   } = useAppStore();
+  // El pedido de Mostrador que espera en la caja no es una mesa del salón: aquí
+  // se separa una sola vez y ninguna cuenta de abajo tiene que acordarse.
+  const mesas = useMemo(() => mesasDelSalon(todasLasMesas), [todasLasMesas]);
+  const pedidos = useMemo(
+    () => pedidosDeMostrador(todasLasMesas),
+    [todasLasMesas],
+  );
   const { persona, cap, flag } = usePermisos();
   const { enqueueAction } = useSyncStore();
   const liberarMesa = useLiberarMesa();
@@ -220,6 +238,13 @@ export default function MesasScreen() {
     )[0];
   }, [mesas, seleccionJuntar]);
 
+  // Sólo se juntan mesas de la misma área (H9): dos lejanas comparten cuenta
+  // pero no mesero, y el mapa las enseñaba en el área equivocada. "Salon 1" y
+  // "Salón 1" son la misma (H73). La primera que se elige pone el área.
+  const areaAlJuntar = principalDeSeleccion && zonaDe(principalDeSeleccion);
+  const esDeOtraArea = (mesa) =>
+    !!areaAlJuntar && claveDeZona(zonaDe(mesa)) !== claveDeZona(areaAlJuntar);
+
   const ejecutarJuntar = () => {
     if (seleccionJuntar.length < 2)
       return showToast('Selecciona al menos 2 mesas para juntar', 'error');
@@ -275,6 +300,45 @@ export default function MesasScreen() {
     setModalJuntar(false);
     setSeleccionJuntar([]);
   };
+
+  // Las otras vuelven a libres; la cuenta se queda en la principal, con todo lo
+  // pedido y su papel si ya se imprimió. Si no se había pedido nada, tampoco la
+  // principal tiene por qué seguir ocupada.
+  const separarMesas = (principal) => {
+    const satelites = satelitesDe(principal?.id);
+    if (!satelites.length) return;
+    const vacia =
+      !tieneConsumo(principal.orden_actual) &&
+      rondasVivasDeMesa(comandas_activas, principal.id).length === 0;
+    const ids = satelites.map((s) => s.id);
+    const campos = { estado: 'libre', mesa_principal_id: null };
+    enqueueAction('mesas', 'patch', { filtro: { ids }, campos });
+    const libre = vacia ? soltarCuenta(principal) : null;
+    if (libre) enqueueAction('mesas', 'upsert', libre);
+    useAppStore.setState((prev) => ({
+      mesas: prev.mesas.map((m) =>
+        ids.includes(m.id)
+          ? { ...m, ...campos }
+          : libre && m.id === libre.id
+            ? libre
+            : m,
+      ),
+    }));
+    const nombres = satelites.map((s) => s.nombre).join(', ');
+    useAppStore.getState().registrarAuditoria?.({
+      fecha: horaBase().toISOString(),
+      usuario: quienActua(),
+      accion: 'MESAS_SEPARADAS',
+      modulo: 'Mesas',
+      nivel: 'info',
+      detalles: `${principal.nombre} se separó de ${nombres}.${
+        vacia ? '' : ` La cuenta se queda en ${principal.nombre}.`
+      }`,
+    });
+    showToast(`${nombres}: libre${ids.length > 1 ? 's' : ''} otra vez`, 'info');
+  };
+  const sePuedeSeparar = (mesa) =>
+    !!mesa && esTocable(mesa) && satelitesDe(mesa.id).length > 0;
 
   const zonasUnicas = useMemo(() => {
     const zonas = (mesas || [])
@@ -421,7 +485,7 @@ export default function MesasScreen() {
       const alineadas = alinearZonas({
         asignaciones: asignacionesZona,
         prestadas: zonasPrestadas,
-        zonas: useAppStore.getState().mesas.map(zonaDe),
+        zonas: mesasDelSalon(useAppStore.getState().mesas).map(zonaDe),
       });
       if (alineadas.cambio) {
         guardarZonasDelTurno({
@@ -521,6 +585,7 @@ export default function MesasScreen() {
       );
     }
     setModalTraspaso({ show: true, mesaOrigen: mesa });
+    setDestinoOcupado(null);
     setFormTraspaso({ mesaDestinoId: '', itemsSeleccionados: [] });
   };
 
@@ -582,7 +647,10 @@ export default function MesasScreen() {
     }));
   };
 
-  const ejecutarTraspaso = () => {
+  // Juntar la cuenta con la de otra gente siempre se pregunta (Chris, 28-dic).
+  const [destinoOcupado, setDestinoOcupado] = useState(null);
+
+  const ejecutarTraspaso = ({ confirmado = false } = {}) => {
     const { mesaOrigen } = modalTraspaso;
     const { mesaDestinoId, itemsSeleccionados } = formTraspaso;
 
@@ -608,6 +676,8 @@ export default function MesasScreen() {
     const bloqueadas = describirBloqueadas(itemsParaMover);
     if (bloqueadas)
       return showToast(`No se puede traspasar: ${bloqueadas}.`, 'error');
+    if (destino.estado === 'ocupada' && !confirmado)
+      return setDestinoOcupado(destino);
     const itemsRestantes = itemsOriginales.filter(
       (_, idx) => !itemsSeleccionados.includes(idx),
     );
@@ -698,6 +768,7 @@ export default function MesasScreen() {
     });
 
     showToast('Traspaso completado con éxito', 'success');
+    setDestinoOcupado(null);
     setModalTraspaso({ show: false, mesaOrigen: null });
   };
 
@@ -984,6 +1055,10 @@ export default function MesasScreen() {
         descripcion: 'Liberar la mesa sin consumo',
         accion: () => sePuedeLiberar(sel) && liberarMesa(sel.id),
       },
+      s: {
+        descripcion: 'Separar las mesas juntas',
+        accion: () => sePuedeSeparar(sel) && separarMesas(sel),
+      },
       j: {
         descripcion: 'Juntar mesas',
         accion: () => {
@@ -1147,6 +1222,12 @@ export default function MesasScreen() {
             </button>
           </div>
         </div>
+
+        <PedidosDeMostrador
+          pedidos={pedidos}
+          cobra={flag('cobra')}
+          onAbrir={(p) => navigate(`/pos?mesa=${p.id}`)}
+        />
 
         {/* ─── GRID DE MESAS ─── */}
         {/* El `pt-3 pl-2` es lo que impide que se corte la tarjeta
@@ -1441,6 +1522,18 @@ export default function MesasScreen() {
                           <ArrowRightLeft className="w-4 h-4" />
                         </button>
                       )}
+                      {sePuedeSeparar(mesa) && (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            separarMesas(mesa);
+                          }}
+                          className="p-2.5 bg-white dark:bg-ops-bg text-ops-muted hover:text-ops-accent border border-ops-border rounded-full shadow-xl"
+                          title="Separar mesas"
+                        >
+                          <Unlink2 className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -1499,6 +1592,11 @@ export default function MesasScreen() {
           onLiberar={
             sePuedeLiberar(mesaDelPanel)
               ? desdeInspector((m) => liberarMesa(m.id))
+              : undefined
+          }
+          onSeparar={
+            sePuedeSeparar(mesaDelPanel)
+              ? desdeInspector(separarMesas)
               : undefined
           }
           onRecado={
@@ -1568,11 +1666,13 @@ export default function MesasScreen() {
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   {mesasLibres.map((m) => {
                     const sel = seleccionJuntar.includes(m.id);
+                    const lejos = !sel && esDeOtraArea(m);
                     return (
                       <button
                         key={m.id}
                         onClick={() => toggleSeleccionJuntar(m.id)}
-                        className={`p-4 rounded-ui border-2 text-left transition-all ${
+                        disabled={lejos}
+                        className={`p-4 rounded-ui border-2 text-left transition-all disabled:opacity-50 ${
                           sel
                             ? 'bg-ops-ok/10 border-ops-ok'
                             : 'bg-white dark:bg-ops-bg border-ops-border hover:border-ops-border dark:hover:border-ops-muted'
@@ -1591,6 +1691,11 @@ export default function MesasScreen() {
                         <span className="text-[10px] font-black uppercase tracking-widest text-ops-muted">
                           {m.zona || 'Sin Área'} · Cap {m.capacidad}
                         </span>
+                        {lejos && (
+                          <span className="block text-[11px] font-bold text-ops-muted mt-1">
+                            Es de otra área
+                          </span>
+                        )}
                       </button>
                     );
                   })}
@@ -1743,6 +1848,38 @@ export default function MesasScreen() {
         </div>
       )}
 
+      {destinoOcupado && (
+        <OpsModal
+          titulo={`${destinoOcupado.nombre} ya está ocupada`}
+          icono={ArrowRightLeft}
+          ancho="max-w-sm"
+          onClose={() => setDestinoOcupado(null)}
+          pie={
+            <>
+              <OpsButton
+                className="flex-1"
+                onClick={() => setDestinoOcupado(null)}
+              >
+                Volver
+              </OpsButton>
+              <OpsButton
+                variante="cobro"
+                className="flex-1"
+                onClick={() => ejecutarTraspaso({ confirmado: true })}
+              >
+                Traspasar ahí
+              </OpsButton>
+            </>
+          }
+        >
+          <p className="text-ops-ink font-bold text-sm">
+            Ya tiene gente y{' '}
+            {formatoDinero(destinoOcupado.orden_actual?.total || 0)} en su
+            cuenta. Lo que traspases se cobra junto con lo suyo.
+          </p>
+        </OpsModal>
+      )}
+
       {/* ─── MODAL: TRASPASO DE CUENTAS ─── */}
       {modalTraspaso.show && (
         <div className="fixed inset-0 bg-ops-ink/60 dark:bg-ops-bg/80 backdrop-blur-md z-[100] flex items-center justify-center p-4 animate-in fade-in">
@@ -1874,7 +2011,7 @@ export default function MesasScreen() {
                 Cancelar
               </button>
               <button
-                onClick={ejecutarTraspaso}
+                onClick={() => ejecutarTraspaso()}
                 className="flex-1 py-4 bg-ops-danger text-ops-danger-fg font-black rounded-ui shadow-lg shadow-ops-danger/20 transition-transform active:scale-95"
               >
                 Ejecutar Traspaso

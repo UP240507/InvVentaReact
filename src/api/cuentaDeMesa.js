@@ -28,8 +28,10 @@ export async function leerCuenta(mesaId, cuentaId = null) {
             .eq('cuenta_id', cuentaId)
         : { data: [] },
     ]);
-    if (m.error || v.error || !m.data) return null;
-    return { mesa: m.data, ventas: v.data || [] };
+    if (m.error || v.error) return null;
+    // Sin fila no es «no se pudo saber»: es una mesa que ya no existe, como el
+    // pedido de Mostrador que otra caja acaba de cobrar (0.3.22).
+    return { mesa: m.data || {}, ventas: v.data || [] };
   };
   try {
     return await Promise.race([leer().catch(() => null), vencida]);
