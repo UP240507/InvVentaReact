@@ -257,20 +257,6 @@ export const ACCIONES = {
     audita: false,
     deuda: 'Alta y edición de mesas sin rastro.',
   },
-  AJUSTE_INVENTARIO: {
-    clase: 'administrativa',
-    autoriza: 'ruta:mermas',
-    motivo: true,
-    audita: true,
-  },
-  RECEPCION_MERCANCIA: {
-    clase: 'operativa',
-    audita: true,
-  },
-  SE_TERMINO_EN_BARRA: {
-    clase: 'operativa',
-    audita: true,
-  },
   // ── H32 (0.3.10) ──────────────────────────────────────────────────────────
   // La cuenta del dueño no cae al cerrar el turno (D4): su entrada queda aquí.
   // Entrar es entrar, no hay nada que autorizar más que su contraseña.
@@ -300,6 +286,10 @@ export const ACCIONES = {
   // Ni `RECEPCION_CORREGIDA`, `INSUMO_TERMINADO` ni `BAJA_DESHECHA` (0.3.22):
   // las escribe la migración `lo_chico_fase_3`. Corregir una recepción pide PIN
   // de gestión y motivo; "Se terminó" en El Comal no pide nada.
+  // Ni `AJUSTE_INVENTARIO`, `RECEPCION_MERCANCIA` ni `SE_TERMINO_EN_BARRA`: desde
+  // `almacen_no_se_pisa` las escribe la base junto con la existencia que de
+  // verdad quedó. Ajustar y contar son administrativas: piden entrar a Mermas o
+  // a Ingredientes, y la merma pide motivo.
   // ── La reconexión (0.3.20) ────────────────────────────────────────────────
   // Volver a conectarse no abre ninguna puerta: no pide PIN.
   CORTE_DE_INTERNET: { clase: 'operativa', audita: true },

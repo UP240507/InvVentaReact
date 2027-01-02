@@ -292,12 +292,16 @@ describe('las listas no se editan sin querer', () => {
     expect(anotacionesDe([baja, deshacer])).toHaveLength(2);
   });
 
-  it('y las RPC, estas cinco', () => {
+  // `recibir_orden` y `ajustar_insumo`: su movimiento ya se respaldaba cuando
+  // lo escribía el aparato. Las dos traen su clave y la base no las repite.
+  it('y las RPC, estas siete', () => {
     expect(Object.keys(RPCS_RESPALDADAS).sort()).toEqual([
+      'ajustar_insumo',
       'canjear_puntos',
       'dar_de_baja_insumo',
       'decrementar_stock',
       'mover_insumos',
+      'recibir_orden',
       'registrar_visita_cliente',
     ]);
   });

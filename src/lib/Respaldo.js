@@ -120,6 +120,8 @@ export const RPCS_RESPALDADAS = {
   decrementar_stock: 'p_origen',
   mover_insumos: 'p_origen',
   dar_de_baja_insumo: 'p_origen',
+  recibir_orden: 'p_id',
+  ajustar_insumo: 'p_origen',
 };
 
 /**

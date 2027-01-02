@@ -69,6 +69,7 @@ const ESPERA_CATALOGO_MS = 500;
 // este aparato acaba de corregir. Se vuelve a intentar cuando ya subieron.
 const REINTENTO_CATALOGO_MS = 3_000;
 let relojCatalogo = null;
+let relojAlmacen = null;
 
 // ── LO QUE SE RELEE EN SERVICIO (0.3.20) ────────────────────────────────────
 // El canal no repite lo que pasó mientras estuvo caído. Estas cuatro tablas se
@@ -687,6 +688,72 @@ export const useAppStore = create((set, get) => ({
     }
   },
 
+  // ─── 2c. EL ALMACÉN, AL DÍA (H85) ───────────────────────────────────────
+  // `productos` no va en el tiempo real: cada venta mandaría un aviso por
+  // insumo a todos los aparatos. Se relee al abrir las pantallas que lo usan
+  // para decidir, al subir una entrada o una merma y al volver el internet.
+  programarAlmacen: (espera = ESPERA_CATALOGO_MS) => {
+    clearTimeout(relojAlmacen);
+    relojAlmacen = setTimeout(() => get().refrescarAlmacen(), espera);
+  },
+
+  /** Lee insumos, movimientos y órdenes de compra. Devuelve si quedó al día. */
+  refrescarAlmacen: async () => {
+    clearTimeout(relojAlmacen);
+    const restauranteId = useAuthStore.getState().restauranteId;
+    if (!restauranteId || !hayInternet()) return false;
+    try {
+      // Lo que este aparato ya descontó y la base todavía no sabe: leer ahora
+      // lo regresaría a la pantalla.
+      const propios = () =>
+        localDB.sync_queue
+          .filter(
+            (t) =>
+              t.metodo === 'rpc' ||
+              ['productos', 'movimientos', 'ordenes_compra'].includes(t.tabla),
+          )
+          .count();
+      const luego = () => {
+        get().programarAlmacen(REINTENTO_CATALOGO_MS);
+        return false;
+      };
+      if ((await propios()) > 0) return luego();
+      const foto = get();
+      const leer = (tabla) =>
+        supabase.from(tabla).select('*').eq('restaurante_id', restauranteId);
+      const [prod, mov, oc] = await Promise.all([
+        leer('productos'),
+        leer('movimientos').order('fecha', { ascending: false }).limit(500),
+        leer('ordenes_compra'),
+      ]);
+      if (prod.error || mov.error || oc.error) return false;
+      // Una sesión que ya cayó no da error: la RLS contesta listas vacías.
+      if (!prod.data?.length && (foto.productos || []).length > 0) return false;
+      if (useAuthStore.getState().restauranteId !== restauranteId) return false;
+      // Mientras se leía se vendió o se guardó algo aquí: lo leído ya es viejo.
+      if (
+        (await propios()) > 0 ||
+        get().productos !== foto.productos ||
+        get().ordenesCompra !== foto.ordenesCompra
+      )
+        return luego();
+      set({
+        productos: prod.data || [],
+        movimientos: mov.data || [],
+        ordenesCompra: oc.data || [],
+      });
+      await Promise.all([
+        localDB.productos.bulkPut(prod.data || []),
+        localDB.movimientos.bulkPut(mov.data || []),
+        localDB.ordenes_compra.bulkPut(oc.data || []),
+      ]);
+      return true;
+    } catch (e) {
+      console.warn('⚠️ [Store] No se pudo leer el almacén:', e?.message);
+      return false;
+    }
+  },
+
   // ─── 3. MOTOR KDS (REALTIME GLOBAL) ──────────────────────────────────────
   // Se monta UNA vez desde fetchInitialData (arranque de cualquier sesión
   // autenticada, con o sin sidebar). Así Espera, Mesas, KDS y POS reciben
@@ -1142,6 +1209,7 @@ export const useAppStore = create((set, get) => ({
           );
         }
         get().programarCatalogo(0);
+        get().programarAlmacen(0);
       }
       return { distintas };
     } catch (e) {
@@ -1155,6 +1223,7 @@ export const useAppStore = create((set, get) => ({
 
   detenerSuscripcionKDS: () => {
     clearTimeout(relojCatalogo);
+    clearTimeout(relojAlmacen);
     set({ _canalYaUnido: false });
     const ch = get()._kdsChannel;
     if (ch) {

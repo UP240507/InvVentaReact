@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { useAppStore } from '../../store/useAppStore';
 import {
   PageShell,
@@ -30,9 +30,24 @@ import {
   ArchiveRestore,
 } from 'lucide-react';
 import { horaBase, horaBaseMs } from '../../lib/Reloj';
+import { nuevoUuid } from '../../lib/Uuid';
+import { contarInsumo } from '../../api/contarInsumo';
+
+/** El insumo como lo enseña el cuadro, para saber qué campos se cambiaron. */
+const comoEnElCuadro = (i) => ({
+  codigo: i.codigo || '',
+  nombre: i.nombre || '',
+  categoria: i.categoria || '',
+  unidad: i.unidad || '',
+  precio: Number(i.precio) || 0,
+  min: Number(i.min) || 0,
+  baja_en: i.baja_en || null,
+});
 
 export default function IngredientesScreen() {
-  const { productos, configuracion, showToast } = useAppStore();
+  const { productos, configuracion, showToast, refrescarAlmacen } =
+    useAppStore();
+  useEffect(() => void refrescarAlmacen(), [refrescarAlmacen]);
   const { enqueueAction } = useSyncStore();
 
   const [busqueda, setBusqueda] = useState('');
@@ -54,6 +69,11 @@ export default function IngredientesScreen() {
     baja_en: '',
   });
   const [inputNuevaCat, setInputNuevaCat] = useState('');
+  // Escribir en "Físico actual" es decir "conté esto", aunque el número
+  // termine siendo el mismo que se veía.
+  const [stockTocado, setStockTocado] = useState(false);
+  const [guardando, setGuardando] = useState(false);
+  const conteo = useRef({});
   // Quien puso su PIN, no la cuenta del aparato (0.3.22).
   const { persona } = usePermisos();
   const quien = persona?.nombre || 'Sistema';
@@ -151,6 +171,8 @@ export default function IngredientesScreen() {
       });
     }
     setInputNuevaCat('');
+    setStockTocado(false);
+    conteo.current = {};
     setIsModalOpen(true);
   };
 
@@ -166,7 +188,7 @@ export default function IngredientesScreen() {
     setItemEditando(null);
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.nombre.trim())
       return showToast('El nombre del insumo es obligatorio.', 'error');
@@ -207,45 +229,48 @@ export default function IngredientesScreen() {
     };
 
     if (itemEditando) {
-      const registro = { id: itemEditando.id, ...payload };
-      enqueueAction('productos', 'upsert', registro);
-      useAppStore.setState((prev) => ({
-        productos: prev.productos.map((p) =>
-          p.id === itemEditando.id ? { ...p, ...registro } : p,
-        ),
-      }));
-      // KARDEX: editar el stock a mano es un AJUSTE y debe dejar rastro
-      // (mismo shape que Recepción/Mermas). Sin esto, el inventario cambia
-      // sin trazabilidad y los reportes de kardex no cuadran.
-      const stockAnterior = Number(itemEditando.stock) || 0;
-      const stockNuevo = Number(payload.stock) || 0;
-      if (stockNuevo !== stockAnterior) {
-        const ajustadoEn = horaBase();
-        enqueueAction('movimientos', 'upsert', {
-          id: horaBaseMs(),
-          tipo: 'Ajuste',
-          producto_id: itemEditando.id,
-          cantidad: Math.abs(stockNuevo - stockAnterior),
-          referencia: 'Edición manual del insumo',
-          fecha: ajustadoEn.toISOString(),
+      // Sólo lo que se cambió. Guardar la fila entera regresaba la existencia
+      // que se leyó al entrar y borraba lo vendido desde entonces (H85).
+      const campos = Object.fromEntries(
+        Object.entries(comoEnElCuadro(itemEditando))
+          .filter(([k, antes]) => payload[k] !== antes)
+          .map(([k]) => [k, payload[k]]),
+      );
+      let contado = null;
+      if (stockTocado) {
+        // El mismo id mientras se reintente lo mismo: si la base ya lo aplicó y
+        // se perdió la respuesta, no vuelve a fijar un conteo que ya es viejo.
+        const clave = `${itemEditando.id}:${payload.stock}`;
+        if (conteo.current.clave !== clave)
+          conteo.current = { clave, id: nuevoUuid() };
+        setGuardando(true);
+        const r = await contarInsumo({
+          producto: itemEditando.id,
+          contado: formData.stock === '' ? NaN : payload.stock,
+          id: conteo.current.id,
+          usuario: quien,
           franja: franjaAlEscribir(
             configuracion,
-            ajustadoEn,
+            horaBase(),
             useAppStore.getState().turnos,
           ),
-          usuario: quien,
-          stock_anterior: stockAnterior,
-          stock_nuevo: stockNuevo,
-          restaurante_id: restauranteId,
         });
-        useAppStore.getState().registrarAuditoria?.({
-          usuario: quien,
-          accion: 'AJUSTE_INVENTARIO',
-          modulo: 'INVENTARIO',
-          nivel: 'warning',
-          detalles: `Edición manual de ${payload.nombre}. Había ${formatoCantidad(stockAnterior, payload.unidad)}, quedan ${formatoCantidad(stockNuevo, payload.unidad)}.`,
-        });
+        setGuardando(false);
+        // No se guarda a medias: el cuadro se queda abierto con lo escrito.
+        if (!r.ok) return showToast(r.error, 'error');
+        contado = { stock: r.producto.stock };
+        useAppStore.getState().programarAlmacen();
       }
+      if (Object.keys(campos).length > 0)
+        enqueueAction('productos', 'patch', {
+          filtro: { id: itemEditando.id },
+          campos,
+        });
+      useAppStore.setState((prev) => ({
+        productos: prev.productos.map((p) =>
+          p.id === itemEditando.id ? { ...p, ...campos, ...contado } : p,
+        ),
+      }));
       showToast('Insumo actualizado.', 'success');
     } else {
       // upsert (no insert): idempotente si la cola reintenta offline.
@@ -261,12 +286,13 @@ export default function IngredientesScreen() {
 
   const handleEliminar = () => {
     if (!confirmDelete) return;
-    // confirmDelete viene del store (ya trae restaurante_id) → soft-delete conserva tenant.
-    const payload = { ...confirmDelete, activo: false };
-    enqueueAction('productos', 'upsert', payload);
+    enqueueAction('productos', 'patch', {
+      filtro: { id: confirmDelete.id },
+      campos: { activo: false },
+    });
     useAppStore.setState((prev) => ({
       productos: prev.productos.map((p) =>
-        p.id === confirmDelete.id ? payload : p,
+        p.id === confirmDelete.id ? { ...p, activo: false } : p,
       ),
     }));
     showToast(`${confirmDelete.nombre} ocultado del sistema.`, 'success');
@@ -465,7 +491,7 @@ export default function IngredientesScreen() {
               <Button variante="secundario" onClick={cerrarModal}>
                 Cancelar
               </Button>
-              <Button type="submit" form="formInsumo">
+              <Button type="submit" form="formInsumo" disabled={guardando}>
                 {itemEditando ? 'Guardar Cambios' : 'Registrar Insumo'}
               </Button>
             </>
@@ -637,9 +663,10 @@ export default function IngredientesScreen() {
                     type="number"
                     step="0.001"
                     value={formData.stock}
-                    onChange={(e) =>
-                      setFormData({ ...formData, stock: e.target.value })
-                    }
+                    onChange={(e) => {
+                      setStockTocado(true);
+                      setFormData({ ...formData, stock: e.target.value });
+                    }}
                     className="w-full bg-adm-panel border border-adm-field text-adm-ink font-medium text-sm px-3 py-2.5 rounded-ui outline-none focus:border-adm-accent"
                   />
                 </div>

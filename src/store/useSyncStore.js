@@ -3,6 +3,8 @@ import { localDB } from './localDB';
 import { supabase } from '../api/supabase';
 import { useAuthStore } from '../features/auth/useAuthStore';
 import { construirDeltasStock } from '../lib/Inventario';
+import { aplicarRecepcion } from '../lib/Costos';
+import { nuevoUuid } from '../lib/Uuid';
 import { sinCamposDerivados } from '../lib/Payload';
 import {
   anotacionesDe,
@@ -11,7 +13,7 @@ import {
 } from '../lib/Respaldo';
 import { respaldar, confirmarRespaldo, respaldoPendiente } from '../lib/Hub';
 import { ESPERA_NUBE_MS } from '../lib/Rondas';
-import { horaBase, horaBaseMs, estadoDeHora } from '../lib/Reloj';
+import { horaBase, horaBaseMs, estadoDeHora, formatoLocal } from '../lib/Reloj';
 import { comprobar, hayInternet, suscribirConexion } from '../lib/Conexion';
 
 // ── Respaldo en la caja (3.4 / 3.5) ─────────────────────────────────────────
@@ -273,6 +275,18 @@ export const TABLAS_CON_HORA = new Set([
   'propinas_reparto',
   'auditoria',
 ]);
+
+// Las que mueven existencia desde administración: al subir se relee el almacén.
+// Las ventas no están a propósito: releerlo en cada ronda, en cada teléfono,
+// sería mucho tráfico para un número que ahí casi no se mira.
+const RPCS_DEL_ALMACEN = new Set(['recibir_orden', 'ajustar_insumo']);
+
+function textoYaRecibida({ numero, por, recibida }) {
+  const cuando = recibida
+    ? ` el ${formatoLocal(new Date(recibida), { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}`
+    : '';
+  return `${numero || 'Esa orden'} ya estaba recibida${por ? `: la recibió ${por}${cuando}` : ''}. No se sumó otra vez.`;
+}
 
 /**
  * Adelanta en este aparato lo que la base hará con el stock, para no esperar a
@@ -634,6 +648,74 @@ export const useSyncStore = create((set, get) => ({
     });
   },
 
+  /**
+   * Da entrada a una orden de compra (H77, H85). El aparato sólo dice cuál y
+   * quién: la existencia y el costo promedio los calcula la base, que es la
+   * única que sabe lo que vendieron los demás. Aquí se adelanta la misma cuenta
+   * para no esperar; `refrescarAlmacen` la corrige al subir.
+   */
+  recibirOrden: async ({ orden, usuario, franja }) => {
+    const { useAppStore } = await import('./useAppStore');
+    const completada = { ...orden, estado: 'completada' };
+    let tocados = [];
+    useAppStore.setState((prev) => {
+      const r = aplicarRecepcion(prev.productos, orden.items);
+      const ids = new Set(r.aplicadas.map((a) => String(a.producto.id)));
+      tocados = r.productos.filter((p) => ids.has(String(p.id)));
+      return {
+        productos: r.productos,
+        ordenesCompra: (prev.ordenesCompra || []).map((o) =>
+          String(o.id) === String(orden.id) ? completada : o,
+        ),
+      };
+    });
+    try {
+      await localDB.productos.bulkPut(tocados);
+      await localDB.ordenes_compra.put(completada);
+    } catch (e) {
+      console.error('Error al adelantar la recepción:', e);
+    }
+    await get().enqueueRpc('recibir_orden', {
+      p_orden: orden.id,
+      p_id: nuevoUuid(),
+      p_usuario: usuario || null,
+      p_fecha: horaBase().toISOString(),
+      p_hora_estado: estadoDeHora(),
+      p_franja: franja ?? null,
+    });
+  },
+
+  /**
+   * Una merma, un alta o "Se terminó" desde Mermas: manda cuánto y no cuánto
+   * queda. `tipo` 'Ajuste' suma; los demás restan. El movimiento y Auditoría
+   * los deja la base.
+   */
+  ajustarInsumo: async ({
+    productoId,
+    cantidad,
+    tipo,
+    etiqueta,
+    motivo,
+    usuario,
+    franja,
+  }) => {
+    await sumarStockLocal([
+      { productoId, cantidad: tipo === 'Ajuste' ? cantidad : -cantidad },
+    ]);
+    await get().enqueueRpc('ajustar_insumo', {
+      p_producto: productoId,
+      p_cantidad: cantidad,
+      p_tipo: tipo,
+      p_etiqueta: etiqueta,
+      p_motivo: motivo || '',
+      p_origen: `AJUSTE-${nuevoUuid()}`,
+      p_usuario: usuario || null,
+      p_fecha: horaBase().toISOString(),
+      p_hora_estado: estadoDeHora(),
+      p_franja: franja ?? null,
+    });
+  },
+
   // ✅ CRM: acumula visita/gasto/puntos del cliente al cobrar (offline-first).
   // 1) Aplica optimista en RAM + Dexie (los puntos se estiman con la regla
   //    local pesos_por_punto; el servidor es la fuente de verdad y el eco
@@ -786,6 +868,16 @@ export const useSyncStore = create((set, get) => ({
 
             // Negocio: si algún producto quedó en negativo, NOTIFICAR sin rollback
             // (decisión del doc: preferir sobreventa notificada a venta fantasma).
+            if (RPCS_DEL_ALMACEN.has(item.rpc)) {
+              const { useAppStore } = await import('./useAppStore');
+              const ya = (res?.data || []).find((r) => r?.ya_recibida);
+              if (ya)
+                useAppStore
+                  .getState()
+                  .showToast?.(textoYaRecibida(ya), 'warning');
+              // Lo que se adelantó aquí salió de una lectura que pudo ser vieja.
+              useAppStore.getState().programarAlmacen?.();
+            }
             const insuficientes = (res?.data || []).filter(
               (r) => r?.insuficiente,
             );

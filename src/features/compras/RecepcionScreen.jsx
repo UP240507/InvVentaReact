@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useAppStore } from '../../store/useAppStore';
 import { nombreDeProveedorDeLaOrden } from '../../lib/Compras';
 import {
@@ -18,7 +18,6 @@ import { useAuthStore } from '../auth/useAuthStore';
 import { usePermisos } from '../../hooks/usePermisos';
 import CorregirRecepcion from './CorregirRecepcion';
 import { franjaAlEscribir } from '../../lib/Franjas';
-import { recepcionDeLinea } from '../../lib/Costos';
 import {
   PackageCheck,
   Download,
@@ -29,18 +28,18 @@ import {
   Calendar,
 } from 'lucide-react';
 import { formatoDinero } from '../../lib/Dinero';
-import { horaBase, horaBaseMs, formatoLocal } from '../../lib/Reloj';
+import { horaBase, formatoLocal } from '../../lib/Reloj';
 
 export default function RecepcionScreen() {
   const {
     ordenesCompra,
-    productos,
     proveedores,
     configuracion,
     showToast,
-    registrarAuditoria,
+    refrescarAlmacen,
   } = useAppStore();
-  const { enqueueAction } = useSyncStore();
+  // Lo que otro aparato ya recibió no debe seguir aquí como pendiente.
+  useEffect(() => void refrescarAlmacen(), [refrescarAlmacen]);
   // Quien puso su PIN; en la caja la cuenta del aparato es la del dueño.
   const { persona } = usePermisos();
   const quien = persona?.nombre || 'Administrador';
@@ -76,8 +75,6 @@ export default function RecepcionScreen() {
       return;
     }
 
-    // CRÍTICO (RLS estricto en movimientos y productos): sin restaurante_id los
-    // upserts se rechazan en silencio → el stock/kardex aparece en RAM y se pierde al recargar.
     const restauranteId = useAuthStore.getState().restauranteId;
     if (!restauranteId) {
       showToast(
@@ -87,91 +84,14 @@ export default function RecepcionScreen() {
       return;
     }
 
-    let productosActualizados = [...productos];
-    const nuevosMovimientos = [];
-    // Un solo instante para toda la recepción; ver el comentario del
-    // movimiento, unas líneas más abajo.
-    const recibidoEn = horaBase();
-
-    (orden.items || []).forEach((item, index) => {
-      const prodIndex = productosActualizados.findIndex(
-        (p) => String(p.id) === String(item.id_producto),
-      );
-
-      if (prodIndex !== -1) {
-        const prod = productosActualizados[prodIndex];
-
-        // ── STOCK Y COSTO PROMEDIO ────────────────────────────────────
-        // La cuenta vive en `lib/Costos.js` y no aquí desde el 26-sep. No es
-        // orden: es que este número es el de más largo alcance del sistema
-        // —entra al costo de cada platillo con este insumo— y no se corrige
-        // solo: el promedio se diluye durante meses. Estaba suelto en esta
-        // pantalla, sin una sola prueba.
-        const stockAnterior = Number(prod.stock || 0);
-        const cantidadRecibida = Number(item.cantidad || 0);
-        const costoAnterior = Number(prod.precio || 0);
-        const costoRecibido = Number(item.precio_unitario || costoAnterior);
-
-        const { stock: nuevoStock, costo: nuevoCostoPromedio } =
-          recepcionDeLinea({
-            stockAnterior,
-            costoAnterior,
-            cantidadRecibida,
-            costoRecibido,
-          });
-
-        productosActualizados[prodIndex] = {
-          ...prod,
-          stock: nuevoStock,
-          precio: nuevoCostoPromedio,
-          restaurante_id: prod.restaurante_id || restauranteId,
-        };
-        enqueueAction('productos', 'upsert', productosActualizados[prodIndex]);
-
-        const movimiento = {
-          id: horaBaseMs() + index,
-          tipo: 'Entrada',
-          producto_id: prod.id,
-          cantidad: cantidadRecibida,
-          referencia: `OC: ${orden.numero || orden.folio} | Costo Ingreso: $${costoRecibido}`,
-          fecha: recibidoEn.toISOString(),
-          // Toda la recepción comparte instante y franja: es un solo acto, y
-          // partirla porque el bucle cruzó las 16:00 sería inventar una
-          // entrega en dos turnos.
-          franja: franjaAlEscribir(
-            configuracion,
-            recibidoEn,
-            useAppStore.getState().turnos,
-          ),
-          usuario: quien,
-          stock_anterior: stockAnterior,
-          stock_nuevo: nuevoStock,
-          restaurante_id: restauranteId,
-        };
-        nuevosMovimientos.push(movimiento);
-        enqueueAction('movimientos', 'upsert', movimiento);
-      }
-    });
-
-    const ordenActualizada = { ...orden, estado: 'completada' };
-    // Tabla en snake_case (ordenes_compra). El 'ordenesCompra' camelCase previo
-    // generaba 404 "table not found" y moría en dead-letter.
-    enqueueAction('ordenes_compra', 'upsert', ordenActualizada);
-
-    useAppStore.setState((prev) => ({
-      productos: productosActualizados,
-      movimientos: [...(prev.movimientos || []), ...nuevosMovimientos],
-      ordenesCompra: (prev.ordenesCompra || []).map((o) =>
-        o.id === orden.id ? ordenActualizada : o,
-      ),
-    }));
-
-    registrarAuditoria?.({
+    void useSyncStore.getState().recibirOrden({
+      orden,
       usuario: quien,
-      accion: 'RECEPCION_MERCANCIA',
-      modulo: 'COMPRAS',
-      nivel: 'info',
-      detalles: `Se recibió ${orden.numero || orden.folio} de ${nombreDeProveedorDeLaOrden(orden, proveedores)}: ${(orden.items || []).length} insumos, ${formatoDinero(Number(orden.total || 0))}.`,
+      franja: franjaAlEscribir(
+        configuracion,
+        horaBase(),
+        useAppStore.getState().turnos,
+      ),
     });
 
     showToast(`Mercancía ingresada y costos promediados con éxito.`, 'success');

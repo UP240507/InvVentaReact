@@ -23,7 +23,7 @@ import {
   PackageMinus,
   ArchiveRestore,
 } from 'lucide-react';
-import { horaBase, horaBaseMs, formatoLocal } from '../../lib/Reloj';
+import { horaBase, formatoLocal } from '../../lib/Reloj';
 import {
   CONSUMO_DEL_PERSONAL,
   consumoDelMes,
@@ -35,14 +35,9 @@ const USO_EN_BARRA = 'Uso en barra';
 const TIPO_USO_EN_BARRA = 'Salida';
 
 export default function MermasScreen() {
-  const {
-    productos,
-    movimientos,
-    configuracion,
-    showToast,
-    registrarAuditoria,
-  } = useAppStore();
-  const { enqueueAction } = useSyncStore();
+  const { productos, movimientos, configuracion, showToast, refrescarAlmacen } =
+    useAppStore();
+  useEffect(() => void refrescarAlmacen(), [refrescarAlmacen]);
   // Quien puso su PIN; en la caja la cuenta del aparato es la del dueño.
   const { persona } = usePermisos();
   const quien = persona?.nombre || 'Administrador';
@@ -132,8 +127,6 @@ export default function MermasScreen() {
     );
     if (!producto) return showToast('Insumo no encontrado.', 'error');
 
-    // CRÍTICO (RLS estricto en movimientos y productos): sin restaurante_id los
-    // upserts se rechazan en silencio → el ajuste aparece en RAM y se pierde al recargar.
     const restauranteId = useAuthStore.getState().restauranteId;
     if (!restauranteId) {
       return showToast(
@@ -144,75 +137,31 @@ export default function MermasScreen() {
 
     const stockActual = Number(producto.stock || 0);
     const cantidad = Number(cantidadAjuste);
-    let nuevoStock;
-    let esAlta = false;
-
-    if (tipoAjuste === 'Alta de Inventario') {
-      nuevoStock = Number((stockActual + cantidad).toFixed(3));
-      esAlta = true;
-    } else {
-      if (cantidad > stockActual) {
-        return showToast(
-          `No puedes dar de baja más stock del que tienes (${stockActual} ${producto.unidad}).`,
-          'error',
-        );
-      }
-      nuevoStock = Number((stockActual - cantidad).toFixed(3));
+    const esAlta = tipoAjuste === 'Alta de Inventario';
+    if (!esAlta && cantidad > stockActual) {
+      return showToast(
+        `No puedes dar de baja más stock del que tienes (${stockActual} ${producto.unidad}).`,
+        'error',
+      );
     }
 
-    const tipoMovimiento = esAlta
-      ? 'Ajuste'
-      : esUsoEnBarra
-        ? TIPO_USO_EN_BARRA
-        : 'Merma';
-
-    // El mismo reloj para la fecha y para la franja; ver el comentario de
-    // `PosScreen` sobre por qué no pueden salir de dos `new Date()` distintos.
-    const movidoEn = horaBase();
-
-    const nuevoMovimiento = {
-      id: horaBaseMs(),
-      tipo: tipoMovimiento,
-      producto_id: producto.id,
-      cantidad: cantidad,
-      referencia: `[${tipoAjuste}] ${motivoAjuste.trim() || (esUsoEnBarra ? 'Se terminó' : '')}`,
-      fecha: movidoEn.toISOString(),
+    // Se manda cuánto, no cuánto queda: la cuenta la hace la base, que sabe lo
+    // que vendieron los demás aparatos (H85).
+    void useSyncStore.getState().ajustarInsumo({
+      productoId: producto.id,
+      cantidad,
+      tipo: esAlta ? 'Ajuste' : esUsoEnBarra ? TIPO_USO_EN_BARRA : 'Merma',
+      etiqueta: tipoAjuste,
+      motivo: motivoAjuste.trim() || (esUsoEnBarra ? 'Se terminó' : ''),
+      usuario: quien,
       // El inventario es UNO. La franja es una dimensión del movimiento —para
       // poder preguntar cuánto consumió cada turno—, nunca una partición del
       // stock: el refrigerador no se puede partir en dos. Ver §1.2 del diseño.
       franja: franjaAlEscribir(
         configuracion,
-        movidoEn,
+        horaBase(),
         useAppStore.getState().turnos,
       ),
-      usuario: quien,
-      stock_anterior: stockActual,
-      stock_nuevo: nuevoStock,
-      restaurante_id: restauranteId,
-    };
-
-    const productoActualizado = {
-      ...producto,
-      stock: nuevoStock,
-      restaurante_id: producto.restaurante_id || restauranteId,
-    };
-
-    enqueueAction('productos', 'upsert', productoActualizado);
-    enqueueAction('movimientos', 'upsert', nuevoMovimiento);
-
-    useAppStore.setState((prev) => ({
-      productos: prev.productos.map((p) =>
-        p.id === producto.id ? productoActualizado : p,
-      ),
-      movimientos: [nuevoMovimiento, ...(prev.movimientos || [])],
-    }));
-
-    registrarAuditoria?.({
-      usuario: quien,
-      accion: esUsoEnBarra ? 'SE_TERMINO_EN_BARRA' : 'AJUSTE_INVENTARIO',
-      modulo: 'INVENTARIO',
-      nivel: esUsoEnBarra ? 'info' : 'warning',
-      detalles: `${tipoAjuste}: ${formatoCantidad(cantidad, producto.unidad)} de ${producto.nombre}. Había ${formatoCantidad(stockActual)}, quedan ${formatoCantidad(nuevoStock)}.${motivoAjuste.trim() ? ` Motivo: ${motivoAjuste.trim()}` : ''}`,
     });
 
     showToast(`Inventario actualizado exitosamente.`, 'success');

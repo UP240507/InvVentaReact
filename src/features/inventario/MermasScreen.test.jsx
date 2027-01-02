@@ -1,25 +1,18 @@
 // src/features/inventario/MermasScreen.test.jsx
 //
 // ── LA AFIRMACIÓN ───────────────────────────────────────────────────────────
-// **Un ajuste de inventario escribe un NÚMERO en el stock.**
+// **Un ajuste manda cuánto se movió, y no cuánto queda.**
 //
-// Suena a perogrullada hasta que se mira cómo se calcula: `nuevoStock` se
-// declara arriba y lo asigna una de dos ramas —alta o baja—, y lo que se
-// encola es lo que valga esa variable. Si una rama dejara de asignarlo, el
-// stock del insumo se guardaría como `undefined` y el movimiento diría
-// `stock_nuevo: undefined`. No hay excepción: Dexie y Supabase aceptan el
-// campo, y el inventario queda roto sin que nada avise.
-//
-// Esta pantalla no tenía NINGUNA prueba, y es de las pocas que escriben
-// directamente sobre el stock.
+// Hasta la 0.3.23 escribía la existencia ya calculada aquí, y borraba lo que
+// otros aparatos habían vendido desde que se abrió la app (H85). La cuenta, el
+// movimiento y Auditoría los hace la base (`ajustar_insumo`, flujo 29).
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const h = vi.hoisted(() => ({
-  encolado: [],
+  ajustes: [],
   avisos: [],
-  auditado: [],
   consumo: null,
 }));
 
@@ -37,7 +30,7 @@ const app = {
   movimientos: [],
   configuracion: { nombre_empresa: 'AZUL' },
   showToast: (m, t) => h.avisos.push([m, t]),
-  registrarAuditoria: (f) => h.auditado.push(f),
+  refrescarAlmacen: async () => true,
 };
 
 vi.mock('../../store/useAppStore', () => ({
@@ -47,7 +40,9 @@ vi.mock('../../store/useAppStore', () => ({
   }),
 }));
 vi.mock('../../store/useSyncStore', () => ({
-  useSyncStore: () => ({ enqueueAction: (...a) => h.encolado.push(a) }),
+  useSyncStore: {
+    getState: () => ({ ajustarInsumo: async (a) => h.ajustes.push(a) }),
+  },
 }));
 vi.mock('../auth/useAuthStore', () => ({
   useAuthStore: Object.assign(() => ({ user: { nombre: 'Admin' } }), {
@@ -89,50 +84,38 @@ async function ajustar(tipo, cantidad) {
   await user.click(confirmar);
   unmount();
 
-  return {
-    producto: h.encolado.find((e) => e[0] === 'productos')?.[2],
-    movimiento: h.encolado.find((e) => e[0] === 'movimientos')?.[2],
-  };
+  return h.ajustes.at(-1);
 }
 
-describe('MermasScreen · el stock ajustado es un número', () => {
+describe('MermasScreen · manda lo que se movió', () => {
   beforeEach(() => {
-    h.encolado.length = 0;
+    h.ajustes.length = 0;
     h.avisos.length = 0;
   });
 
-  it('LA AFIRMACIÓN: una merma de 8 sobre 50 deja 42, en el producto y en el movimiento', async () => {
-    const { producto, movimiento } = await ajustar('Merma', 8);
-
-    expect(producto.stock).toBe(42);
-    expect(movimiento.stock_nuevo).toBe(42);
-    expect(movimiento.stock_anterior).toBe(50);
-    // Lo que de verdad se vigila: que no sea `undefined` ni `NaN`.
-    expect(Number.isFinite(producto.stock)).toBe(true);
+  it('LA AFIRMACIÓN: una merma de 8 manda 8, con motivo y quién', async () => {
+    const ajuste = await ajustar('Merma', 8);
+    expect(ajuste).toMatchObject({
+      productoId: 10,
+      cantidad: 8,
+      tipo: 'Merma',
+      etiqueta: 'Merma',
+      motivo: 'prueba',
+      // Quien puso su PIN, no la cuenta de la caja (0.3.22).
+      usuario: 'Laura',
+    });
+    expect(JSON.stringify(ajuste)).not.toMatch(/stock/);
   });
 
-  it('un alta de 8 sobre 50 deja 58', async () => {
-    const { producto, movimiento } = await ajustar('Alta de Inventario', 8);
-
-    expect(producto.stock).toBe(58);
-    expect(movimiento.stock_nuevo).toBe(58);
-    expect(Number.isFinite(producto.stock)).toBe(true);
-  });
-
-  it('el tipo de movimiento distingue la merma del ajuste', async () => {
-    const { movimiento: merma } = await ajustar('Merma', 1);
-    expect(merma.tipo).toBe('Merma');
-
-    h.encolado.length = 0;
-    const { movimiento: alta } = await ajustar('Alta de Inventario', 1);
-    expect(alta.tipo).toBe('Ajuste');
+  it('un alta va como Ajuste, que es lo que suma', async () => {
+    const ajuste = await ajustar('Alta de Inventario', 8);
+    expect(ajuste).toMatchObject({ cantidad: 8, tipo: 'Ajuste' });
   });
 
   it('no se puede dar de baja más de lo que hay: no encola nada y lo dice', async () => {
-    const { producto } = await ajustar('Merma', 999);
+    await ajustar('Merma', 999);
 
-    expect(producto).toBeUndefined();
-    expect(h.encolado).toHaveLength(0);
+    expect(h.ajustes).toEqual([]);
     expect(h.avisos.some(([m]) => /no puedes dar de baja/i.test(m))).toBe(true);
   });
 
@@ -175,18 +158,14 @@ describe('MermasScreen · el stock ajustado es un número', () => {
     );
     unmount();
 
-    const producto = h.encolado.find((e) => e[0] === 'productos')?.[2];
-    const movimiento = h.encolado.find((e) => e[0] === 'movimientos')?.[2];
-    expect(producto.stock).toBe(49);
-    expect(movimiento.tipo).toBe('Salida');
-    expect(movimiento.referencia).toBe('[Uso en barra] Se terminó');
-    // Quien puso su PIN, no la cuenta de la caja (0.3.22).
-    expect(movimiento.usuario).toBe('Laura');
-    expect(h.auditado.at(-1)).toMatchObject({
-      usuario: 'Laura',
-      accion: 'SE_TERMINO_EN_BARRA',
-      detalles: 'Uso en barra: 1 kg de Naranja. Había 50, quedan 49.',
-    });
+    expect(h.ajustes).toMatchObject([
+      {
+        cantidad: 1,
+        tipo: 'Salida',
+        etiqueta: 'Uso en barra',
+        motivo: 'Se terminó',
+      },
+    ]);
     expect(h.avisos.some(([, t]) => t === 'error')).toBe(false);
   });
 });
