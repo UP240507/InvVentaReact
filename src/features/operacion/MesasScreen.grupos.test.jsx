@@ -1,6 +1,6 @@
-// Lo de Mesas que trae la 0.3.22: juntar sólo en la misma área, separar (H9),
-// preguntar antes de traspasar a una mesa ocupada, y los pedidos de Mostrador,
-// que no son mesas. Contra la 0.3.21 fallan todas.
+// Lo de Mesas que trae la 0.3.22: separar (H9), preguntar antes de traspasar a
+// una mesa ocupada, y los pedidos de Mostrador, que no son mesas. Y juntar mesas
+// de áreas distintas, que desde la 0.3.23 pregunta en vez de impedirlo.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -89,26 +89,63 @@ const monta = (mesas) => {
 const deLaCola = (id) => h.cola.filter((a) => a[2].id === id).at(-1)?.[2];
 
 describe('Juntar', () => {
-  it('al elegir la primera, las de otra área se apagan; "Salon" es "Salón"', async () => {
-    const user = userEvent.setup();
-    monta([
-      mesa('11', 'Salón 1'),
-      mesa('12', 'Salon 1'),
-      mesa('T1', 'Terraza'),
-    ]);
+  const boton = (n) =>
+    screen
+      .getAllByRole('button', { name: /Cap 4/ })
+      .find((b) => within(b).queryByText(n));
+  const elegir = async (user, mesas, nombres) => {
+    monta(mesas);
     await user.click(screen.getByTitle('Juntar mesas'));
-    const boton = (n) =>
-      screen
-        .getAllByRole('button', { name: /Cap 4/ })
-        .find((b) => within(b).queryByText(n));
-    expect(boton('T1').disabled).toBe(false);
-    await user.click(boton('11'));
-    expect(boton('T1').disabled).toBe(true);
-    expect(within(boton('T1')).getByText('Es de otra área')).toBeTruthy();
-    expect(boton('12').disabled).toBe(false);
-    // Al soltarla vuelven a estar.
-    await user.click(boton('11'));
-    expect(boton('T1').disabled).toBe(false);
+    for (const n of nombres) await user.click(boton(n));
+    await user.click(
+      screen.getByRole('button', { name: `Juntar (${nombres.length})` }),
+    );
+  };
+  const mesas = () => [
+    mesa('11', 'Salón 1'),
+    mesa('12', 'Salon 1'),
+    mesa('T1', 'Terraza'),
+  ];
+
+  it('de áreas distintas pregunta antes, y dice cuál es la otra', async () => {
+    const user = userEvent.setup();
+    await elegir(user, mesas(), ['11', '12', 'T1']);
+    expect(screen.getByText('Son de áreas distintas')).toBeTruthy();
+    expect(screen.getByText(/De otra área: T1 \(Terraza\)\./)).toBeTruthy();
+    expect(h.cola).toEqual([]);
+
+    await user.click(screen.getByRole('button', { name: 'Juntarlas' }));
+    expect(deLaCola('T1')).toMatchObject({
+      estado: 'agrupada',
+      mesa_principal_id: '11',
+    });
+    expect(h.auditado[0].detalles).toBe('11 junto con 12, T1 (Terraza).');
+    expect(screen.queryByText('Son de áreas distintas')).toBeNull();
+  });
+
+  it('"Volver" no junta nada y deja la selección como estaba', async () => {
+    const user = userEvent.setup();
+    await elegir(user, mesas(), ['11', 'T1']);
+    await user.click(screen.getByRole('button', { name: 'Volver' }));
+    expect(h.cola).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Juntar (2)' })).toBeTruthy();
+  });
+
+  it('de la misma área no pregunta; "Salon" es "Salón"', async () => {
+    const user = userEvent.setup();
+    await elegir(user, mesas(), ['11', '12']);
+    expect(screen.queryByText('Son de áreas distintas')).toBeNull();
+    expect(deLaCola('12').mesa_principal_id).toBe('11');
+    expect(h.auditado[0].detalles).toBe('11 junto con 12.');
+  });
+
+  it('en el mapa, la unida de otra área dice de dónde es', () => {
+    monta([
+      mesa('11', 'Salón 1', { estado: 'ocupada' }),
+      mesa('12', 'Salón 1', { estado: 'agrupada', mesa_principal_id: '11' }),
+      mesa('T1', 'Terraza', { estado: 'agrupada', mesa_principal_id: '11' }),
+    ]);
+    expect(screen.getByText('Unida con: 12, T1 (Terraza)')).toBeTruthy();
   });
 });
 

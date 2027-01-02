@@ -237,14 +237,19 @@ export default function MesasScreen() {
     )[0];
   }, [mesas, seleccionJuntar]);
 
-  // Sólo se juntan mesas de la misma área (H9): dos lejanas comparten cuenta
-  // pero no mesero, y el mapa las enseñaba en el área equivocada. "Salon 1" y
-  // "Salón 1" son la misma (H73). La primera que se elige pone el área.
-  const areaAlJuntar = principalDeSeleccion && zonaDe(principalDeSeleccion);
-  const esDeOtraArea = (mesa) =>
-    !!areaAlJuntar && claveDeZona(zonaDe(mesa)) !== claveDeZona(areaAlJuntar);
+  // Para una reservación grande sí se toman mesas de otra área (Chris, 01-ene),
+  // así que se pregunta en vez de impedirlo (H9): comparten cuenta y mesero, y
+  // el mapa las enseña en el área de la principal. "Salon 1" y "Salón 1" son la
+  // misma (H73).
+  const esDeOtraArea = (mesa, principal) =>
+    claveDeZona(zonaDe(mesa)) !== claveDeZona(zonaDe(principal));
+  const nombreConArea = (mesa, principal) =>
+    esDeOtraArea(mesa, principal)
+      ? `${mesa.nombre} (${zonaDe(mesa)})`
+      : mesa.nombre;
+  const [juntarAreas, setJuntarAreas] = useState(null);
 
-  const ejecutarJuntar = () => {
+  const ejecutarJuntar = ({ confirmado = false } = {}) => {
     if (seleccionJuntar.length < 2)
       return showToast('Selecciona al menos 2 mesas para juntar', 'error');
 
@@ -253,6 +258,10 @@ export default function MesasScreen() {
       (m) =>
         seleccionJuntar.includes(m.id) && String(m.id) !== String(principal.id),
     );
+    const lejanas = satelites.filter((m) => esDeOtraArea(m, principal));
+    if (lejanas.length > 0 && !confirmado)
+      return setJuntarAreas({ principal, lejanas });
+    setJuntarAreas(null);
 
     // La principal pasa a ocupada (lista para recibir la cuenta del grupo).
     const payloadPrincipal = { ...principal, estado: 'ocupada' };
@@ -285,7 +294,7 @@ export default function MesasScreen() {
       modulo: 'Mesas',
       nivel: 'info',
       detalles: `${principal.nombre} junto con ${satelites
-        .map((s) => s.nombre)
+        .map((s) => nombreConArea(s, principal))
         .join(', ')}.`,
     });
 
@@ -1441,7 +1450,10 @@ export default function MesasScreen() {
                           </div>
                           {estaAgrupada && (
                             <span className="text-[9px] font-bold text-ops-ok">
-                              Unida con: {sats.map((s) => s.nombre).join(', ')}
+                              Unida con:{' '}
+                              {sats
+                                .map((s) => nombreConArea(s, mesa))
+                                .join(', ')}
                             </span>
                           )}
                           {mesero && (
@@ -1649,7 +1661,7 @@ export default function MesasScreen() {
               </OpsButton>
               <OpsButton
                 variante="primario"
-                onClick={ejecutarJuntar}
+                onClick={() => ejecutarJuntar()}
                 disabled={seleccionJuntar.length < 2}
               >
                 Juntar{' '}
@@ -1690,13 +1702,11 @@ export default function MesasScreen() {
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {mesasLibres.map((m) => {
                 const sel = seleccionJuntar.includes(m.id);
-                const lejos = !sel && esDeOtraArea(m);
                 return (
                   <button
                     key={m.id}
                     onClick={() => toggleSeleccionJuntar(m.id)}
-                    disabled={lejos}
-                    className={`p-4 rounded-ui border-2 text-left transition-all disabled:opacity-50 ${
+                    className={`p-4 rounded-ui border-2 text-left transition-all ${
                       sel
                         ? 'bg-ops-ok/10 border-ops-ok'
                         : 'bg-white dark:bg-ops-bg border-ops-border hover:border-ops-border dark:hover:border-ops-muted'
@@ -1715,16 +1725,47 @@ export default function MesasScreen() {
                     <span className="text-[10px] font-black uppercase tracking-widest text-ops-muted">
                       {m.zona || 'Sin Área'} · Cap {m.capacidad}
                     </span>
-                    {lejos && (
-                      <span className="block text-[11px] font-bold text-ops-muted mt-1">
-                        Es de otra área
-                      </span>
-                    )}
                   </button>
                 );
               })}
             </div>
           )}
+        </OpsModal>
+      )}
+
+      {juntarAreas && (
+        <OpsModal
+          titulo="Son de áreas distintas"
+          icono={Link2}
+          ancho="max-w-sm"
+          onClose={() => setJuntarAreas(null)}
+          pie={
+            <>
+              <OpsButton
+                className="flex-1"
+                onClick={() => setJuntarAreas(null)}
+              >
+                Volver
+              </OpsButton>
+              <OpsButton
+                variante="cobro"
+                className="flex-1"
+                onClick={() => ejecutarJuntar({ confirmado: true })}
+              >
+                Juntarlas
+              </OpsButton>
+            </>
+          }
+        >
+          <p className="text-ops-ink font-bold text-sm">
+            {juntarAreas.principal.nombre} es de {zonaDe(juntarAreas.principal)}
+            . De otra área:{' '}
+            {juntarAreas.lejanas
+              .map((m) => nombreConArea(m, juntarAreas.principal))
+              .join(', ')}
+            . Comparten una sola cuenta, y en el mapa salen juntas en{' '}
+            {zonaDe(juntarAreas.principal)}.
+          </p>
         </OpsModal>
       )}
 
