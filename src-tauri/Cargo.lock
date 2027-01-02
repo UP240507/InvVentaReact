@@ -1838,7 +1838,7 @@ dependencies = [
 
 [[package]]
 name = "invventa"
-version = "0.3.23"
+version = "0.3.24"
 dependencies = [
  "axum",
  "hmac",
