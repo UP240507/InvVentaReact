@@ -65,7 +65,7 @@ export const AYUDA = [
             pc: 'Toca el botón de la cadena, junto a "Mesa".',
             tel: 'Toca "Juntar", arriba.',
           },
-          'Elige las mesas. Tienen que estar libres y ser de la misma área.',
+          'Elige las mesas libres. Si una es de otra área, pregunta antes de juntarlas.',
           'Toca "Juntar". Quedan con una sola cuenta.',
         ],
         nota: 'Para deshacerlo, usa "Separar mesas" en la mesa principal. La cuenta se queda en ella.',
